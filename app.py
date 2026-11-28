@@ -1389,8 +1389,8 @@ class Handler(BaseHTTPRequestHandler):
                         q = llm(P_MOCK_START + f"\nKnown weaknesses: {', '.join(weak) or 'unknown'}.",
                                 f"JOB:\n{jd[:5000]}\n\nRESUME:\n{resume[:4000]}", 300)
                     except Exception:
-                        q = ("Walk me through the retention number on your resume — how was the 19% measured, "
-                             "and what was the control group?")
+                        q = ("Walk me through the strongest result on your resume — how was it measured, "
+                             "and what was the control or baseline?")
                     rid = secrets.token_hex(8)
                     state = {"history": [{"role": "q", "text": q}], "jd": jd,
                              "job_title": (b.get("title") or "").strip()}
