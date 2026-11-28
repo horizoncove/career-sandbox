@@ -578,19 +578,23 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if p in ("/", "/index.html"):
                 return self._html(ui.page("Career Sandbox — prove it with evidence", ui.LANDING_BODY,
-                                          extra_js=ui.LANDING_JS))
+                                          extra_js=ui.LANDING_JS, title_key="title_landing"))
             if p in ("/login", "/register"):
-                title = "Create account — Career Sandbox" if p == "/register" else "Sign in — Career Sandbox"
+                register = p == "/register"
+                title = "Create account — Career Sandbox" if register else "Sign in — Career Sandbox"
                 return self._html(ui.page(title, ui.auth_body(p.strip("/"), oauth_enabled()),
-                                          extra_js=ui.AUTH_JS))
+                                          extra_js=ui.AUTH_JS,
+                                          title_key="title_register" if register else "title_login"))
             if p == "/logout":
                 tok = self._cookie("cs_session")
                 if tok:
                     with db() as c:
                         c.execute("DELETE FROM sessions WHERE token = ?", (tok,))
-                return self._html(ui.page("Signed out", '<div class="frame"><div class="authcard">'
-                                          '<h2>Signed out</h2><p class="note">Your credits stay on the account.</p>'
-                                          '<p><a href="' + (BASE or "") + '/">Back to landing</a></p></div></div>'),
+                return self._html(ui.page("Signed out", ui.notice_body(
+                                          "signed_out", "Signed out",
+                                          "signed_out_note", "Your credits stay on the account.",
+                                          "/", "back_landing", "Back to landing"),
+                                          title_key="title_signed_out"),
                                   cookie=f"cs_session=; Path={(BASE or '')}/; Max-Age=0")
             if p == "/workspace":
                 with db() as c:
@@ -599,18 +603,20 @@ class Handler(BaseHTTPRequestHandler):
                     return self._redirect(BASE + "/login")
                 return self._html(ui.page("Workspace — Career Sandbox", ui.WORKSPACE_BODY,
                                           logged_in=True, name=me["name"] or me["email"],
-                                          extra_js=ui.WORKSPACE_JS))
+                                          extra_js=ui.WORKSPACE_JS, title_key="title_ws"))
             if p.startswith("/verify/"):
                 rid = p.split("/")[-1][:64]
                 with db() as c:
                     row = c.execute("SELECT r.*, u.name AS user_name FROM runs r "
                                     "LEFT JOIN users u ON u.id = r.user_id WHERE r.id = ?", (rid,)).fetchone()
                 if not row:
-                    return self._html(ui.page("Not found", '<div class="frame"><div class="authcard">'
-                                              '<h2>No such credential</h2></div></div>'), 404)
+                    return self._html(ui.page("Not found", ui.notice_body(
+                                              "no_credential", "No such credential"),
+                                              title_key="title_404"), 404)
                 if row["mode"] != "WORK_SANDBOX":
-                    return self._html(ui.page("Not found", '<div class="frame"><div class="authcard">'
-                                              '<h2>No such credential</h2></div></div>'), 404)
+                    return self._html(ui.page("Not found", ui.notice_body(
+                                              "no_credential", "No such credential"),
+                                              title_key="title_404"), 404)
                 info = {
                     "job_title": row["job_title"], "job_company": row["job_company"],
                     "user_name": row["user_name"], "output": row["result"] and
@@ -619,7 +625,8 @@ class Handler(BaseHTTPRequestHandler):
                     "created_at": row["created_at"],
                     "minutes": (json.loads(row["state"]).get("minutes") if row["state"] else None),
                 }
-                return self._html(ui.page("Verified work sample — Career Sandbox", ui.verify_body(info)))
+                return self._html(ui.page("Verified work sample — Career Sandbox", ui.verify_body(info),
+                                          title_key="title_verify"))
             if p.startswith("/api/jobs/"):
                 jid = p.split("/")[-1][:32]
                 with db() as c:
@@ -637,12 +644,14 @@ class Handler(BaseHTTPRequestHandler):
                 qs = parse_qs(urlparse(self.path).query)
                 token = (qs.get("token") or [""])[0]
                 if not ADMIN_TOKEN or not hmac.compare_digest(token, ADMIN_TOKEN):
-                    return self._html(ui.page("Admin", '<div class="frame"><div class="authcard">'
-                                              '<h2>Admin token required</h2></div></div>'), 403)
+                    return self._html(ui.page("Admin", ui.notice_body(
+                                              "admin_token", "Admin token required"),
+                                              title_key="title_admin"), 403)
                 with db() as c:
                     rows = c.execute("SELECT * FROM codes ORDER BY created_at DESC LIMIT 40").fetchall()
                 return self._html(ui.page("Codes — Career Sandbox",
-                                          ui.admin_body([dict(r) for r in rows], token), extra_js=ui.ADMIN_JS))
+                                          ui.admin_body([dict(r) for r in rows], token), extra_js=ui.ADMIN_JS,
+                                          title_key="title_codes"))
             if p in ("/auth/google", "/auth/apple", "/auth/linkedin", "/auth/wechat"):
                 return self._oauth_start(p.rsplit("/", 1)[-1])
             if p == "/auth/google/callback":
@@ -655,12 +664,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self._wechat_callback()
             if p == "/healthz":
                 return self._json({"ok": True, "llm": bool(LLM_KEY), "base": BASE})
-            return self._html(ui.page("Not found", '<div class="frame"><div class="authcard">'
-                                      '<h2>404</h2><p class="note">Nothing at this address.</p></div></div>'), 404)
+            return self._html(ui.page("Not found", ui.notice_body(
+                                      "not_found_h", "404", "not_found_p", "Nothing at this address."),
+                                      title_key="title_404"), 404)
         except Exception:
             log("GET error:\n" + traceback.format_exc())
-            self._html(ui.page("Error", '<div class="frame"><div class="authcard"><h2>Something broke</h2>'
-                              '<p class="note">We logged it. Try again.</p></div></div>'), 500)
+            self._html(ui.page("Error", ui.notice_body(
+                              "error_h", "Something broke", "error_p", "We logged it. Try again."),
+                              title_key="title_error"), 500)
 
     def _redirect(self, to: str):
         self.send_response(302)

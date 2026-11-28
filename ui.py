@@ -4,6 +4,8 @@
 设计令牌与 dir-3 一致：近黑底 / 暖白字 / 朱红 / 青 / 48px 网格 / 3px 分隔 / 零圆角。
 """
 
+import i18n
+
 CSS = r"""
 :root{
   --paper:#121110; --ink:#EFE9DA; --red:#E4351E; --teal:#45B5A8; --dim:#B4AB96;
@@ -202,6 +204,20 @@ footer{max-width:1280px;margin:0 auto;padding:22px 28px 60px;font:400 13px/1.8 v
   .sso a:nth-child(n+3){border-bottom:3px solid var(--ink)}
   .sso a:last-child{border-bottom:0}
 }
+
+html[lang="zh-Hans"]{--sans:"Noto Sans SC","PingFang SC","Hiragino Sans GB","Microsoft YaHei","Heiti SC","Archivo",-apple-system,"Segoe UI","Helvetica Neue",Arial,sans-serif}
+html[lang="ja"]{--sans:"Noto Sans JP","Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic",Meiryo,"Archivo",-apple-system,"Segoe UI",sans-serif}
+html[lang="ko"]{--sans:"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic","Archivo",-apple-system,"Segoe UI",sans-serif}
+html[lang="zh-Hans"] h1,html[lang="ja"] h1,html[lang="ko"] h1{letter-spacing:-.03em}
+html.js-i18n:not(.i18n-on) [data-i18n],html.js-i18n:not(.i18n-on) [data-i18n-html]{visibility:hidden}
+
+.top .acts .langs{display:flex;align-items:stretch;border-left:3px solid var(--ink);padding:0}
+.top .acts .langs button{width:40px;min-width:40px;padding:0;border-left:0;border-right:1px solid var(--ink);
+  font:600 13px/1 var(--mono);color:var(--dim);letter-spacing:0}
+.top .acts .langs button:last-child{border-right:0}
+.top .acts .langs button:hover{background:rgba(239,233,218,.08);color:var(--ink)}
+.top .acts .langs button[aria-pressed=true]{background:var(--red);color:#fff}
+.top .acts .langs button[aria-pressed=true]:hover{background:var(--red);color:#fff}
 """
 
 BASE_JS = r"""
@@ -221,6 +237,91 @@ function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','
 function markBold(s){return esc(s).replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>');}
 """
 
+I18N_RUNTIME = r"""
+function csLang(){
+  let v=null;try{v=localStorage.getItem(CS_LANG_KEY);}catch(e){}
+  return (CS_LANGS.indexOf(v)>=0)?v:CS_LANG_DEFAULT;
+}
+function t(key,vars){
+  const lang=csLang();
+  let s=(I18N[lang]&&I18N[lang][key])||(I18N.en&&I18N.en[key])||key;
+  if(vars)Object.keys(vars).forEach(k=>{s=s.split('{'+k+'}').join(String(vars[k]));});
+  return s;
+}
+function tWeight(w){
+  const k={high:'w_high',mid:'w_mid',medium:'w_mid',low:'w_low'}[w];
+  return k?t(k):w;
+}
+function _iv(el){
+  const raw=el.getAttribute('data-i18n-vars');
+  if(!raw)return undefined;
+  try{return JSON.parse(raw);}catch(e){return undefined;}
+}
+function setT(el,key,vars){
+  if(typeof el==='string')el=$(el);
+  if(!el)return el;
+  el.setAttribute('data-i18n',key);
+  el.removeAttribute('data-i18n-html');
+  if(vars)el.setAttribute('data-i18n-vars',JSON.stringify(vars));
+  else el.removeAttribute('data-i18n-vars');
+  el.textContent=t(key,vars);
+  return el;
+}
+function setTH(el,key,vars){
+  if(typeof el==='string')el=$(el);
+  if(!el)return el;
+  el.setAttribute('data-i18n-html',key);
+  el.removeAttribute('data-i18n');
+  if(vars)el.setAttribute('data-i18n-vars',JSON.stringify(vars));
+  else el.removeAttribute('data-i18n-vars');
+  el.innerHTML=t(key,vars);
+  return el;
+}
+function clearT(el){
+  if(typeof el==='string')el=$(el);
+  if(!el)return el;
+  el.removeAttribute('data-i18n');
+  el.removeAttribute('data-i18n-html');
+  el.removeAttribute('data-i18n-vars');
+  return el;
+}
+function applyI18n(){
+  const lang=csLang();
+  document.documentElement.lang=lang==='zh'?'zh-Hans':lang;
+  document.querySelectorAll('[data-i18n]').forEach(el=>{el.textContent=t(el.getAttribute('data-i18n'),_iv(el));});
+  document.querySelectorAll('[data-i18n-html]').forEach(el=>{el.innerHTML=t(el.getAttribute('data-i18n-html'),_iv(el));});
+  document.querySelectorAll('[data-i18n-placeholder]').forEach(el=>{
+    el.setAttribute('placeholder',t(el.getAttribute('data-i18n-placeholder')));
+  });
+  document.querySelectorAll('[data-i18n-aria]').forEach(el=>{
+    el.setAttribute('aria-label',t(el.getAttribute('data-i18n-aria')));
+  });
+  const titleKey=document.documentElement.getAttribute('data-title');
+  if(titleKey)document.title=t(titleKey);
+  document.querySelectorAll('.langs button[data-lang]').forEach(b=>{
+    b.setAttribute('aria-pressed',b.getAttribute('data-lang')===lang?'true':'false');
+  });
+  const memo=$('#deliverable');
+  if(memo){
+    const cur=memo.value;
+    const defaults=CS_LANGS.map(l=>I18N[l]&&I18N[l].memo_default).filter(Boolean);
+    if(!cur.trim()||defaults.indexOf(cur)>=0)memo.value=t('memo_default');
+  }
+  if(window.CS_onLang)try{window.CS_onLang(lang);}catch(e){}
+  document.documentElement.classList.add('i18n-on');
+}
+function setLang(code){
+  if(CS_LANGS.indexOf(code)<0)return;
+  try{localStorage.setItem(CS_LANG_KEY,code);}catch(e){}
+  applyI18n();
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest&&e.target.closest('.langs button[data-lang]');
+  if(b){e.preventDefault();setLang(b.getAttribute('data-lang'));}
+});
+applyI18n();
+"""
+
 
 BASE = ""  # app.main() overwrites with CS_BASE
 
@@ -231,17 +332,36 @@ def href(p: str) -> str:
     return f"{BASE}{p}"
 
 
-def _top(logged_in: bool, credits: int = 0, name: str = "") -> str:
-    right = (
-        f'<a href="{href("/workspace")}">Workspace</a>'
-        f'<button onclick="go(\'/logout\')">{esc_attr(name or "Sign out")}</button>'
-        if logged_in else
-        f'<a href="{href("/login")}">Sign in</a><a href="{href("/register")}">Get 20 credits</a>'
+def _langs() -> str:
+    btns = "".join(
+        f'<button type="button" data-lang="{code}" aria-pressed="{"true" if code == "zh" else "false"}">{label}</button>'
+        for code, label in (("zh", "中"), ("en", "EN"), ("ja", "日"), ("ko", "한"))
     )
+    return (
+        f'<div class="langs" role="group" data-i18n-aria="lang_group" '
+        f'aria-label="Interface language">{btns}</div>'
+    )
+
+
+def _top(logged_in: bool, credits: int = 0, name: str = "") -> str:
+    if logged_in:
+        right = f'<a href="{href("/workspace")}" data-i18n="workspace">Workspace</a>'
+        if name:
+            right += f'<button type="button" onclick="go(\'/logout\')">{esc_attr(name)}</button>'
+        else:
+            right += (
+                '<button type="button" onclick="go(\'/logout\')" '
+                'data-i18n="sign_out">Sign out</button>'
+            )
+    else:
+        right = (
+            f'<a href="{href("/login")}" data-i18n="sign_in">Sign in</a>'
+            f'<a href="{href("/register")}" data-i18n="get_20">Get 20 credits</a>'
+        )
     return f"""<div class="top">
   <div class="name"><b><a href="{href("/")}" style="text-decoration:none">Career Sandbox</a></b>
-    <span>work samples, not keywords</span></div>
-  <div class="acts">{right}</div>
+    <span data-i18n="tagline">work samples, not keywords</span></div>
+  <div class="acts">{_langs()}{right}</div>
   <div class="sq"></div>
 </div>"""
 
@@ -250,26 +370,52 @@ def esc_attr(s: str) -> str:
     return (s or "").replace("&", "&amp;").replace('"', "&quot;").replace("<", "&lt;")
 
 
-def page(title: str, body: str, logged_in: bool = False, name: str = "", extra_js: str = "") -> str:
+def page(title: str, body: str, logged_in: bool = False, name: str = "", extra_js: str = "",
+         title_key: str = "") -> str:
+    tk = f' data-title="{esc_attr(title_key)}"' if title_key else ""
     return f"""<!doctype html>
-<html lang="en"><head><meta charset="utf-8">
+<html lang="zh-Hans"{tk}><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{esc_attr(title)}</title><style>{CSS}</style>
-<script>window.CS_BASE="{BASE}";</script></head>
+<script>
+(function(){{var k='cs_lang',v=null;
+try{{v=localStorage.getItem(k);}}catch(e){{}}
+if(!v||['zh','en','ja','ko'].indexOf(v)<0)v='zh';
+document.documentElement.lang=v==='zh'?'zh-Hans':v;
+document.documentElement.classList.add('js-i18n');}})();
+window.CS_BASE="{BASE}";
+</script></head>
 <body>
 {_top(logged_in, name=name)}
 {body}
 <div id="toast"></div>
-<script>{BASE_JS}{extra_js}</script>
+<script>{i18n.I18N_JS}{BASE_JS}{I18N_RUNTIME}{extra_js}</script>
 </body></html>"""
+
+
+def notice_body(heading_key: str, heading_fallback: str, note_key: str = "",
+                note_fallback: str = "", link_path: str = "", link_key: str = "",
+                link_fallback: str = "") -> str:
+    note = (
+        f'<p class="note" data-i18n="{note_key}">{esc_attr(note_fallback)}</p>'
+        if note_key else ""
+    )
+    link = (
+        f'<p><a href="{href(link_path)}" data-i18n="{link_key}">{esc_attr(link_fallback)}</a></p>'
+        if link_key else ""
+    )
+    return f"""<div class="frame"><div class="authcard">
+  <h2 data-i18n="{heading_key}">{esc_attr(heading_fallback)}</h2>
+  {note}{link}
+</div></div>"""
 
 
 # ---------------------------------------------------------------- landing
 LANDING_BODY = """
 <div class="frame">
   <section class="hero">
-    <h1>Prove you can<br>ship <u>with AI</u>.</h1>
-    <p>A resume is a claim. A work sample is evidence. Paste both texts and we draw the distance between
+    <h1 data-i18n-html="hero_h">Prove you can<br>ship <u>with AI</u>.</h1>
+    <p data-i18n="hero_p">A resume is a claim. A work sample is evidence. Paste both texts and we draw the distance between
        them — then you get three rounds to close it.</p>
     <div class="gapshape"><div class="c"></div><div class="bite"></div>
       <div class="num" id="heroscore">74<span>/100</span></div></div>
@@ -278,82 +424,82 @@ LANDING_BODY = """
 <hr class="rule">
 <div class="frame">
   <section class="intake">
-    <div><label for="resume">Your resume text</label>
-      <textarea id="resume" rows="7" placeholder="Paste it. It stays in your tab until you save a profile."></textarea></div>
-    <div><label for="jd">The job description</label>
-      <textarea id="jd" rows="7" placeholder="The posting itself, not a summary of it."></textarea></div>
+    <div><label for="resume" data-i18n="label_resume">Your resume text</label>
+      <textarea id="resume" rows="7" placeholder="Paste it. It stays in your tab until you save a profile." data-i18n-placeholder="ph_resume"></textarea></div>
+    <div><label for="jd" data-i18n="label_jd">The job description</label>
+      <textarea id="jd" rows="7" placeholder="The posting itself, not a summary of it." data-i18n-placeholder="ph_jd"></textarea></div>
   </section>
   <div class="go">
-    <button class="big" id="scan">Draw the gap</button>
-    <button class="line" id="sample">Use the sample pair</button>
-    <span class="note" id="hint">one free scan per day without an account</span>
+    <button class="big" id="scan" data-i18n="draw_gap">Draw the gap</button>
+    <button class="line" id="sample" data-i18n="sample_pair">Use the sample pair</button>
+    <span class="note" id="hint" data-i18n="hint_free">one free scan per day without an account</span>
   </div>
 
   <section class="result" id="result">
     <div class="scorebar"><b id="score">—</b><span class="note" id="verdict"></span></div>
-    <table class="gaps"><thead><tr><th>What the posting asks for and your lines do not show</th><th>Weight</th></tr></thead>
+    <table class="gaps"><thead><tr><th data-i18n="gaps_th">What the posting asks for and your lines do not show</th><th data-i18n="weight">Weight</th></tr></thead>
       <tbody id="gaps"></tbody></table>
     <p class="note" id="src" style="margin-top:14px"></p>
     <div class="row" style="margin-top:26px">
-      <button class="big" onclick="go('/workspace')">Open the workspace</button>
-      <span class="note">rewrite · pressure round · timed sample</span>
+      <button class="big" onclick="go('/workspace')" data-i18n="open_ws">Open the workspace</button>
+      <span class="note" data-i18n="rounds_trail">rewrite · pressure round · timed sample</span>
     </div>
   </section>
 </div>
 <hr class="rule">
 <div class="frame">
-  <div class="stagehead"><h2>How the three rounds work.</h2>
-    <span class="k">about 65 minutes<br>one credential at the end</span></div>
+  <div class="stagehead"><h2 data-i18n="how_h">How the three rounds work.</h2>
+    <span class="k" data-i18n-html="how_k">about 65 minutes<br>one credential at the end</span></div>
   <div class="twocol" style="padding-bottom:56px">
     <div>
-      <h3>Rewrite one bullet</h3>
-      <p>We show what the reader cannot see — no owner, no scale, no decision, no result — then you rewrite it and keep the version that survives.</p>
-      <h3 style="margin-top:26px">Pressure round</h3>
-      <p>Five or six follow-ups that attack your weakest line. The next question starts from what you said last time, not from a script.</p>
+      <h3 data-i18n="rewrite_h">Rewrite one bullet</h3>
+      <p data-i18n="rewrite_p">We show what the reader cannot see — no owner, no scale, no decision, no result — then you rewrite it and keep the version that survives.</p>
+      <h3 style="margin-top:26px" data-i18n="pressure_h">Pressure round</h3>
+      <p data-i18n="pressure_p">Five or six follow-ups that attack your weakest line. The next question starts from what you said last time, not from a script.</p>
     </div>
     <div>
-      <h3>Timed sample</h3>
-      <p>Thirty to forty-five minutes on a real business task with your own AI stack. What gets scored is the artifact plus the trace of how you drove the model.</p>
-      <h3 style="margin-top:26px">The credential</h3>
-      <p>Two published weights: deliverable usability 60%, AI orchestration 40%. A public page you can put in a profile — no login needed to open it.</p>
+      <h3 data-i18n="timed_h">Timed sample</h3>
+      <p data-i18n="timed_p">Thirty to forty-five minutes on a real business task with your own AI stack. What gets scored is the artifact plus the trace of how you drove the model.</p>
+      <h3 style="margin-top:26px" data-i18n="cred_explain_h">The credential</h3>
+      <p data-i18n="cred_explain_p">Two published weights: deliverable usability 60%, AI orchestration 40%. A public page you can put in a profile — no login needed to open it.</p>
     </div>
   </div>
 </div>
 <div class="frame">
-  <div class="stagehead"><h2>Credits.</h2><span class="k">one scan is free<br>the rest is metered</span></div>
+  <div class="stagehead"><h2 data-i18n="credits_h">Credits.</h2><span class="k" data-i18n-html="credits_k">one scan is free<br>the rest is metered</span></div>
   <div class="pricegrid">
     <div>
-      <h3>Start</h3>
-      <div class="amount">free</div>
-      <p class="note">20 credits when you sign up</p>
-      <ul><li>1 free scan / day, no account</li><li>About 6 sniper runs</li><li>Public credential page</li></ul>
-      <button class="big" onclick="go('/register')">Create account</button>
+      <h3 data-i18n="plan_start">Start</h3>
+      <div class="amount" data-i18n="plan_start_amt">free</div>
+      <p class="note" data-i18n="plan_start_note">20 credits when you sign up</p>
+      <ul><li data-i18n="plan_start_1">1 free scan / day, no account</li><li data-i18n="plan_start_2">About 6 sniper runs</li><li data-i18n="plan_start_3">Public credential page</li></ul>
+      <button class="big" onclick="go('/register')" data-i18n="create_account">Create account</button>
     </div>
     <div>
-      <h3>Credit pack</h3>
-      <div class="amount">60<small> credits</small></div>
-      <p class="note">one-off, no subscription</p>
-      <ul><li>About 20 sniper runs</li><li>Or 10 pressure rounds</li><li>Never expires</li></ul>
-      <button class="big" data-plan="pack" id="buy-pack">Buy pack</button>
+      <h3 data-i18n="plan_pack">Credit pack</h3>
+      <div class="amount" data-i18n-html="plan_pack_amt">60<small> credits</small></div>
+      <p class="note" data-i18n="plan_pack_note">one-off, no subscription</p>
+      <ul><li data-i18n="plan_pack_1">About 20 sniper runs</li><li data-i18n="plan_pack_2">Or 10 pressure rounds</li><li data-i18n="plan_pack_3">Never expires</li></ul>
+      <button class="big" data-plan="pack" id="buy-pack" data-i18n="buy_pack">Buy pack</button>
     </div>
     <div>
-      <h3>Season pass</h3>
-      <div class="amount">400<small> credits</small></div>
-      <p class="note">for one recruiting season</p>
-      <ul><li>Everything above</li><li>Enough for a full search</li><li>Priority on new rounds</li></ul>
-      <button class="big" data-plan="pass" id="buy-pass">Buy pass</button>
+      <h3 data-i18n="plan_pass">Season pass</h3>
+      <div class="amount" data-i18n-html="plan_pass_amt">400<small> credits</small></div>
+      <p class="note" data-i18n="plan_pass_note">for one recruiting season</p>
+      <ul><li data-i18n="plan_pass_1">Everything above</li><li data-i18n="plan_pass_2">Enough for a full search</li><li data-i18n="plan_pass_3">Priority on new rounds</li></ul>
+      <button class="big" data-plan="pass" id="buy-pass" data-i18n="buy_pass">Buy pass</button>
     </div>
   </div>
   <div style="padding:26px 0 60px">
-    <p class="note" id="paynote">Payments switch on once the store is connected — an invite code works today.</p>
-    <label for="code">Invite code</label>
+    <p class="note" id="paynote" data-i18n="paynote_off">Payments switch on once the store is connected — an invite code works today.</p>
+    <label for="code" data-i18n="invite_code">Invite code</label>
     <div class="mono-input">
       <input type="text" id="code" placeholder="CS-XXXXXX">
-      <button class="line" id="redeem">Redeem</button>
+      <button class="line" id="redeem" data-i18n="redeem">Redeem</button>
     </div>
   </div>
 </div>
-<footer>Sample numbers until a model is connected · no invented employers, no testimonial wall</footer>
+<footer data-i18n="landing_footer">Sample numbers until a model is connected · no invented employers, no testimonial wall</footer>
 """
 
 LANDING_JS = r"""
@@ -368,12 +514,12 @@ const SAMPLE_JD=`Associate Product Manager (Growth & Onboarding)
 - Ship AI-assisted workflows and measure their guardrails`;
 
 $('#sample').onclick=()=>{$('#resume').value=SAMPLE_RESUME;$('#jd').value=SAMPLE_JD;
-  $('#hint').textContent='sample pair loaded — press Draw the gap';};
+  setT($('#hint'),'hint_sample');};
 
 async function buy(plan){
   try{
     const j=await api('/api/stripe/checkout',{plan});
-    if(j.url)location.href=j.url; else toast('No checkout url returned');
+    if(j.url)location.href=j.url; else toast(t('toast_no_checkout'));
   }catch(e){
     if(e.status===401){go('/login');return;}
     toast(e.message);
@@ -384,10 +530,10 @@ $('#buy-pass').onclick=()=>buy('pass');
 
 $('#redeem').onclick=async()=>{
   const code=$('#code').value.trim();
-  if(!code){toast('Paste the code first');return;}
+  if(!code){toast(t('toast_paste_code'));return;}
   try{
     const j=await api('/api/redeem',{code});
-    toast('Added '+j.added+' credits — you now have '+j.credits);
+    toast(t('toast_added',{added:j.added,credits:j.credits}));
     $('#code').value='';
   }catch(e){
     if(e.status===401){go('/login');return;}
@@ -398,28 +544,29 @@ $('#redeem').onclick=async()=>{
 (async()=>{
   try{
     const f=await (await fetch(CS_BASE+'/api/features')).json();
-    if(!f.stripe)$('#paynote').textContent='Card payments are not connected yet — redeem an invite code below.';
-    else $('#paynote').textContent='Card payments are on. Credits land the moment Stripe confirms.';
+    if(!f.stripe)setT($('#paynote'),'paynote_stripe_off');
+    else setT($('#paynote'),'paynote_on');
   }catch(e){}
 })();
 
 $('#scan').onclick=async()=>{
   const resume=$('#resume').value.trim(), jd=$('#jd').value.trim();
-  if(!resume||!jd){$('#hint').textContent='Both sides are needed — a gap is a comparison.';return;}
-  const btn=$('#scan'); btn.disabled=true; btn.textContent='Reading both texts…';
+  if(!resume||!jd){setT($('#hint'),'hint_need_both');return;}
+  const btn=$('#scan'); btn.disabled=true; setT(btn,'scanning');
   try{
     const j=await api('/api/scan',{resume,jd});
     $('#score').textContent=j.score;
     $('#heroscore').innerHTML=j.score+'<span>/100</span>';
     $('#verdict').textContent=j.verdict||'';
     $('#gaps').innerHTML=(j.gaps||[]).map(g=>`<tr><td>${markBold(g.gap)}</td>
-      <td class="${g.weight==='high'?'bad':'good'}">${esc(g.weight)}</td></tr>`).join('');
+      <td class="${g.weight==='high'?'bad':'good'}">${esc(tWeight(g.weight))}</td></tr>`).join('');
     $('#src').textContent=j.source||'';
     $('#result').classList.add('on');
     $('#result').scrollIntoView({block:'start'});
   }catch(e){
-    $('#hint').textContent=e.status===402?'This browser already used its free scan today — sign in for 20 credits.':('Scan failed: '+e.message);
-  }finally{btn.disabled=false;btn.textContent='Draw the gap';}
+    if(e.status===402)setT($('#hint'),'hint_free_used');
+    else setT($('#hint'),'hint_scan_fail',{msg:e.message});
+  }finally{btn.disabled=false;setT(btn,'draw_gap');}
 };
 """
 
@@ -428,47 +575,47 @@ $('#scan').onclick=async()=>{
 WORKSPACE_BODY = """
 <div class="frame">
   <div class="stagehead">
-    <h2>Workspace</h2>
-    <span class="k" id="credits">20 credits</span>
+    <h2 data-i18n="workspace">Workspace</h2>
+    <span class="k" id="credits" data-i18n="credits_n" data-i18n-vars='{"n":20}'>20 credits</span>
   </div>
   <div class="shapes">
     <button data-tab="sniper" aria-selected="true"><span class="mark-sq"></span>
-      <span><b>Resume sniper</b><small>3 credits · score, gaps, STAR rewrite</small></span></button>
+      <span><b data-i18n="tab_sniper">Resume sniper</b><small data-i18n="tab_sniper_s">3 credits · score, gaps, STAR rewrite</small></span></button>
     <button data-tab="mock" aria-selected="false"><span class="mark-ci"></span>
-      <span><b>Pressure round</b><small>2 credits · 5–6 follow-ups</small></span></button>
+      <span><b data-i18n="tab_mock">Pressure round</b><small data-i18n="tab_mock_s">2 credits · 5–6 follow-ups</small></span></button>
     <button data-tab="sample" aria-selected="false"><span class="mark-tr"></span>
-      <span><b>Timed sample</b><small>3 + 5 credits · task, BYOA, credential</small></span></button>
+      <span><b data-i18n="tab_sample">Timed sample</b><small data-i18n="tab_sample_s">3 + 5 credits · task, BYOA, credential</small></span></button>
   </div>
 
   <!-- sniper -->
   <div class="panel on" id="p-sniper">
     <div class="twocol">
       <div>
-        <h3>Target job</h3>
-        <p>Paste the posting. Your saved resume is used as the other side of the comparison.</p>
-        <label for="resume-file">Upload a resume (PDF / DOCX / TXT)</label>
+        <h3 data-i18n="target_job">Target job</h3>
+        <p data-i18n="target_job_p">Paste the posting. Your saved resume is used as the other side of the comparison.</p>
+        <label for="resume-file" data-i18n="label_resume_file">Upload a resume (PDF / DOCX / TXT)</label>
         <input type="file" id="resume-file" accept=".pdf,.docx,.txt">
-        <p class="note" id="file-note" style="margin:8px 0 16px">Scanned PDFs have no text layer — if this fails, paste the text.</p>
-        <label for="ws-resume">Your resume (saved to your profile)</label>
-        <textarea class="mono" id="ws-resume" rows="6" placeholder="Paste your resume text"></textarea>
+        <p class="note" id="file-note" style="margin:8px 0 16px" data-i18n="file_note">Scanned PDFs have no text layer — if this fails, paste the text.</p>
+        <label for="ws-resume" data-i18n="label_ws_resume">Your resume (saved to your profile)</label>
+        <textarea class="mono" id="ws-resume" rows="6" placeholder="Paste your resume text" data-i18n-placeholder="ph_ws_resume"></textarea>
         <div class="row" style="margin-top:10px">
-          <button class="line" id="save-resume">Save resume</button>
+          <button class="line" id="save-resume" data-i18n="save_resume">Save resume</button>
           <span class="note" id="resume-note"></span>
         </div>
-        <label for="ws-jd" style="margin-top:18px">Job description</label>
-        <textarea class="mono" id="ws-jd" rows="7" placeholder="Paste the posting"></textarea>
+        <label for="ws-jd" style="margin-top:18px" data-i18n="label_ws_jd">Job description</label>
+        <textarea class="mono" id="ws-jd" rows="7" placeholder="Paste the posting" data-i18n-placeholder="ph_ws_jd"></textarea>
         <div class="row" style="margin-top:16px">
-          <button class="big" id="sniper-run">Run sniper · 3 credits</button>
-          <button class="line" id="sniper-sample">Load sample</button>
+          <button class="big" id="sniper-run" data-i18n="sniper_run">Run sniper · 3 credits</button>
+          <button class="line" id="sniper-sample" data-i18n="load_sample">Load sample</button>
         </div>
         <p class="note" id="sniper-note" style="margin-top:12px"></p>
       </div>
       <div>
-        <h3>Result</h3>
+        <h3 data-i18n="result">Result</h3>
         <div class="scorebar"><b id="sn-score">—</b><span class="note" id="sn-verdict"></span></div>
         <div id="sn-gaps"></div>
-        <h3 style="margin-top:24px">Star rewrite</h3>
-        <div class="after" id="sn-rewrite"><p class="note">Run the sniper to see rewrites.</p></div>
+        <h3 style="margin-top:24px" data-i18n="star_rewrite">Star rewrite</h3>
+        <div class="after" id="sn-rewrite"><p class="note" data-i18n="sniper_empty">Run the sniper to see rewrites.</p></div>
         <p class="note" id="sn-kw" style="margin-top:12px"></p>
       </div>
     </div>
@@ -478,28 +625,28 @@ WORKSPACE_BODY = """
   <div class="panel" id="p-mock">
     <div class="twocol">
       <div>
-        <h3>Pressure round</h3>
-        <p>The interviewer reads your target job and your saved weaknesses. One question at a time, no praise.</p>
-        <div class="qa" id="mock-log"><div><b>Interviewer</b>Paste a job description in the sniper tab first, then start the round.</div></div>
+        <h3 data-i18n="mock_h">Pressure round</h3>
+        <p data-i18n="mock_p">The interviewer reads your target job and your saved weaknesses. One question at a time, no praise.</p>
+        <div class="qa" id="mock-log"><div><b data-i18n="interviewer">Interviewer</b><span data-i18n="mock_empty">Paste a job description in the sniper tab first, then start the round.</span></div></div>
         <div class="row" style="margin-top:18px">
-          <button class="big" id="mock-start">Start round</button>
-          <button class="line" id="mock-finish">End &amp; generate debrief</button>
+          <button class="big" id="mock-start" data-i18n="start_round">Start round</button>
+          <button class="line" id="mock-finish" data-i18n="end_debrief">End &amp; generate debrief</button>
         </div>
         <p class="note" id="mock-note" style="margin-top:12px"></p>
       </div>
       <div>
-        <h3>Your answer</h3>
-        <label for="mock-answer">One paragraph</label>
+        <h3 data-i18n="your_answer">Your answer</h3>
+        <label for="mock-answer" data-i18n="one_para">One paragraph</label>
         <div class="row" style="margin-bottom:8px">
-          <button class="line mic" id="mic" type="button">Speak the answer</button>
+          <button class="line mic" id="mic" type="button" data-i18n="speak">Speak the answer</button>
         </div>
-        <textarea id="mock-answer" rows="6" placeholder="Answer as you would out loud"></textarea>
+        <textarea id="mock-answer" rows="6" placeholder="Answer as you would out loud" data-i18n-placeholder="ph_answer"></textarea>
         <div class="row" style="margin-top:14px">
-          <button class="big" id="mock-send">Send answer</button>
+          <button class="big" id="mock-send" data-i18n="send_answer">Send answer</button>
         </div>
         <p class="note" id="mock-round" style="margin-top:12px"></p>
-        <h3 style="margin-top:24px">Debrief</h3>
-        <div id="mock-debrief"><p class="note">No debrief yet.</p></div>
+        <h3 style="margin-top:24px" data-i18n="debrief">Debrief</h3>
+        <div id="mock-debrief"><p class="note" data-i18n="no_debrief">No debrief yet.</p></div>
       </div>
     </div>
   </div>
@@ -508,40 +655,40 @@ WORKSPACE_BODY = """
   <div class="panel" id="p-sample">
     <div class="twocol">
       <div>
-        <h3>Timed task</h3>
-        <p id="task-brief">Start the round to generate a task from your target job.</p>
+        <h3 data-i18n="timed_task">Timed task</h3>
+        <p id="task-brief" data-i18n="task_start_hint">Start the round to generate a task from your target job.</p>
         <div class="weights">
-          <div><b>60%</b><span>deliverable usability</span></div>
-          <div><b>40%</b><span>AI orchestration</span></div>
+          <div><b>60%</b><span data-i18n="w_usable">deliverable usability</span></div>
+          <div><b>40%</b><span data-i18n="w_orch">AI orchestration</span></div>
         </div>
-        <div class="clockrow" style="margin-top:18px"><span>time limit</span><b id="clock">--:--</b></div>
+        <div class="clockrow" style="margin-top:18px"><span data-i18n="time_limit">time limit</span><b id="clock">--:--</b></div>
         <div class="row">
-          <button class="big" id="task-start">Start session · 3 credits</button>
+          <button class="big" id="task-start" data-i18n="start_session">Start session · 3 credits</button>
         </div>
         <p class="note" id="task-note" style="margin-top:12px"></p>
-        <label for="byoa-url" style="margin-top:22px">Your own agent (optional)</label>
+        <label for="byoa-url" style="margin-top:22px" data-i18n="label_byoa_url">Your own agent (optional)</label>
         <input type="text" id="byoa-url" placeholder="https://api.openai.com/v1/chat/completions">
-        <label for="byoa-model" style="margin-top:12px">Model</label>
+        <label for="byoa-model" style="margin-top:12px" data-i18n="label_model">Model</label>
         <input type="text" id="byoa-model" placeholder="gpt-4o-mini">
-        <label for="byoa-key" style="margin-top:12px">Key (stored encrypted on the server, never shown back)</label>
+        <label for="byoa-key" style="margin-top:12px" data-i18n="label_byoa_key">Key (stored encrypted on the server, never shown back)</label>
         <input type="password" id="byoa-key" placeholder="sk-…">
-        <div class="row" style="margin-top:12px"><button class="line" id="byoa-save">Save agent config</button></div>
+        <div class="row" style="margin-top:12px"><button class="line" id="byoa-save" data-i18n="save_agent">Save agent config</button></div>
       </div>
       <div>
-        <h3>Collab trace</h3>
-        <div class="qa" id="byoa-log"><div><b>Log</b>Prompts you send and replies you get are recorded for scoring.</div></div>
+        <h3 data-i18n="collab_trace">Collab trace</h3>
+        <div class="qa" id="byoa-log"><div><b data-i18n="log">Log</b><span data-i18n="log_hint">Prompts you send and replies you get are recorded for scoring.</span></div></div>
         <div class="row" style="margin-top:14px">
-          <input type="text" id="byoa-prompt" placeholder="Direct your agent…">
-          <button class="big" id="byoa-send">Run</button>
+          <input type="text" id="byoa-prompt" placeholder="Direct your agent…" data-i18n-placeholder="ph_agent">
+          <button class="big" id="byoa-send" data-i18n="run">Run</button>
         </div>
-        <h3 style="margin-top:24px">Deliverable</h3>
-        <label for="deliverable">One-page memo</label>
+        <h3 style="margin-top:24px" data-i18n="deliverable">Deliverable</h3>
+        <label for="deliverable" data-i18n="label_memo">One-page memo</label>
         <textarea class="mono" id="deliverable" rows="9">Root cause memo
 1. Where it breaks:
 2. The flow I would ship:
 3. How I would know it worked:</textarea>
         <div class="row" style="margin-top:14px">
-          <button class="big" id="submit-memo">Submit for scoring · 5 credits</button>
+          <button class="big" id="submit-memo" data-i18n="submit_score">Submit for scoring · 5 credits</button>
         </div>
         <p class="note" id="memo-note" style="margin-top:12px"></p>
       </div>
@@ -553,18 +700,18 @@ WORKSPACE_BODY = """
   <div class="inner">
     <div class="score"><div class="c"></div><div class="bite"></div><b id="cred-score">—</b></div>
     <div>
-      <h3>Work sample credential</h3>
+      <h3 data-i18n="cred_ws_h">Work sample credential</h3>
       <p id="cred-text"></p>
       <div class="split">
-        <div><b id="cred-u">—</b><span>deliverable usability · 60%</span></div>
-        <div><b id="cred-o">—</b><span>AI orchestration · 40%</span></div>
+        <div><b id="cred-u">—</b><span data-i18n="usable_60">deliverable usability · 60%</span></div>
+        <div><b id="cred-o">—</b><span data-i18n="orch_40">AI orchestration · 40%</span></div>
       </div>
-      <button class="light" id="copy-link">Copy the public link</button>
+      <button class="light" id="copy-link" data-i18n="copy_link">Copy the public link</button>
       <p class="caption" id="cred-caption"></p>
     </div>
   </div>
 </section>
-<footer>Credits are spent per action · a failed call is not charged</footer>
+<footer data-i18n="ws_footer">Credits are spent per action · a failed call is not charged</footer>
 """
 
 WORKSPACE_JS = r"""
@@ -581,8 +728,8 @@ let resumeLoaded=false;
 $('#resume-file').onchange=async(e)=>{
   const f=e.target.files&&e.target.files[0];
   if(!f)return;
-  if(f.size>6*1024*1024){toast('File larger than 6MB');return;}
-  $('#file-note').textContent='Reading '+f.name+' …';
+  if(f.size>6*1024*1024){toast(t('toast_file_big'));return;}
+  setT($('#file-note'),'file_reading',{name:f.name});
   try{
     const b64=await new Promise((res,rej)=>{
       const r=new FileReader();
@@ -591,10 +738,10 @@ $('#resume-file').onchange=async(e)=>{
     });
     const j=await api('/api/parse-resume',{filename:f.name,base64:b64});
     $('#ws-resume').value=j.text;
-    $('#file-note').textContent='Read '+j.kind+' · '+j.chars+' characters — review it, then Save resume.';
-    toast('Resume text extracted');
+    setT($('#file-note'),'file_read',{kind:j.kind,chars:j.chars});
+    toast(t('toast_extracted'));
   }catch(err){
-    $('#file-note').textContent='Could not read '+f.name+': '+err.message;
+    setT($('#file-note'),'file_fail',{name:f.name,msg:err.message});
   }
 };
 
@@ -602,41 +749,53 @@ $('#resume-file').onchange=async(e)=>{
 (function(){
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
   const btn=$('#mic');
-  if(!SR){btn.textContent='Speech not supported in this browser';btn.disabled=true;return;}
+  const langOf=()=>({zh:'zh-CN',en:'en-US',ja:'ja-JP',ko:'ko-KR'}[csLang()]||'en-US');
+  if(!SR){setT(btn,'speech_off');btn.disabled=true;return;}
   const rec=new SR();
-  rec.lang='en-US';rec.interimResults=true;rec.continuous=false;
+  rec.lang=langOf();rec.interimResults=true;rec.continuous=false;
+  window.__rec=rec;
   let base='';
   rec.onresult=(e)=>{
     let txt='';
     for(let i=e.resultIndex;i<e.results.length;i++)txt+=e.results[i][0].transcript;
     $('#mock-answer').value=(base+' '+txt).trim();
   };
-  rec.onend=()=>{btn.classList.remove('on');btn.textContent='Speak the answer';};
-  rec.onerror=()=>{btn.classList.remove('on');btn.textContent='Speak the answer';toast('Speech failed — type it instead');};
+  rec.onend=()=>{btn.classList.remove('on');setT(btn,'speak');};
+  rec.onerror=()=>{btn.classList.remove('on');setT(btn,'speak');toast(t('toast_speech_fail'));};
   btn.onclick=()=>{
     if(btn.classList.contains('on')){rec.stop();return;}
+    rec.lang=langOf();
     base=$('#mock-answer').value;
-    try{rec.start();btn.classList.add('on');btn.textContent='Listening… click to stop';}
-    catch(e){toast('Could not start the microphone');}
+    try{rec.start();btn.classList.add('on');setT(btn,'speaking');}
+    catch(e){toast(t('toast_mic_fail'));}
+  };
+  const prev=window.CS_onLang;
+  window.CS_onLang=(lang)=>{
+    rec.lang=langOf();
+    if(!btn.disabled){
+      if(btn.classList.contains('on'))setT(btn,'speaking');
+      else setT(btn,'speak');
+    }
+    if(typeof prev==='function')try{prev(lang);}catch(e){}
   };
 })();
 async function loadMe(){
   try{const j=await api('/api/me',{});state.credits=j.credits;
-    $('#credits').textContent=j.credits+' credits';
+    setT($('#credits'),'credits_n',{n:j.credits});
     if(j.byoaUrl)$('#byoa-url').value=j.byoaUrl;
     if(j.byoaModel)$('#byoa-model').value=j.byoaModel;
     if(!resumeLoaded&&j.resume){$('#ws-resume').value=j.resume;resumeLoaded=true;
-      $('#resume-note').textContent='saved resume loaded';}
+      setT($('#resume-note'),'resume_loaded');}
   }catch(e){go('/login');}
 }
 loadMe();
 
 $('#save-resume').onclick=async()=>{
   const r=$('#ws-resume').value.trim();
-  if(r.length<40){toast('That is too short to be a resume');return;}
+  if(r.length<40){toast(t('toast_resume_short'));return;}
   try{await api('/api/profile/resume',{resume:r});
-    resumeLoaded=true;$('#resume-note').textContent='saved';
-    toast('Resume saved to your profile');
+    resumeLoaded=true;setT($('#resume-note'),'resume_saved_short');
+    toast(t('toast_resume_saved'));
   }catch(e){toast(e.message);}
 };
 
@@ -647,8 +806,8 @@ $('#save-resume').onclick=async()=>{
   try{
     const j=await (await fetch(CS_BASE+'/api/jobs/'+encodeURIComponent(d))).json();
     if(j&&j.jd){$('#ws-jd').value=j.jd;
-      if(j.title)$('#sniper-note').textContent='Captured: '+(j.title||'')+(j.company?' · '+j.company:'');
-      toast('Job captured from the extension');}
+      if(j.title)setT($('#sniper-note'),'captured',{title:(j.title||'')+(j.company?' · '+j.company:'')});
+      toast(t('toast_job_captured'));}
   }catch(e){}
 })();
 
@@ -659,13 +818,13 @@ $$('.shapes button').forEach(b=>b.onclick=()=>{
   $('#p-'+b.dataset.tab).classList.add('on');
 });
 
-function needJd(){ if(!$('#ws-jd').value.trim()){toast('Paste a job description first');return false;} return true; }
+function needJd(){ if(!$('#ws-jd').value.trim()){toast(t('toast_need_jd'));return false;} return true; }
 
 /* ---------- sniper ---------- */
-$('#sniper-sample').onclick=()=>{$('#ws-jd').value=SAMPLE_JD;toast('Sample job loaded');};
+$('#sniper-sample').onclick=()=>{$('#ws-jd').value=SAMPLE_JD;toast(t('toast_sample_jd'));};
 $('#sniper-run').onclick=async()=>{
   if(!needJd())return;
-  const btn=$('#sniper-run');btn.disabled=true;btn.textContent='Working…';
+  const btn=$('#sniper-run');btn.disabled=true;setT(btn,'sniper_working');
   try{
     const j=await api('/api/sniper',{jd:$('#ws-jd').value.trim()});
     state.jd=$('#ws-jd').value.trim();
@@ -673,116 +832,118 @@ $('#sniper-run').onclick=async()=>{
     $('#sn-verdict').textContent=j.verdict||'';
     $('#sn-gaps').innerHTML=(j.gaps||[]).map(g=>
       `<div style="border-left:3px solid var(--ink);padding-left:12px;margin:10px 0">
-        <div>${markBold(g.gap)}</div><div class="note ${g.weight==='high'?'bad':'good'}">${esc(g.weight)}</div></div>`).join('');
+        <div>${markBold(g.gap)}</div><div class="note ${g.weight==='high'?'bad':'good'}">${esc(tWeight(g.weight))}</div></div>`).join('');
     $('#sn-rewrite').innerHTML=(j.rewrites||[]).map(r=>
-      `<p><span class="note">before</span><br>${esc(r.before)}</p>
-       <p class="after">${markBold(r.after)}</p>`).join('')||'<p class="note">No rewrites returned.</p>';
-    $('#sn-kw').textContent=(j.keywords&&j.keywords.missing&&j.keywords.missing.length)
-      ? ('Missing keywords: '+j.keywords.missing.join(', ')) : '';
-    $('#sniper-note').textContent=j.source||'';
+      `<p><span class="note" data-i18n="before">${esc(t('before'))}</span><br>${esc(r.before)}</p>
+       <p class="after">${markBold(r.after)}</p>`).join('')||`<p class="note" data-i18n="no_rewrites">${esc(t('no_rewrites'))}</p>`;
+    if(j.keywords&&j.keywords.missing&&j.keywords.missing.length)
+      setT($('#sn-kw'),'missing_kw',{list:j.keywords.missing.join(', ')});
+    else clearT($('#sn-kw')).textContent='';
+    clearT($('#sniper-note')).textContent=j.source||'';
     await loadMe();
-  }catch(e){$('#sniper-note').textContent=e.message;}
-  finally{btn.disabled=false;btn.textContent='Run sniper · 3 credits';}
+  }catch(e){clearT($('#sniper-note')).textContent=e.message;}
+  finally{btn.disabled=false;setT(btn,'sniper_run');}
 };
 
 /* ---------- mock ---------- */
 $('#mock-start').onclick=async()=>{
   if(!$('#ws-jd').value.trim()){$('#ws-jd').value=SAMPLE_JD;}
-  const btn=$('#mock-start');btn.disabled=true;btn.textContent='Starting…';
+  const btn=$('#mock-start');btn.disabled=true;setT(btn,'starting');
   try{
     const j=await api('/api/mock/start',{jd:$('#ws-jd').value.trim()});
     state.runId=j.runId;state.round=1;
-    $('#mock-log').innerHTML=`<div><b>Interviewer</b>${esc(j.question)}</div>`;
-    $('#mock-round').textContent='Round 1 of about 6';
-    $('#mock-debrief').innerHTML='<p class="note">No debrief yet.</p>';
+    $('#mock-log').innerHTML=`<div><b data-i18n="interviewer">${esc(t('interviewer'))}</b>${esc(j.question)}</div>`;
+    setT($('#mock-round'),'round_n',{n:1});
+    $('#mock-debrief').innerHTML=`<p class="note" data-i18n="no_debrief">${esc(t('no_debrief'))}</p>`;
     await loadMe();
-  }catch(e){$('#mock-note').textContent=e.message;}
-  finally{btn.disabled=false;btn.textContent='Start round';}
+  }catch(e){clearT($('#mock-note')).textContent=e.message;}
+  finally{btn.disabled=false;setT(btn,'start_round');}
 };
 
 $('#mock-send').onclick=async()=>{
   const a=$('#mock-answer').value.trim();
-  if(!a){toast('Write an answer first');return;}
-  if(!state.runId){toast('Start the round first');return;}
-  const btn=$('#mock-send');btn.disabled=true;btn.textContent='Sending…';
+  if(!a){toast(t('toast_write_answer'));return;}
+  if(!state.runId){toast(t('toast_start_round'));return;}
+  const btn=$('#mock-send');btn.disabled=true;setT(btn,'sending');
   try{
     const j=await api('/api/mock/chat',{runId:state.runId,answer:a});
     state.round++;
     $('#mock-log').insertAdjacentHTML('beforeend',
-      `<div><b>You</b>${esc(a)}</div><div><b>Follow-up ${state.round}</b>${esc(j.question)}</div>`);
-    $('#mock-answer').value='';$('#mock-round').textContent='Round '+state.round+' of about 6';
+      `<div><b data-i18n="you">${esc(t('you'))}</b>${esc(a)}</div><div><b data-i18n="follow_up" data-i18n-vars='${JSON.stringify({n:state.round})}'>${esc(t('follow_up',{n:state.round}))}</b>${esc(j.question)}</div>`);
+    $('#mock-answer').value='';setT($('#mock-round'),'round_n',{n:state.round});
     $('#mock-log').scrollTop=$('#mock-log').scrollHeight;
     await loadMe();
-  }catch(e){$('#mock-note').textContent=e.message;}
-  finally{btn.disabled=false;btn.textContent='Send answer';}
+  }catch(e){clearT($('#mock-note')).textContent=e.message;}
+  finally{btn.disabled=false;setT(btn,'send_answer');}
 };
 
 $('#mock-finish').onclick=async()=>{
-  if(!state.runId){toast('Start the round first');return;}
-  const btn=$('#mock-finish');btn.disabled=true;btn.textContent='Writing debrief…';
+  if(!state.runId){toast(t('toast_start_round'));return;}
+  const btn=$('#mock-finish');btn.disabled=true;setT(btn,'writing_debrief');
   try{
     const j=await api('/api/mock/finish',{runId:state.runId});
     const r=j.report||{};
+    const tags=(j.weakness||[]).join(', ')||'—';
     $('#mock-debrief').innerHTML=`
-      <p class="note">score ${esc(j.score)} / 100</p>
-      <h3 style="margin-top:10px">Verdict</h3><p>${markBold(r.verdict||'')}</p>
-      <h3>Highs</h3><ul>${(r.highs||[]).map(x=>'<li>'+esc(x)+'</li>').join('')}</ul>
-      <h3>Fatal</h3><ul>${(r.fatal||[]).map(x=>'<li>'+esc(x)+'</li>').join('')}</ul>
-      <h3>Better answer</h3><p class="after">${markBold(r.sample||'')}</p>
-      <p class="note">Weakness tags updated: ${(j.weakness||[]).join(', ')||'—'}</p>`;
+      <p class="note" data-i18n="score_n" data-i18n-vars='${JSON.stringify({n:j.score})}'>${esc(t('score_n',{n:j.score}))}</p>
+      <h3 style="margin-top:10px" data-i18n="verdict">${esc(t('verdict'))}</h3><p>${markBold(r.verdict||'')}</p>
+      <h3 data-i18n="highs">${esc(t('highs'))}</h3><ul>${(r.highs||[]).map(x=>'<li>'+esc(x)+'</li>').join('')}</ul>
+      <h3 data-i18n="fatal">${esc(t('fatal'))}</h3><ul>${(r.fatal||[]).map(x=>'<li>'+esc(x)+'</li>').join('')}</ul>
+      <h3 data-i18n="better_answer">${esc(t('better_answer'))}</h3><p class="after">${markBold(r.sample||'')}</p>
+      <p class="note" data-i18n="weakness_tags" data-i18n-vars='${JSON.stringify({list:tags})}'>${esc(t('weakness_tags',{list:tags}))}</p>`;
     state.runId=null;
     await loadMe();
-  }catch(e){$('#mock-note').textContent=e.message;}
-  finally{btn.disabled=false;btn.textContent='End & generate debrief';}
+  }catch(e){clearT($('#mock-note')).textContent=e.message;}
+  finally{btn.disabled=false;setT(btn,'end_debrief');}
 };
 
 /* ---------- sandbox ---------- */
 let timer=null;
 $('#task-start').onclick=async()=>{
   if(!$('#ws-jd').value.trim())$('#ws-jd').value=SAMPLE_JD;
-  const btn=$('#task-start');btn.disabled=true;btn.textContent='Generating task…';
+  const btn=$('#task-start');btn.disabled=true;setT(btn,'generating_task');
   try{
     const j=await api('/api/sandbox/task',{jd:$('#ws-jd').value.trim()});
     state.runId=j.runId;
-    const t=j.task||{};
-    $('#task-brief').innerHTML=`<b>${esc(t.title||'Timed task')}</b><br>${esc(t.brief||'')}
-      <br><br><span class="note">Deliverable: ${esc(t.deliverable||'')}</span>`;
-    let left=(t.minutes||40)*60;
+    const task=j.task||{};
+    clearT($('#task-brief')).innerHTML=`<b>${esc(task.title||t('timed_task'))}</b><br>${esc(task.brief||'')}
+      <br><br><span class="note">${esc(t('deliverable'))}: ${esc(task.deliverable||'')}</span>`;
+    let left=(task.minutes||40)*60;
     clearInterval(timer);
     timer=setInterval(()=>{left--;if(left<=0){clearInterval(timer);$('#clock').textContent='00:00';return;}
       $('#clock').textContent=String(Math.floor(left/60)).padStart(2,'0')+':'+String(left%60).padStart(2,'0');},1000);
-    $('#task-note').textContent='Session '+j.runId+' started';
+    setT($('#task-note'),'session_started',{id:j.runId});
     await loadMe();
-  }catch(e){$('#task-note').textContent=e.message;}
-  finally{btn.disabled=false;btn.textContent='Start session · 3 credits';}
+  }catch(e){clearT($('#task-note')).textContent=e.message;}
+  finally{btn.disabled=false;setT(btn,'start_session');}
 };
 
 $('#byoa-save').onclick=async()=>{
   try{
     await api('/api/byoa',{url:$('#byoa-url').value.trim(),model:$('#byoa-model').value.trim(),key:$('#byoa-key').value});
-    $('#byoa-key').value='';toast('Agent config saved');
+    $('#byoa-key').value='';toast(t('toast_agent_saved'));
   }catch(e){toast(e.message);}
 };
 
 $('#byoa-send').onclick=async()=>{
   const p=$('#byoa-prompt').value.trim();
-  if(!p){toast('Type a prompt first');return;}
-  if(!state.runId){toast('Start the session first');return;}
+  if(!p){toast(t('toast_type_prompt'));return;}
+  if(!state.runId){toast(t('toast_start_session'));return;}
   const btn=$('#byoa-send');btn.disabled=true;btn.textContent='…';
   try{
     const j=await api('/api/sandbox/chat',{runId:state.runId,prompt:p});
     $('#byoa-log').insertAdjacentHTML('beforeend',
-      `<div><b>You</b>${esc(p)}</div><div><b>Agent</b>${esc(j.reply)}</div>`);
+      `<div><b data-i18n="you">${esc(t('you'))}</b>${esc(p)}</div><div><b data-i18n="agent">${esc(t('agent'))}</b>${esc(j.reply)}</div>`);
     $('#byoa-prompt').value='';
   }catch(e){toast(e.message);}
-  finally{btn.disabled=false;btn.textContent='Run';}
+  finally{btn.disabled=false;setT(btn,'run');}
 };
 
 $('#submit-memo').onclick=async()=>{
-  if(!state.runId){toast('Start the session first');return;}
+  if(!state.runId){toast(t('toast_start_session'));return;}
   const out=$('#deliverable').value.trim();
-  if(out.length<80){toast('Too short to score');return;}
-  const btn=$('#submit-memo');btn.disabled=true;btn.textContent='Scoring…';
+  if(out.length<80){toast(t('toast_too_short'));return;}
+  const btn=$('#submit-memo');btn.disabled=true;setT(btn,'scoring');
   try{
     const j=await api('/api/sandbox/evaluate',{runId:state.runId,output:out});
     $('#credential').style.display='block';
@@ -790,16 +951,17 @@ $('#submit-memo').onclick=async()=>{
     $('#cred-u').textContent=j.usability;
     $('#cred-o').textContent=j.orchestration;
     $('#cred-text').textContent=j.comment||'';
-    $('#cred-caption').textContent='One timed work sample, scored '+j.total+'/100 with published weights. Verify: '+location.origin+j.verifyPath;
+    const url=location.origin+j.verifyPath;
+    setT($('#cred-caption'),'cred_caption_t',{total:j.total,url:url});
     $('#copy-link').onclick=async()=>{
-      try{await navigator.clipboard.writeText(location.origin+j.verifyPath);toast('Link copied');}
-      catch(e){toast(location.origin+j.verifyPath);}
+      try{await navigator.clipboard.writeText(url);toast(t('toast_link_copied'));}
+      catch(e){toast(url);}
     };
-    $('#memo-note').textContent='Grade '+j.grade+' · credential created';
+    setT($('#memo-note'),'grade_created',{grade:j.grade});
     $('#credential').scrollIntoView({block:'start'});
     await loadMe();
-  }catch(e){$('#memo-note').textContent=e.message;}
-  finally{btn.disabled=false;btn.textContent='Submit for scoring · 5 credits';}
+  }catch(e){clearT($('#memo-note')).textContent=e.message;}
+  finally{btn.disabled=false;setT(btn,'submit_score');}
 };
 """
 
@@ -816,32 +978,53 @@ _SSO_ICONS = {
 def auth_body(mode: str, providers: dict | None = None) -> str:
     """providers is kept for the features payload; buttons are always shown."""
     reg = mode == "register"
-    sso = "\n".join(
-        f'    <a href="{href("/auth/" + key)}">{_SSO_ICONS[key]}{label}</a>'
-        for key, label in (("google", "Google"), ("apple", "Apple"),
-                           ("linkedin", "LinkedIn"), ("wechat", "WeChat"))
-    )
-    swap_login = f'<a href="{href("/login")}">Sign in</a>'
-    swap_reg = f'<a href="{href("/register")}">Create one</a>'
+    items = []
+    for key, label in (("google", "Google"), ("apple", "Apple"),
+                       ("linkedin", "LinkedIn"), ("wechat", "WeChat")):
+        lab = f'<span data-i18n="brand_wechat">{label}</span>' if key == "wechat" else label
+        items.append(f'    <a href="{href("/auth/" + key)}">{_SSO_ICONS[key]}{lab}</a>')
+    sso = "\n".join(items)
+    key_h = "auth_register_h" if reg else "auth_login_h"
+    key_n = "auth_register_note" if reg else "auth_login_note"
+    key_btn = "create_account" if reg else "sign_in"
+    h_fb = "Create your account" if reg else "Sign in"
+    n_fb = "20 credits on the house. No card." if reg else "Your profile, credits and credentials are on this account."
+    b_fb = "Create account" if reg else "Sign in"
+    if reg:
+        extra = (
+            '<div class="field"><label for="name" data-i18n="name">Name</label>'
+            '<input type="text" id="name"></div>'
+            '<div class="field"><label for="uni" data-i18n="university">University (optional)</label>'
+            '<input type="text" id="uni"></div>'
+        )
+        swap = (
+            f'<span data-i18n="already">Already have one?</span> '
+            f'<a href="{href("/login")}" data-i18n="sign_in">Sign in</a>'
+        )
+    else:
+        extra = ""
+        swap = (
+            f'<span data-i18n="no_account">No account?</span> '
+            f'<a href="{href("/register")}" data-i18n="create_one">Create one</a>'
+        )
     return f"""
 <div class="frame"><div class="authcard">
-  <h2>{'Create your account' if reg else 'Sign in'}</h2>
-  <p class="note">{'20 credits on the house. No card.' if reg else 'Your profile, credits and credentials are on this account.'}</p>
-  <p class="sso-label">Continue with</p>
+  <h2 data-i18n="{key_h}">{h_fb}</h2>
+  <p class="note" data-i18n="{key_n}">{n_fb}</p>
+  <p class="sso-label" data-i18n="continue_with">Continue with</p>
   <div class="sso">
 {sso}
   </div>
-  <p class="auth-or"><span>or use an email and password</span></p>
-  <div class="field"><label for="email">Email</label>
+  <p class="auth-or"><span data-i18n="or_email">or use an email and password</span></p>
+  <div class="field"><label for="email" data-i18n="email">Email</label>
     <input type="email" id="email" autocomplete="email"></div>
-  {('<div class="field"><label for="name">Name</label><input type="text" id="name"></div>'
-    '<div class="field"><label for="uni">University (optional)</label><input type="text" id="uni"></div>') if reg else ''}
-  <div class="field"><label for="pw">Password</label>
+  {extra}
+  <div class="field"><label for="pw" data-i18n="password">Password</label>
     <input type="password" id="pw" autocomplete="{'new-password' if reg else 'current-password'}"></div>
   <div class="row" style="margin-top:20px">
-    <button class="big" id="go" data-t="{'Create account' if reg else 'Sign in'}">{'Create account' if reg else 'Sign in'}</button>
+    <button class="big" id="go" data-t="{key_btn}" data-i18n="{key_btn}">{b_fb}</button>
   </div>
-  <p class="swap">{'Already have one? ' + swap_login if reg else 'No account? ' + swap_reg}</p>
+  <p class="swap">{swap}</p>
 </div></div>
 """
 
@@ -849,15 +1032,16 @@ def auth_body(mode: str, providers: dict | None = None) -> str:
 AUTH_JS = r"""
 (function(){
   const q=new URLSearchParams(location.search);
-  const via=q.get('via')||'this method';
-  const label={google:'Google',apple:'Apple',linkedin:'LinkedIn',wechat:'WeChat'}[via]||via;
-  if(q.get('auth')==='off')toast(label+" isn't connected yet.");
-  if(q.get('auth')==='state')toast('Sign-in expired. Try again.');
-  if(q.get('auth')==='fail')toast("Couldn't sign in with "+label+". Try another method or email.");
+  const via=q.get('via')||'this_method';
+  const brands={google:'Google',apple:'Apple',linkedin:'LinkedIn',wechat:t('brand_wechat')};
+  const label=brands[via]||(via==='this_method'?t('this_method'):via);
+  if(q.get('auth')==='off')toast(t('toast_auth_off',{label:label}));
+  if(q.get('auth')==='state')toast(t('toast_auth_state'));
+  if(q.get('auth')==='fail')toast(t('toast_auth_fail',{label:label}));
 })();
 $('#go').onclick=async()=>{
   const email=$('#email').value.trim(), pw=$('#pw').value;
-  if(!email||!pw){toast('Email and password required');return;}
+  if(!email||!pw){toast(t('toast_need_email_pw'));return;}
   const btn=$('#go');btn.disabled=true;btn.textContent='…';
   try{
     const body={email,password:pw};
@@ -865,7 +1049,7 @@ $('#go').onclick=async()=>{
     if($('#uni'))body.university=$('#uni').value.trim();
     await api(location.pathname.indexOf('register')>=0?'/api/auth/register':'/api/auth/login',body);
     go('/workspace');
-  }catch(e){toast(e.message);btn.disabled=false;btn.textContent=btn.dataset.t||'Continue';}
+  }catch(e){toast(e.message);btn.disabled=false;btn.textContent=btn.dataset.t?t(btn.dataset.t):t('continue');}
 };
 """
 
@@ -875,42 +1059,49 @@ def admin_body(rows: list, token: str) -> str:
     trs = "".join(
         f"<tr><td>{esc_attr(r.get('code') or '')}</td><td>{esc_attr(str(r.get('credits')))}</td>"
         f"<td>{esc_attr(r.get('note') or '')}</td>"
-        f"<td>{'used' if r.get('used_by') else 'unused'}</td>"
+        f'<td><span data-i18n="{"used" if r.get("used_by") else "unused"}">'
+        f'{"used" if r.get("used_by") else "unused"}</span></td>'
         f"<td>{esc_attr(str(r.get('created_at') or '')[:16])}</td></tr>" for r in rows)
+    empty = '<tr><td colspan=5 data-i18n="no_codes">No codes yet.</td></tr>'
     return f"""
 <div class="frame">
-  <div class="stagehead"><h2>Invite codes</h2><span class="k">admin only<br>one code = one redemption</span></div>
+  <div class="stagehead"><h2 data-i18n="admin_h">Invite codes</h2>
+    <span class="k" data-i18n-html="admin_k">admin only<br>one code = one redemption</span></div>
   <div class="twocol" style="padding-bottom:30px">
     <div>
-      <label for="ccredits">Credits per code</label><input type="text" id="ccredits" value="60">
-      <label for="ccount" style="margin-top:12px">How many</label><input type="text" id="ccount" value="5">
-      <label for="cnote" style="margin-top:12px">Note (who it is for)</label><input type="text" id="cnote" placeholder="campus pilot">
-      <div class="row" style="margin-top:14px"><button class="big" id="gen">Generate</button></div>
+      <label for="ccredits" data-i18n="credits_per_code">Credits per code</label><input type="text" id="ccredits" value="60">
+      <label for="ccount" style="margin-top:12px" data-i18n="how_many">How many</label><input type="text" id="ccount" value="5">
+      <label for="cnote" style="margin-top:12px" data-i18n="note_for">Note (who it is for)</label>
+      <input type="text" id="cnote" placeholder="campus pilot" data-i18n-placeholder="ph_note">
+      <div class="row" style="margin-top:14px"><button class="big" id="gen" data-i18n="generate">Generate</button></div>
       <p class="note" id="genout" style="margin-top:12px"></p>
     </div>
     <div>
-      <label>Latest codes</label>
-      <table class="codetable"><thead><tr><th>code</th><th>credits</th><th>note</th><th>state</th><th>made</th></tr></thead>
-        <tbody>{trs or '<tr><td colspan=5>No codes yet.</td></tr>'}</tbody></table>
+      <label data-i18n="latest_codes">Latest codes</label>
+      <table class="codetable"><thead><tr>
+        <th data-i18n="th_code">code</th><th data-i18n="th_credits">credits</th>
+        <th data-i18n="th_note">note</th><th data-i18n="th_state">state</th>
+        <th data-i18n="th_made">made</th></tr></thead>
+        <tbody>{trs or empty}</tbody></table>
     </div>
   </div>
 </div>
-<footer>Give a code to one person; it burns on first redemption.</footer>
+<footer data-i18n="admin_footer">Give a code to one person; it burns on first redemption.</footer>
 """
 
 
 ADMIN_JS = r"""
 const TOKEN=new URLSearchParams(location.search).get('token')||'';
 $('#gen').onclick=async()=>{
-  const btn=$('#gen');btn.disabled=true;btn.textContent='Generating…';
+  const btn=$('#gen');btn.disabled=true;setT(btn,'generating');
   try{
     const j=await api('/api/admin/codes',{token:TOKEN,
       credits:parseInt($('#ccredits').value||'60',10),
       count:parseInt($('#ccount').value||'5',10),
       note:$('#cnote').value.trim()});
-    $('#genout').textContent='Made: '+j.codes.join(', ')+' — reload to see them in the table.';
-  }catch(e){$('#genout').textContent=e.message;}
-  finally{btn.disabled=false;btn.textContent='Generate';}
+    setT($('#genout'),'made_codes',{codes:j.codes.join(', ')});
+  }catch(e){clearT($('#genout')).textContent=e.message;}
+  finally{btn.disabled=false;setT(btn,'generate');}
 };
 """
 
@@ -923,25 +1114,36 @@ def verify_body(r: dict) -> str:
     o = ev.get("orchestration", "—")
     grade = ev.get("grade", "—")
     comment = (ev.get("comment") or "").replace("<", "&lt;")
+    title = r.get("job_title") or ""
+    company = r.get("job_company") or ""
+    uname = r.get("user_name") or ""
+    h3 = f"<h3>{esc_attr(title)}</h3>" if title else '<h3 data-i18n="work_sample">Work sample</h3>'
+    co = f"{esc_attr(company)}" if company else '<span data-i18n="target_role">Target role</span>'
+    who = f"{esc_attr(uname)}" if uname else '<span data-i18n="candidate">Candidate</span>'
+    mins = esc_attr(str(r.get("minutes") or "—"))
+    date = esc_attr(str(r.get("created_at") or "")[:10])
+    vars_ts = esc_attr(f'{{"min":"{mins}","date":"{date}"}}')
+    vars_gr = esc_attr(f'{{"grade":"{esc_attr(str(grade))}"}}')
+    summary = f"<p>{comment}</p>" if comment else '<p data-i18n="no_summary">No summary.</p>'
     return f"""
 <div class="frame">
-  <div class="stagehead"><h2>Verified work sample</h2>
-    <span class="k">public page<br>no login required</span></div>
+  <div class="stagehead"><h2 data-i18n="verify_h">Verified work sample</h2>
+    <span class="k" data-i18n-html="verify_k">public page<br>no login required</span></div>
   <div class="twocol" style="padding-bottom:40px">
     <div>
-      <h3>{esc_attr(r.get('job_title') or 'Work sample')}</h3>
-      <p class="note">{esc_attr(r.get('job_company') or 'Target role')} · {esc_attr(r.get('user_name') or 'Candidate')}</p>
+      {h3}
+      <p class="note">{co} · {who}</p>
       <div class="quote" style="margin-top:18px">
-        <b class="mono">deliverable quality</b><br>{esc_attr(str(u))} / 100
-        <br><br><b class="mono">AI orchestration</b><br>{esc_attr(str(o))} / 100
+        <b class="mono" data-i18n="deliv_quality">deliverable quality</b><br>{esc_attr(str(u))} / 100
+        <br><br><b class="mono" data-i18n="ai_orch">AI orchestration</b><br>{esc_attr(str(o))} / 100
       </div>
-      <p class="note" style="margin-top:16px">Time limit {esc_attr(str(r.get('minutes') or '—'))} min ·
-        sampled on {esc_attr(str(r.get('created_at') or '')[:10])}</p>
+      <p class="note" style="margin-top:16px" data-i18n="time_sampled" data-i18n-vars="{vars_ts}">Time limit {mins} min ·
+        sampled on {date}</p>
     </div>
     <div>
-      <h3>Evaluator summary</h3>
-      <p>{comment or 'No summary.'}</p>
-      <h3 style="margin-top:24px">Deliverable (excerpt)</h3>
+      <h3 data-i18n="eval_summary">Evaluator summary</h3>
+      {summary}
+      <h3 style="margin-top:24px" data-i18n="deliv_excerpt">Deliverable (excerpt)</h3>
       <div class="quote mono" style="white-space:pre-wrap;max-height:320px;overflow:auto">{esc_attr((r.get('output') or '')[:1200])}</div>
     </div>
   </div>
@@ -950,13 +1152,13 @@ def verify_body(r: dict) -> str:
   <div class="inner">
     <div class="score"><div class="c"></div><div class="bite"></div><b>{esc_attr(str(total))}</b></div>
     <div>
-      <h3>Grade {esc_attr(str(grade))}</h3>
-      <p>Published weights: deliverable usability 60%, AI orchestration 40%. This page is the evidence —
+      <h3 data-i18n="grade_n" data-i18n-vars="{vars_gr}">Grade {esc_attr(str(grade))}</h3>
+      <p data-i18n="verify_weights">Published weights: deliverable usability 60%, AI orchestration 40%. This page is the evidence —
          the artifact above and the collaboration trace behind it.</p>
-      <p class="caption">Career Sandbox · work sample credential · verify.sandbox</p>
-      <button class="light" onclick="window.print()">Print / Save as PDF</button>
+      <p class="caption" data-i18n="verify_caption">Career Sandbox · work sample credential · verify.sandbox</p>
+      <button class="light" onclick="window.print()" data-i18n="print_pdf">Print / Save as PDF</button>
     </div>
   </div>
 </section>
-<footer>This credential was generated from one timed session · no client logos · no invented employers</footer>
+<footer data-i18n="verify_footer">This credential was generated from one timed session · no client logos · no invented employers</footer>
 """
