@@ -40,6 +40,10 @@ class AgentProtocolTest(unittest.TestCase):
         app.DB_PATH = os.path.join(self._tmp, "app.db")
         self._llm_key = app.LLM_KEY
         app.LLM_KEY = ""
+        self.ask_calls = 0
+        self.task_calls = 0
+        self.finish_calls = 0
+        self.eval_calls = 0
         app.init_db()
         with app.db() as c:
             c.execute(
@@ -73,6 +77,44 @@ class AgentProtocolTest(unittest.TestCase):
             "deliverable": "A short memo.",
             "minutes": 15,
         }
+
+    def _finish(self, *_a, **_k):
+        self.finish_calls += 1
+        return {
+            "score": 81,
+            "report": {
+                "verdict": "The agent stayed in the archive and named gaps.",
+                "highs": ["Grounded claims"],
+                "fatal": ["One uncited figure was declined"],
+                "sample": "According to the archive, Jane Chen led onboarding experiments.",
+            },
+            "weakness": ["uncited claims"],
+        }
+
+    def _eval(self, _st, _output):
+        self.eval_calls += 1
+        return {"total": 84, "usability": 86, "orchestration": 81, "grade": "A",
+                "comment": "Complete memo against the brief. No invented employers."}
+
+    def _assert_packet(self, nxt, run, raw=None):
+        blob = json.dumps(nxt, ensure_ascii=False)
+        self.assertEqual(nxt["runId"], run["id"])
+        self.assertIn(nxt["kind"], ("mock", "sandbox"))
+        self.assertIn("job", nxt)
+        self.assertGreaterEqual(len(nxt["job"].get("jd") or ""), 40)
+        self.assertTrue(nxt.get("archive"))
+        self.assertIsInstance(nxt.get("rules"), list)
+        self.assertGreaterEqual(len(nxt["rules"]), 4)
+        rules = " ".join(nxt["rules"])
+        self.assertTrue("Personal Agent" in rules or "personal agent" in rules)
+        self.assertIn("history", nxt)
+        self.assertTrue(nxt.get("total"))
+        self.assertTrue(nxt.get("round"))
+        self.assertNotIn("token", nxt)
+        self.assertNotIn("token_hash", nxt)
+        if raw:
+            self.assertNotIn(raw, blob)
+        self.assertNotIn("cs_ag_", blob)
 
     def test_hash_lookup(self):
         raw = app.mint_agent_token()
@@ -143,20 +185,8 @@ class AgentProtocolTest(unittest.TestCase):
             self.assertIn("/api/agent/next", payload["snippet"])
             self.assertIn("/api/agent/reply", payload["snippet"])
             self.assertNotIn("choices[0]", payload["snippet"])
-
-            # Rotate: no second charge, history kept, old token dies.
-            credits_after_start = int(self._me(c)["credits"])
-            self.assertEqual(credits_after_start, 38)
-            payload2, err, code = app.start_agent_session(
-                c, self._me(c), "mock", JD, lang="en", ask_question=self._ask)
-            self.assertIsNone(err)
-            self.assertTrue(payload2.get("rotated"))
-            self.assertEqual(payload2["runId"], rid)
+            self.assertTrue(payload.get("newExam"))
             self.assertEqual(int(self._me(c)["credits"]), 38)
-            self.assertEqual(self.ask_calls, 1)
-            old, err = app.lookup_agent_token(c, raw)
-            self.assertEqual(err, "unauthorized")
-            raw = payload2["token"]
 
             run = c.execute("SELECT * FROM runs WHERE id=?", (rid,)).fetchone()
             nxt = app.agent_next_payload(run)
@@ -182,6 +212,7 @@ class AgentProtocolTest(unittest.TestCase):
             self.assertEqual(code, 409)
             self.assertEqual(err, "run finished")
             self.assertEqual(int(self._me(c)["credits"]), 38 - 12)
+            self.assertFalse(app.run_finished(run))
 
             # GET-style next never asks the model.
             calls = self.ask_calls
@@ -303,7 +334,186 @@ class AgentProtocolTest(unittest.TestCase):
             pr = c.execute("SELECT * FROM profiles WHERE user_id=?", (self.uid,)).fetchone()
             self.assertIsNone(pr)
             self.assertEqual(app.run_resume_text(pr, st)[:20], st["archive_resume"][:20])
+            nxt = app.agent_next_payload(run, c)
+            self.assertEqual(nxt.get("archiveSource"), "TEST_RESUME")
+            self.assertIn("not a real person", (nxt.get("archive") or "").lower())
+            self._assert_packet(nxt, run, payload["token"])
 
+
+
+
+    def test_fresh_generate_does_not_continue_history(self):
+        with app.db() as c:
+            first, err, _ = app.start_agent_session(
+                c, self._me(c), "mock", JD, lang="en", ask_question=self._ask)
+            self.assertIsNone(err, err)
+            rid1, tok1 = first["runId"], first["token"]
+            run = c.execute("SELECT * FROM runs WHERE id=?", (rid1,)).fetchone()
+            out, err, _ = app.apply_agent_reply(c, run, ANSWER_MOCK, ask_question=self._ask)
+            self.assertIsNone(err)
+            self.assertEqual(out["type"], "question")
+
+            second, err, _ = app.start_agent_session(
+                c, self._me(c), "mock", JD, lang="en", ask_question=self._ask)
+            self.assertIsNone(err)
+            self.assertTrue(second.get("newExam"))
+            self.assertNotEqual(second["runId"], rid1)
+            self.assertEqual(self.ask_calls, 3)
+            # start + reply + new start
+            self.assertEqual(int(self._me(c)["credits"]), 40 - 2 - 2 - 2)
+            row, err = app.lookup_agent_token(c, tok1)
+            self.assertEqual(err, "unauthorized")
+
+            old = c.execute("SELECT * FROM runs WHERE id=?", (rid1,)).fetchone()
+            self.assertTrue(app.run_abandoned(old))
+            self.assertTrue(app.run_expired(c, old))
+            old_hist = app.load_run_state(old).get("history") or []
+            self.assertTrue(any((h or {}).get("role") == "a" for h in old_hist))
+
+            run2 = c.execute("SELECT * FROM runs WHERE id=?", (second["runId"],)).fetchone()
+            nxt = app.agent_next_payload(run2, c)
+            self.assertEqual(nxt["type"], "question")
+            self.assertEqual(nxt["round"], 1)
+            self.assertEqual(nxt["total"], 6)
+            hist = nxt["history"]
+            self.assertEqual(len([h for h in hist if h["role"] == "a"]), 0)
+            self.assertEqual(len(hist), 1)
+            self.assertNotIn(ANSWER_MOCK, json.dumps(nxt, ensure_ascii=False))
+            self._assert_packet(nxt, run2, second["token"])
+
+    def test_next_packet_has_job_archive_rules_history(self):
+        with app.db() as c:
+            payload, err, _ = app.start_agent_session(
+                c, self._me(c), "mock", JD, title="Growth PM", lang="en",
+                ask_question=self._ask)
+            self.assertIsNone(err)
+            run = c.execute("SELECT * FROM runs WHERE id=?", (payload["runId"],)).fetchone()
+            nxt = app.agent_next_payload(run, c)
+            self.assertEqual(nxt["type"], "question")
+            self.assertEqual(nxt["job"]["title"], "Growth PM")
+            self.assertEqual(nxt["job"]["jd"], JD)
+            self.assertIn("Jane Chen", nxt["archive"])
+            self.assertNotEqual(nxt.get("archiveSource"), "TEST_RESUME")
+            self.assertEqual(nxt["round"], 1)
+            self.assertEqual(nxt["total"], 6)
+            self.assertEqual(nxt["history"][0]["role"], "q")
+            rules = " ".join(nxt["rules"]).lower()
+            self.assertIn("first person", rules)
+            self.assertTrue("invent" in rules or "facts" in rules)
+            self.assertTrue("source code" in rules or "audit" in rules)
+            self._assert_packet(nxt, run, payload["token"])
+
+            app.apply_agent_reply(c, run, ANSWER_MOCK, ask_question=self._ask)
+            run = c.execute("SELECT * FROM runs WHERE id=?", (payload["runId"],)).fetchone()
+            nxt = app.agent_next_payload(run, c)
+            self.assertEqual(nxt["type"], "question")
+            self.assertEqual(nxt["round"], 2)
+            roles = [h["role"] for h in nxt["history"]]
+            self.assertEqual(roles, ["q", "a", "q"])
+            self.assertIn(ANSWER_MOCK, nxt["history"][1]["text"])
+            self._assert_packet(nxt, run, payload["token"])
+
+    def test_auto_finish_with_stub(self):
+        with app.db() as c:
+            payload, err, _ = app.start_agent_session(
+                c, self._me(c), "mock", JD, ask_question=self._ask)
+            self.assertIsNone(err)
+            rid, raw = payload["runId"], payload["token"]
+            for i in range(6):
+                run = c.execute("SELECT * FROM runs WHERE id=?", (rid,)).fetchone()
+                out, err, code = app.apply_agent_reply(
+                    c, run, ANSWER_MOCK, ask_question=self._ask, ask_finish=self._finish)
+                self.assertIsNone(err, err)
+                self.assertEqual(code, 200)
+            self.assertEqual(self.finish_calls, 1)
+            self.assertEqual(out["type"], "done")
+            self.assertEqual(out["score"], 81)
+            self.assertTrue(out.get("debrief"))
+            self.assertTrue(out.get("report"))
+            self._assert_packet(out, run, raw)
+            run = c.execute("SELECT * FROM runs WHERE id=?", (rid,)).fetchone()
+            self.assertTrue(app.run_finished(run))
+            self.assertEqual(int(self._me(c)["credits"]), 40 - 2 - 12)
+            row, err = app.lookup_agent_token(c, raw)
+            self.assertEqual(err, "unauthorized")
+            status = app.agent_status_payload(c, run, self._me(c))
+            self.assertEqual(status["phase"], "done")
+            self.assertEqual(status["score"], 81)
+            self.assertNotIn(raw, json.dumps(status))
+            nxt = app.agent_next_payload(run, c)
+            self.assertEqual(nxt["type"], "done")
+            self._assert_packet(nxt, run, raw)
+
+    def test_auto_finish_failure_does_not_invent_score(self):
+        def boom(*_a, **_k):
+            raise RuntimeError("llm down")
+        with app.db() as c:
+            payload, err, _ = app.start_agent_session(
+                c, self._me(c), "mock", JD, ask_question=self._ask)
+            rid = payload["runId"]
+            for i in range(6):
+                run = c.execute("SELECT * FROM runs WHERE id=?", (rid,)).fetchone()
+                out, err, code = app.apply_agent_reply(
+                    c, run, ANSWER_MOCK, ask_question=self._ask, ask_finish=boom)
+                self.assertIsNone(err)
+            self.assertEqual(out["type"], "done")
+            self.assertFalse(out.get("debrief"))
+            self.assertIsNone(out.get("score"))
+            run = c.execute("SELECT * FROM runs WHERE id=?", (rid,)).fetchone()
+            self.assertFalse(app.run_finished(run))
+            result = app.load_run_result(run)
+            self.assertFalse(result.get("output") or result.get("score") == 72)
+            status = app.agent_status_payload(c, run, self._me(c))
+            self.assertNotIn("72", json.dumps(status))
+            self.assertFalse(status.get("debrief"))
+
+    def test_auto_evaluate_with_stub(self):
+        with app.db() as c:
+            payload, err, _ = app.start_agent_session(
+                c, self._me(c), "sandbox", JD, make_task=self._task)
+            self.assertIsNone(err)
+            rid, raw = payload["runId"], payload["token"]
+            run = c.execute("SELECT * FROM runs WHERE id=?", (rid,)).fetchone()
+            nxt = app.agent_next_payload(run, c)
+            self.assertEqual(nxt["type"], "task")
+            self.assertEqual(nxt["total"], 1)
+            self._assert_packet(nxt, run, raw)
+            out, err, code = app.apply_agent_reply(c, run, ANSWER_SANDBOX, ev_fn=self._eval)
+            self.assertIsNone(err)
+            self.assertEqual(out["type"], "done")
+            self.assertTrue(out.get("evaluated"))
+            self.assertEqual(out["total"], 1)
+            self.assertEqual(out["evaluation"]["total"], 84)
+            self.assertEqual(self.eval_calls, 1)
+            self.assertEqual(int(self._me(c)["credits"]), 40 - 3 - 5)
+            run = c.execute("SELECT * FROM runs WHERE id=?", (rid,)).fetchone()
+            self.assertTrue(app.run_finished(run))
+            status = app.agent_status_payload(c, run, self._me(c))
+            self.assertTrue(status.get("evaluated"))
+            self.assertEqual(status["total"], 1)
+            self.assertEqual(status["evaluation"]["total"], 84)
+            self.assertNotIn(raw, json.dumps(status))
+
+    def test_auto_evaluate_failure_does_not_charge(self):
+        def boom(*_a, **_k):
+            raise RuntimeError("llm down")
+        with app.db() as c:
+            payload, err, _ = app.start_agent_session(
+                c, self._me(c), "sandbox", JD, make_task=self._task)
+            rid = payload["runId"]
+            run = c.execute("SELECT * FROM runs WHERE id=?", (rid,)).fetchone()
+            out, err, code = app.apply_agent_reply(c, run, ANSWER_SANDBOX, ev_fn=boom)
+            self.assertIsNone(err)
+            self.assertEqual(out["type"], "done")
+            self.assertFalse(out.get("evaluated"))
+            self.assertEqual(int(self._me(c)["credits"]), 37)
+            run = c.execute("SELECT * FROM runs WHERE id=?", (rid,)).fetchone()
+            self.assertFalse(app.run_finished(run))
+            self.assertIn("first pass", app.load_run_state(run).get("draft") or "")
+            out, err, code = app.apply_agent_reply(c, run, ANSWER_SANDBOX, ev_fn=self._eval)
+            self.assertEqual(code, 409)
+            self.assertEqual(self.eval_calls, 0)
+            self.assertEqual(int(self._me(c)["credits"]), 37)
 
 
 if __name__ == "__main__":

@@ -321,6 +321,7 @@ html.js-i18n:not(.i18n-on) [data-i18n],html.js-i18n:not(.i18n-on) [data-i18n-htm
 .snippet-box{margin-top:16px}
 .snippet-box[hidden]{display:none}
 .snippet-box .contract{margin:0 0 10px;max-height:240px;overflow:auto}
+.contract.example{color:var(--dim)}
 .phase{margin-top:10px;font:600 14px/1.6 var(--mono);color:var(--ink);border-left:3px solid var(--teal);padding:4px 0 4px 14px}
 .phase.is-done{border-left-color:var(--ink)}
 .phase.is-expired{border-left-color:var(--red)}
@@ -720,14 +721,15 @@ LANDING_BODY = """
     </div>
     <div>
       <h3 data-i18n="connect_api_h">Interface contract</h3>
-      <p class="note" data-i18n="connect_api_p">POST JSON to that URL. Send Content-Type: application/json and Authorization: Bearer plus your key. The reply is read from choices[0].message.content. The model field is optional; if omitted, gpt-4o-mini is used.</p>
-      <div class="quote contract" aria-label="Exam protocol">GET /api/agent/next
-Authorization: Bearer cs_ag_…
+      <p class="note" data-i18n="connect_example_label">This is an interface format example. The real session token is generated in the workspace. This block is not live exam code.</p>
+      <p class="note" data-i18n="connect_api_p">Your agent is the client; this site is the exam hall. Send the session token as Authorization: Bearer. GET next to read a question or task; POST reply with {"answer":"…"}; repeat until type is done.</p>
+      <div class="quote contract example" aria-label="Interface format example">GET /api/agent/next
+Authorization: Bearer &lt;token&gt;
 
-→ {type:"question"|"task"|"done", …}
+→ {type:"question"|"task"|"done", job, archive, rules, …}
 
 POST /api/agent/reply
-Authorization: Bearer cs_ag_…
+Authorization: Bearer &lt;token&gt;
 Content-Type: application/json
 {"answer":"…"}
 
@@ -1180,6 +1182,8 @@ function errText(err){
   if(m==='run finished')return t('agent_run_finished');
   if(m==='agent_session')return t('agent_session');
   if(m==='paste the job description')return t('toast_need_jd');
+  if(m==='debrief_failed')return t('debrief_failed');
+  if(m==='evaluate_failed')return t('evaluate_failed');
   return m;
 }
 async function apiGet(path){
@@ -1236,8 +1240,12 @@ function applyAgentStatus(kind,j){
     }
     showPayoff('#mock-empty','#mock-result',true);
     if($('#mock-finish'))$('#mock-finish').hidden=false;
+    if(j.report||j.debrief){
+      renderMockDebrief(j);
+      if($('#mock-finish'))$('#mock-finish').hidden=true;
+    }
     if(j.phase==='done')setT($('#mock-round'),'rounds_done');
-    else if(j.round)setT($('#mock-round'),'round_n',{n:j.round});
+    else if(j.round)setT($('#mock-round'),'exam_round',{n:j.round,total:j.total||6});
   }else{
     const task=j.task||{};
     if((task.title||task.brief) && $('#task-brief') && !$('#task-brief').dataset.locked){
@@ -1249,10 +1257,49 @@ function applyAgentStatus(kind,j){
       $('#deliverable').value=j.deliverable;
     }
     showPayoff('#sb-empty','#sb-work',true);
-    const ready=j.phase==='done' && String(j.deliverable||$('#deliverable')&&$('#deliverable').value||'').trim().length>=80;
-    if($('#submit-memo'))$('#submit-memo').hidden=!ready;
-    if(j.phase==='done')setT($('#task-note'),'agent_ready_evaluate');
+    if(j.evaluation||j.evaluated){
+      renderSandboxEval(j);
+      if($('#submit-memo'))$('#submit-memo').hidden=true;
+    }else{
+      const ready=j.phase==='done' && String(j.deliverable||($('#deliverable')&&$('#deliverable').value)||'').trim().length>=80;
+      if($('#submit-memo'))$('#submit-memo').hidden=!ready;
+      if(j.phase==='done')setT($('#task-note'),'agent_ready_evaluate');
+    }
   }
+}
+function renderMockDebrief(j){
+  const box=$('#mock-debrief');
+  if(!box||!(j&& (j.report||j.score!=null)))return;
+  const r=j.report||{};
+  const tags=(j.weakness||[]).join(', ')||'—';
+  box.innerHTML=`
+      <p class="note" data-i18n="score_n" data-i18n-vars='${JSON.stringify({n:j.score})}'>${esc(t('score_n',{n:j.score}))}</p>
+      <h3 style="margin-top:10px" data-i18n="verdict">${esc(t('verdict'))}</h3><p>${markBold(r.verdict||'')}</p>
+      <h3 data-i18n="highs">${esc(t('highs'))}</h3><ul>${(r.highs||[]).map(x=>'<li>'+esc(x)+'</li>').join('')}</ul>
+      <h3 data-i18n="fatal">${esc(t('fatal'))}</h3><ul>${(r.fatal||[]).map(x=>'<li>'+esc(x)+'</li>').join('')}</ul>
+      <h3 data-i18n="better_answer">${esc(t('better_answer'))}</h3><p class="after">${markBold(r.sample||'')}</p>
+      <p class="note" data-i18n="weakness_tags" data-i18n-vars='${JSON.stringify({list:tags})}'>${esc(t('weakness_tags',{list:tags}))}</p>`;
+}
+function renderSandboxEval(j){
+  if(!j)return;
+  const ev=j.evaluation||j;
+  if(ev.total==null&&j.total==null)return;
+  const total=ev.total!=null?ev.total:j.total;
+  $('#credential').style.display='block';
+  $('#cred-score').textContent=total;
+  $('#cred-u').textContent=ev.usability!=null?ev.usability:j.usability;
+  $('#cred-o').textContent=ev.orchestration!=null?ev.orchestration:j.orchestration;
+  $('#cred-text').textContent=ev.comment||j.comment||'';
+  if(j.verifyPath){
+    const url=location.origin+j.verifyPath;
+    setT($('#cred-caption'),'cred_caption_t',{total:total,url:url});
+    $('#copy-link').onclick=async()=>{
+      try{await navigator.clipboard.writeText(url);toast(t('toast_link_copied'));}
+      catch(e){toast(url);}
+    };
+  }
+  if(ev.grade||j.grade)setT($('#memo-note'),'grade_created',{grade:ev.grade||j.grade});
+  if($('#submit-memo'))$('#submit-memo').hidden=true;
 }
 function startAgentPoll(kind,runId){
   stopAgentPoll(kind);
@@ -1293,8 +1340,9 @@ async function generateAgentCode(kind){
       if($('#mock-debrief'))$('#mock-debrief').innerHTML=`<p class="note" data-i18n="no_debrief">${esc(t('no_debrief'))}</p>`;
       showPayoff('#mock-empty','#mock-result',true);
       if($('#mock-finish'))$('#mock-finish').hidden=false;
-      setT($('#mock-round'),'round_n',{n:1});
+      setT($('#mock-round'),'exam_new',{n:j.round||1,total:j.total||6});
       if(j.sampleArchive)setT(note,'test_resume_used');
+      else if(note)clearT(note).textContent='';
     }else{
       const task=j.task||{};
       clearT($('#task-brief')).innerHTML=`<b>${esc(task.title||t('timed_task'))}</b><br>${esc(task.brief||'')}
@@ -1308,7 +1356,9 @@ async function generateAgentCode(kind){
       if($('#byoa-log'))$('#byoa-log').innerHTML='';
       clearT($('#memo-note')).textContent='';
       if($('#submit-memo'))$('#submit-memo').hidden=true;
+      if($('#credential'))$('#credential').style.display='none';
       showPayoff('#sb-empty','#sb-work',true);
+      setT(note,'exam_new',{n:1,total:1});
     }
     setPhase(kind,'waiting_agent');
     await loadMe();
@@ -1510,19 +1560,11 @@ $('#mock-finish').onclick=async()=>{
   const btn=$('#mock-finish');btn.disabled=true;setT(btn,'writing_debrief');
   try{
     const j=await api('/api/mock/finish',{runId:state.runId});
-    const r=j.report||{};
-    const tags=(j.weakness||[]).join(', ')||'—';
-    $('#mock-debrief').innerHTML=`
-      <p class="note" data-i18n="score_n" data-i18n-vars='${JSON.stringify({n:j.score})}'>${esc(t('score_n',{n:j.score}))}</p>
-      <h3 style="margin-top:10px" data-i18n="verdict">${esc(t('verdict'))}</h3><p>${markBold(r.verdict||'')}</p>
-      <h3 data-i18n="highs">${esc(t('highs'))}</h3><ul>${(r.highs||[]).map(x=>'<li>'+esc(x)+'</li>').join('')}</ul>
-      <h3 data-i18n="fatal">${esc(t('fatal'))}</h3><ul>${(r.fatal||[]).map(x=>'<li>'+esc(x)+'</li>').join('')}</ul>
-      <h3 data-i18n="better_answer">${esc(t('better_answer'))}</h3><p class="after">${markBold(r.sample||'')}</p>
-      <p class="note" data-i18n="weakness_tags" data-i18n-vars='${JSON.stringify({list:tags})}'>${esc(t('weakness_tags',{list:tags}))}</p>`;
-    state.runId=null;
-    clearT($('#mock-round')).textContent='';
+    renderMockDebrief(j);
+    setT($('#mock-round'),'rounds_done');
+    if($('#mock-finish'))$('#mock-finish').hidden=true;
     await loadMe();
-  }catch(e){clearT($('#mock-note')).textContent=e.message;}
+  }catch(e){clearT($('#mock-note')).textContent=errText(e);}
   finally{btn.disabled=false;setT(btn,'end_debrief');}
 };
 
@@ -1611,18 +1653,7 @@ $('#submit-memo').onclick=async()=>{
   try{
     const j=await api('/api/sandbox/evaluate',{runId:state.runId,output:out});
     stopAgentPoll('sandbox');
-    $('#credential').style.display='block';
-    $('#cred-score').textContent=j.total;
-    $('#cred-u').textContent=j.usability;
-    $('#cred-o').textContent=j.orchestration;
-    $('#cred-text').textContent=j.comment||'';
-    const url=location.origin+j.verifyPath;
-    setT($('#cred-caption'),'cred_caption_t',{total:j.total,url:url});
-    $('#copy-link').onclick=async()=>{
-      try{await navigator.clipboard.writeText(url);toast(t('toast_link_copied'));}
-      catch(e){toast(url);}
-    };
-    setT($('#memo-note'),'grade_created',{grade:j.grade});
+    renderSandboxEval(j);
     $('#credential').scrollIntoView({block:'start'});
     await loadMe();
   }catch(e){clearT($('#memo-note')).textContent=errText(e);}

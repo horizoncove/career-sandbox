@@ -889,9 +889,16 @@ def sandbox_submitted(st: dict) -> bool:
     return False
 
 
+def run_abandoned(row, st: dict | None = None) -> bool:
+    st = st if st is not None else load_run_state(row)
+    return bool(st.get("abandoned"))
+
+
 def run_expired(c: sqlite3.Connection, row) -> bool:
     if run_finished(row):
         return False
+    if run_abandoned(row):
+        return True
     active = c.execute(
         "SELECT 1 FROM agent_tokens WHERE run_id=? AND revoked=0 AND expires>?",
         (row["id"], now()),
@@ -917,6 +924,25 @@ def latest_open_run(c: sqlite3.Connection, uid: int, mode: str):
         if not run_finished(row) and not run_expired(c, row):
             return row
     return None
+
+
+def abandon_open_runs(c: sqlite3.Connection, uid: int, mode: str) -> list[str]:
+    """Revoke tokens and mark unfinished open runs abandoned. Keep the rows."""
+    abandoned = []
+    rows = c.execute(
+        "SELECT * FROM runs WHERE user_id=? AND mode=? ORDER BY created_at DESC LIMIT 16",
+        (uid, mode),
+    ).fetchall()
+    for row in rows:
+        if run_finished(row) or run_expired(c, row):
+            continue
+        st = load_run_state(row)
+        st["abandoned"] = True
+        revoke_tokens_for_run(c, row["id"])
+        c.execute("UPDATE runs SET state=?, updated_at=? WHERE id=?",
+                  (json.dumps(st, ensure_ascii=False), now(), row["id"]))
+        abandoned.append(row["id"])
+    return abandoned
 
 
 def hist_counts(hist) -> tuple[int, int]:
@@ -971,29 +997,105 @@ def sandbox_phase(row, st: dict | None = None) -> str:
     return "waiting_agent"
 
 
-def agent_next_payload(row) -> dict:
+def exam_rules_list(lang: str) -> list[str]:
+    return [ln.strip() for ln in i18n.text(normalize_lang(lang), "agent_exam_rules").splitlines() if ln.strip()]
+
+
+def public_history(hist) -> list[dict]:
+    out = []
+    for h in hist or []:
+        if not isinstance(h, dict):
+            continue
+        item = {"role": h.get("role"), "text": h.get("text") or ""}
+        if h.get("source"):
+            item["source"] = h["source"]
+        out.append(item)
+    return out
+
+
+def exam_archive(c, row, st: dict) -> tuple[str, bool]:
+    text = (st.get("archive_resume") or "").strip()
+    sample = bool(st.get("sample_archive"))
+    if text:
+        return text, sample
+    pr = None
+    if c is not None:
+        pr = c.execute("SELECT * FROM profiles WHERE user_id=?", (row["user_id"],)).fetchone()
+    text = run_resume_text(pr, st)
+    if text == (jobs_samples.TEST_RESUME or "").strip():
+        sample = True
+    return text, sample
+
+
+def exam_job(row, st: dict) -> dict:
+    return {
+        "title": (st.get("job_title") or row["job_title"] or "").strip(),
+        "jd": (st.get("jd") or row["jd"] or "").strip(),
+    }
+
+
+def attach_exam_packet(payload: dict, row, st: dict, c=None) -> dict:
+    """Add the standalone exam packet. Never include tokens, emails, cookies, or keys."""
+    kind = "mock" if row["mode"] == "MOCK_INTERVIEW" else "sandbox"
+    hist = list(st.get("history") or [])
+    n_q, n_a = hist_counts(hist)
+    total = MOCK_MAX_Q if kind == "mock" else 1
+    if kind == "mock":
+        if payload.get("type") == "done" or n_a >= MOCK_MAX_Q:
+            round_n = min(max(n_a, n_q), MOCK_MAX_Q) or MOCK_MAX_Q
+        else:
+            round_n = int(payload.get("round") or n_q or 1)
+    else:
+        round_n = 1
+    archive, sample = exam_archive(c, row, st)
+    lang = normalize_lang(st.get("lang") or "")
+    payload.update({
+        "kind": kind,
+        "runId": row["id"],
+        "round": round_n,
+        "total": total,
+        "job": exam_job(row, st),
+        "archive": archive,
+        "history": public_history(hist),
+        "rules": exam_rules_list(lang),
+    })
+    if sample:
+        payload["archiveSource"] = "TEST_RESUME"
+    payload.pop("token", None)
+    payload.pop("token_hash", None)
+    return payload
+
+
+def agent_next_payload(row, c=None) -> dict:
     st = load_run_state(row)
     if row["mode"] == "MOCK_INTERVIEW":
-        if run_finished(row):
-            return {"type": "done"}
+        if run_finished(row) or run_abandoned(row, st):
+            payload = {"type": "done"} if run_finished(row) else {"type": "done", "abandoned": True}
+            return attach_exam_packet(payload, row, st, c)
         hist = list(st.get("history") or [])
         n_q, n_a = hist_counts(hist)
         if n_a >= MOCK_MAX_Q:
-            return {"type": "done"}
-        if hist and (hist[-1] or {}).get("role") == "q":
-            return {
+            payload = {"type": "done"}
+        elif hist and (hist[-1] or {}).get("role") == "q":
+            payload = {
                 "type": "question",
                 "question": hist[-1].get("text") or "",
                 "round": n_q,
                 "remaining": max(0, MOCK_MAX_Q - n_a),
             }
-        # Mid-generation (last item is an answer, next question not yet written).
-        return {"type": "wait"}
+        else:
+            # Mid-generation (last item is an answer, next question not yet written).
+            payload = {"type": "wait"}
+        return attach_exam_packet(payload, row, st, c)
     if row["mode"] == "WORK_SANDBOX":
-        if run_finished(row) or sandbox_submitted(st):
-            return {"type": "done"}
-        return {"type": "task", "task": st.get("task") or {}}
-    return {"type": "done"}
+        if run_abandoned(row, st) and not run_finished(row) and not sandbox_submitted(st):
+            payload = {"type": "done", "abandoned": True}
+        elif run_finished(row) or sandbox_submitted(st):
+            payload = {"type": "done"}
+        else:
+            payload = {"type": "task", "task": st.get("task") or {}}
+        return attach_exam_packet(payload, row, st, c)
+    return attach_exam_packet({"type": "done"}, row, st, c)
 
 
 def default_ask_question(system: str, user: str, max_tokens: int = 260) -> str:
@@ -1004,9 +1106,109 @@ def default_make_task(jd: str) -> dict:
     return llm_json(P_TASK, "JOB:\n" + jd[:5000], 700)
 
 
+def default_ask_finish(system: str, user: str):
+    return llm_json(system, user, 1600)
+
+
+def default_evaluate(st: dict, output: str) -> dict:
+    trace = "\n".join(f"PROMPT: {x['prompt']}\nREPLY: {x['reply'][:600]}"
+                      for x in (st.get("log") or [])[-6:])
+    return llm_json(P_EVAL, "TASK:\n%s\n\nDELIVERABLE:\n%s\n\nAGENT TRACE:\n%s" %
+                    (json.dumps(st.get("task") or {}, ensure_ascii=False)[:1500],
+                     output[:6000], trace[:4000]), 900)
+
+
+def resolve_archive_for_start(c, uid: int) -> tuple[str, bool, object]:
+    pr = c.execute("SELECT * FROM profiles WHERE user_id=?", (uid,)).fetchone()
+    resume = ((pr["base_resume"] if pr else "") or "").strip()
+    sample = False
+    if not resume:
+        resume = jobs_samples.TEST_RESUME
+        sample = True
+    return resume, sample, pr
+
+
+def finish_mock_run(c, row, *, ask_finish=None):
+    """Write an evidence-style debrief. Does not invent scores. Returns (payload, error)."""
+    if row["mode"] != "MOCK_INTERVIEW":
+        return None, "bad run"
+    if run_finished(row):
+        result = load_run_result(row)
+        out = result.get("output") or result
+        return {"score": out.get("score"), "report": out.get("report"),
+                "weakness": out.get("weakness") or []}, None
+    st = load_run_state(row)
+    hist = st.get("history") or []
+    transcript = "\n".join(("Q: " if h.get("role") == "q" else "A: ") + (h.get("text") or "")
+                           for h in hist if isinstance(h, dict))
+    uid = int(row["user_id"])
+    pr = c.execute("SELECT * FROM profiles WHERE user_id=?", (uid,)).fetchone()
+    resume = run_resume_text(pr, st)
+    highlights = profile_highlights(pr)
+    user_payload = "ARCHIVE RESUME:\n%s\n\nHIGHLIGHTS:\n%s\n\nTRANSCRIPT:\n%s" % (
+        resume[:4000] or "(not provided)", highlights or "(none)", transcript[:9000])
+    fn = ask_finish or default_ask_finish
+    try:
+        out = fn(P_MOCK_FINISH, user_payload)
+    except Exception:
+        return None, "debrief_failed"
+    if not isinstance(out, dict) or out.get("score") is None or not out.get("report"):
+        return None, "debrief_failed"
+    weak = out.get("weakness") or []
+    old = json.loads(pr["weakness"]) if pr and pr["weakness"] else []
+    merged = (weak + old)[:12]
+    if pr:
+        c.execute("UPDATE profiles SET weakness=?, updated_at=? WHERE user_id=?",
+                  (json.dumps(merged, ensure_ascii=False), now(), uid))
+    rid = row["id"]
+    c.execute("UPDATE runs SET result=?, state=?, updated_at=? WHERE id=?",
+              (json.dumps({"output": out}, ensure_ascii=False),
+               json.dumps(st, ensure_ascii=False), now(), rid))
+    revoke_tokens_for_run(c, rid)
+    return {"score": out.get("score"), "report": out.get("report"), "weakness": merged}, None
+
+
+def evaluate_sandbox_run(c, row, output: str, *, ev_fn=None):
+    """Score a submitted deliverable. Charge only after a successful evaluate. No invented scores."""
+    if row["mode"] != "WORK_SANDBOX":
+        return None, "bad run", 400
+    output = (output or "").strip()
+    if len(output) < 80:
+        return None, "bad run or output too short", 400
+    st = load_run_state(row)
+    if not (st.get("log") or []):
+        return None, "agent_output_required", 400
+    uid = int(row["user_id"])
+    rid = row["id"]
+    if run_finished(row):
+        ev = (load_run_result(row).get("evaluation") or {})
+        return dict(ev, verifyPath=f"{BASE}/verify/{rid}", runId=rid), None, 200
+    fn = ev_fn or default_evaluate
+    try:
+        ev = fn(st, output)
+    except Exception:
+        return None, "evaluate_failed", 502
+    if not isinstance(ev, dict):
+        return None, "evaluate_failed", 502
+    try:
+        ev["total"] = int(ev.get("total") or 0)
+    except (TypeError, ValueError):
+        return None, "evaluate_failed", 502
+    if not take_credits(c, uid, 5, "sandbox evaluate"):
+        return None, "not enough credits", 402
+    result = {"output": output, "evaluation": ev}
+    c.execute("UPDATE runs SET result=?, updated_at=? WHERE id=?",
+              (json.dumps(result, ensure_ascii=False), now(), rid))
+    c.execute("UPDATE profiles SET highlights=?, updated_at=? WHERE user_id=?",
+              (json.dumps([{"title": st.get("task", {}).get("title", ""),
+                            "score": ev["total"]}], ensure_ascii=False), now(), uid))
+    revoke_tokens_for_run(c, rid)
+    return dict(ev, verifyPath=f"{BASE}/verify/{rid}", runId=rid), None, 200
+
+
 def start_agent_session(c, me, kind: str, jd: str, title: str = "", lang: str = "zh",
                         ask_question=None, make_task=None):
-    """Create or rotate an agent-protocol exam session. Returns (payload, error, code)."""
+    """Always start a new exam run. Abandon any open run of the same kind. Returns (payload, error, code)."""
     kind = (kind or "").strip()
     if kind not in ("mock", "sandbox"):
         return None, "kind must be mock or sandbox", 400
@@ -1016,41 +1218,13 @@ def start_agent_session(c, me, kind: str, jd: str, title: str = "", lang: str = 
     uid = int(me["id"])
     lang = normalize_lang(lang)
     mode = "MOCK_INTERVIEW" if kind == "mock" else "WORK_SANDBOX"
-    open_run = latest_open_run(c, uid, mode)
-    if open_run:
-        st = load_run_state(open_run)
-        st["channel"] = "agent"
-        c.execute("UPDATE runs SET state=?, updated_at=? WHERE id=?",
-                  (json.dumps(st, ensure_ascii=False), now(), open_run["id"]))
-        revoke_tokens_for_run(c, open_run["id"])
-        raw, exp = issue_agent_token(c, open_run["id"], uid)
-        credits = int(c.execute("SELECT credits FROM users WHERE id=?", (uid,)).fetchone()["credits"])
-        out = {
-            "ok": True, "runId": open_run["id"], "token": raw, "snippet": build_agent_snippet(raw, lang),
-            "expires": exp, "kind": kind, "rotated": True, "credits": credits,
-        }
-        if kind == "mock":
-            hist = list(st.get("history") or [])
-            q = ""
-            for h in reversed(hist):
-                if (h or {}).get("role") == "q":
-                    q = h.get("text") or ""
-                    break
-            out["question"] = q
-        else:
-            out["task"] = st.get("task") or {}
-        return out, None, 200
 
     if kind == "mock":
-        pr = c.execute("SELECT * FROM profiles WHERE user_id=?", (uid,)).fetchone()
+        resume, sample_archive, pr = resolve_archive_for_start(c, uid)
         weak = json.loads(pr["weakness"]) if pr and pr["weakness"] else []
-        resume = ((pr["base_resume"] if pr else "") or "").strip()
-        sample_archive = False
-        if not resume:
-            resume = jobs_samples.TEST_RESUME
-            sample_archive = True
         if not take_credits(c, uid, 2, "mock start"):
             return None, "not enough credits", 402
+        abandon_open_runs(c, uid, mode)
         highlights = profile_highlights(pr)
         ask = ask_question or default_ask_question
         try:
@@ -1063,7 +1237,8 @@ def start_agent_session(c, me, kind: str, jd: str, title: str = "", lang: str = 
         rid = secrets.token_hex(8)
         state = {"history": [{"role": "q", "text": q}], "jd": jd,
                  "job_title": (title or "").strip(), "channel": "agent",
-                 "archive_resume": resume, "sample_archive": sample_archive}
+                 "archive_resume": resume, "sample_archive": sample_archive,
+                 "lang": lang}
         c.execute("INSERT INTO runs(id,user_id,mode,job_title,jd,state,result,created_at,updated_at) "
                   "VALUES(?,?,?,?,?,?,?,?,?)",
                   (rid, uid, "MOCK_INTERVIEW", state["job_title"], jd,
@@ -1073,11 +1248,13 @@ def start_agent_session(c, me, kind: str, jd: str, title: str = "", lang: str = 
         return {
             "ok": True, "runId": rid, "token": raw, "snippet": build_agent_snippet(raw, lang),
             "expires": exp, "kind": kind, "question": q, "credits": credits,
-            "sampleArchive": sample_archive,
+            "sampleArchive": sample_archive, "newExam": True, "round": 1, "total": MOCK_MAX_Q,
         }, None, 200
 
     if not take_credits(c, uid, 3, "sandbox task"):
         return None, "not enough credits", 402
+    abandon_open_runs(c, uid, mode)
+    resume, sample_archive, pr = resolve_archive_for_start(c, uid)
     maker = make_task or default_make_task
     try:
         t = maker(jd)
@@ -1091,22 +1268,26 @@ def start_agent_session(c, me, kind: str, jd: str, title: str = "", lang: str = 
         mins = 15
     t["minutes"] = max(10, min(mins, 20))
     rid = secrets.token_hex(8)
-    st = {"task": t, "jd": jd, "minutes": t["minutes"], "log": [], "channel": "agent"}
+    job_title = (title or t.get("title") or "").strip()
+    st = {"task": t, "jd": jd, "minutes": t["minutes"], "log": [], "channel": "agent",
+          "job_title": job_title, "archive_resume": resume, "sample_archive": sample_archive,
+          "lang": lang}
     c.execute("INSERT INTO runs(id,user_id,mode,job_title,jd,state,result,created_at,updated_at) "
               "VALUES(?,?,?,?,?,?,?,?,?)",
-              (rid, uid, "WORK_SANDBOX", t.get("title") or "", jd,
+              (rid, uid, "WORK_SANDBOX", job_title, jd,
                json.dumps(st, ensure_ascii=False), "{}", now(), now()))
     raw, exp = issue_agent_token(c, rid, uid)
     credits = int(c.execute("SELECT credits FROM users WHERE id=?", (uid,)).fetchone()["credits"])
     return {
         "ok": True, "runId": rid, "token": raw, "snippet": build_agent_snippet(raw, lang),
         "expires": exp, "kind": kind, "task": t, "credits": credits,
+        "sampleArchive": sample_archive, "newExam": True, "round": 1, "total": 1,
     }, None, 200
 
 
-def apply_agent_reply(c, row, answer: str, ask_question=None):
+def apply_agent_reply(c, row, answer: str, ask_question=None, ask_finish=None, ev_fn=None):
     """Accept an agent answer. Returns (payload, error, code). Does not invent answers."""
-    if run_finished(row):
+    if run_finished(row) or run_abandoned(row):
         return None, "run finished", 409
     st = load_run_state(row)
     answer = (answer or "").strip()
@@ -1137,15 +1318,23 @@ def apply_agent_reply(c, row, answer: str, ask_question=None):
         st["channel"] = "agent"
         c.execute("UPDATE runs SET state=?, updated_at=? WHERE id=?",
                   (json.dumps(st, ensure_ascii=False), now(), row["id"]))
+        row = c.execute("SELECT * FROM runs WHERE id=?", (row["id"],)).fetchone()
         if n_a >= MOCK_MAX_Q:
-            return {"type": "done"}, None, 200
+            payload = {"type": "done"}
+            fin, _ferr = finish_mock_run(c, row, ask_finish=ask_finish)
+            if fin:
+                payload.update(fin)
+                payload["debrief"] = True
+                row = c.execute("SELECT * FROM runs WHERE id=?", (row["id"],)).fetchone()
+            return attach_exam_packet(payload, row, load_run_state(row), c), None, 200
         n_q, _ = hist_counts(hist)
-        return {
+        payload = {
             "type": "question",
             "question": nxt,
             "round": n_q,
             "remaining": max(0, MOCK_MAX_Q - n_a),
-        }, None, 200
+        }
+        return attach_exam_packet(payload, row, load_run_state(row), c), None, 200
 
     if row["mode"] == "WORK_SANDBOX":
         if sandbox_submitted(st):
@@ -1161,7 +1350,16 @@ def apply_agent_reply(c, row, answer: str, ask_question=None):
         st["channel"] = "agent"
         c.execute("UPDATE runs SET state=?, updated_at=? WHERE id=?",
                   (json.dumps(st, ensure_ascii=False), now(), row["id"]))
-        return {"type": "done"}, None, 200
+        row = c.execute("SELECT * FROM runs WHERE id=?", (row["id"],)).fetchone()
+        payload = {"type": "done"}
+        ev, _err, ev_code = evaluate_sandbox_run(c, row, answer, ev_fn=ev_fn)
+        if ev and ev_code == 200:
+            payload["evaluation"] = ev
+            payload["evaluated"] = True
+            if ev.get("verifyPath"):
+                payload["verifyPath"] = ev["verifyPath"]
+            row = c.execute("SELECT * FROM runs WHERE id=?", (row["id"],)).fetchone()
+        return attach_exam_packet(payload, row, load_run_state(row), c), None, 200
     return None, "bad run", 400
 
 
@@ -1173,25 +1371,32 @@ def agent_status_payload(c, row, me) -> dict:
         phase = "expired" if expired else mock_phase(row, st)
         hist = list(st.get("history") or [])
         n_q, n_a = hist_counts(hist)
-        return {
+        out = {
             "ok": True,
             "runId": row["id"],
             "kind": "mock",
             "phase": phase,
-            "history": [{"role": h.get("role"), "text": h.get("text") or "",
-                         **({"source": h["source"]} if h.get("source") else {})}
-                        for h in hist if isinstance(h, dict)],
+            "history": public_history(hist),
             "round": n_q,
+            "total": MOCK_MAX_Q,
             "answers": n_a,
             "credits": credits,
         }
+        if run_finished(row):
+            result = load_run_result(row)
+            src = result.get("output") or result
+            out["score"] = src.get("score")
+            out["report"] = src.get("report")
+            out["weakness"] = src.get("weakness") or result.get("weakness") or []
+            out["debrief"] = True
+        return out
     phase = "expired" if expired else sandbox_phase(row, st)
     draft = (st.get("draft") or "")
     if not draft:
         log = st.get("log") or []
         if log and isinstance(log[-1], dict):
             draft = log[-1].get("reply") or ""
-    return {
+    out = {
         "ok": True,
         "runId": row["id"],
         "kind": "sandbox",
@@ -1200,8 +1405,16 @@ def agent_status_payload(c, row, me) -> dict:
         "deliverable": draft,
         "submitted": sandbox_submitted(st),
         "minutes": st.get("minutes"),
+        "round": 1,
+        "total": 1,
         "credits": credits,
     }
+    if run_finished(row):
+        ev = load_run_result(row).get("evaluation") or {}
+        out["evaluation"] = ev
+        out["verifyPath"] = f"{BASE}/verify/{row['id']}"
+        out["evaluated"] = True
+    return out
 
 # ---------------------------------------------------------------- handler
 class Handler(BaseHTTPRequestHandler):
@@ -1423,7 +1636,7 @@ class Handler(BaseHTTPRequestHandler):
                     row = c.execute("SELECT * FROM runs WHERE id=?", (tok_row["run_id"],)).fetchone()
                     if not row:
                         return self._json({"error": "unauthorized"}, 401, cors="agent")
-                    return self._json(agent_next_payload(row), cors="agent")
+                    return self._json(agent_next_payload(row, c), cors="agent")
             if p == "/api/agent/status":
                 qs = parse_qs(urlparse(self.path).query)
                 rid = (qs.get("runId") or [""])[0].strip()
@@ -1443,6 +1656,10 @@ class Handler(BaseHTTPRequestHandler):
                                       title_key="title_404"), 404)
         except Exception:
             log("GET error:\n" + traceback.format_exc())
+            if p in AGENT_BEARER_PATHS:
+                return self._json({"error": "server error"}, 500, cors="agent")
+            if p.startswith("/api/"):
+                return self._json({"error": "server error"}, 500)
             self._html(ui.page("Error", ui.notice_body(
                               "error_h", "Something broke", "error_p", "We logged it. Try again."),
                               title_key="title_error"), 500)
@@ -2161,39 +2378,10 @@ class Handler(BaseHTTPRequestHandler):
                     row = c.execute("SELECT * FROM runs WHERE id=? AND user_id=?", (rid, uid)).fetchone()
                     if not row:
                         return self._json({"error": "bad run"}, 404)
-                    st = json.loads(row["state"] or "{}")
-                    hist = st.get("history") or []
-                    transcript = "\n".join(("Q: " if h["role"] == "q" else "A: ") + h["text"]
-                                           for h in hist)
-                    pr = c.execute("SELECT * FROM profiles WHERE user_id=?", (uid,)).fetchone()
-                    resume = run_resume_text(pr, st)
-                    highlights = profile_highlights(pr)
-                    try:
-                        out = llm_json(
-                            P_MOCK_FINISH,
-                            "ARCHIVE RESUME:\n%s\n\nHIGHLIGHTS:\n%s\n\nTRANSCRIPT:\n%s" % (
-                                resume[:4000] or "(not provided)", highlights or "(none)",
-                                transcript[:9000]),
-                            1600,
-                        )
-                    except Exception:
-                        out = {"score": 72,
-                               "report": {"verdict": "The personal agent stayed within the archive but left several questions without a cited source.",
-                                          "highs": ["Did not invent figures"],
-                                          "fatal": ["Several answers were uncited", "Archive gaps were not always named plainly"],
-                                          "sample": "According to the archive, the resume does not contain that figure. The agent should cite the nearest passage and state the gap."},
-                               "weakness": ["uncited claims", "archive gaps"]}
-                    weak = out.get("weakness") or []
-                    pr = c.execute("SELECT * FROM profiles WHERE user_id=?", (uid,)).fetchone()
-                    old = json.loads(pr["weakness"]) if pr and pr["weakness"] else []
-                    merged = (weak + old)[:12]
-                    c.execute("UPDATE profiles SET weakness=?, updated_at=? WHERE user_id=?",
-                              (json.dumps(merged, ensure_ascii=False), now(), uid))
-                    c.execute("UPDATE runs SET result=?, state=?, updated_at=? WHERE id=?",
-                              (json.dumps({"output": out}, ensure_ascii=False),
-                               json.dumps(st, ensure_ascii=False), now(), rid))
-                    revoke_tokens_for_run(c, rid)
-                    return self._json({"score": out.get("score"), "report": out.get("report"), "weakness": merged})
+                    payload, error = finish_mock_run(c, row)
+                    if error:
+                        return self._json({"error": error}, 502 if error == "debrief_failed" else 400)
+                    return self._json(payload)
 
                 # ---- 沙盒 ----
                 if p == "/api/sandbox/task":
@@ -2273,30 +2461,12 @@ class Handler(BaseHTTPRequestHandler):
                     rid = (b.get("runId") or "").strip()
                     output = (b.get("output") or "").strip()
                     row = c.execute("SELECT * FROM runs WHERE id=? AND user_id=?", (rid, uid)).fetchone()
-                    if not row or len(output) < 80:
+                    if not row:
                         return self._json({"error": "bad run or output too short"}, 400)
-                    st = json.loads(row["state"] or "{}")
-                    if not (st.get("log") or []):
-                        return self._json({"error": "agent_output_required"}, 400)
-                    if not take_credits(c, uid, 5, "sandbox evaluate"):
-                        return self._json({"error": "not enough credits"}, 402)
-                    trace = "\n".join(f"PROMPT: {x['prompt']}\nREPLY: {x['reply'][:600]}"
-                                      for x in (st.get("log") or [])[-6:])
-                    try:
-                        ev = llm_json(P_EVAL, "TASK:\n%s\n\nDELIVERABLE:\n%s\n\nAGENT TRACE:\n%s" %
-                                      (json.dumps(st.get("task") or {}, ensure_ascii=False)[:1500],
-                                       output[:6000], trace[:4000]), 900)
-                    except Exception:
-                        ev = dict(SAMPLE_EVAL)
-                    ev["total"] = int(ev.get("total") or 0)
-                    result = {"output": output, "evaluation": ev}
-                    c.execute("UPDATE runs SET result=?, updated_at=? WHERE id=?",
-                              (json.dumps(result, ensure_ascii=False), now(), rid))
-                    c.execute("UPDATE profiles SET highlights=?, updated_at=? WHERE user_id=?",
-                              (json.dumps([{"title": st.get("task", {}).get("title", ""),
-                                            "score": ev["total"]}], ensure_ascii=False), now(), uid))
-                    revoke_tokens_for_run(c, rid)
-                    return self._json(dict(ev, verifyPath=f"{BASE}/verify/{rid}", runId=rid))
+                    payload, error, code = evaluate_sandbox_run(c, row, output)
+                    if error:
+                        return self._json({"error": error}, code)
+                    return self._json(payload)
 
                 return self._json({"error": "unknown endpoint"}, 404)
         except Exception:
