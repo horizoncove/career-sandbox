@@ -9,7 +9,7 @@ import i18n
 CSS = r"""
 :root{
   --paper:#121110; --ink:#EFE9DA; --red:#E4351E; --teal:#45B5A8; --dim:#B4AB96;
-  --grid:rgba(239,233,218,.07); --line:rgba(239,233,218,.22);
+  --grid:rgba(239,233,218,.03); --line:rgba(239,233,218,.22);
   --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
   --sans:"Archivo",-apple-system,"Segoe UI","Helvetica Neue",Arial,sans-serif;
 }
@@ -54,19 +54,19 @@ a{color:var(--ink)}
 .hero-dialog{padding:48px 0 56px}
 .dialog{border:3px solid var(--ink);max-width:816px}
 .dialog-head{display:grid;grid-template-columns:96px 1fr;gap:24px;align-items:center;
-  padding:28px;border-bottom:3px solid var(--ink)}
+  padding:28px 28px 16px}
 .dialog-geo{position:relative;width:96px;height:96px;flex:0 0 96px}
 .dialog-geo .c{position:absolute;inset:0;border-radius:50%;background:var(--red)}
 .dialog-geo .bite{position:absolute;width:54px;height:54px;border-radius:50%;background:var(--paper);right:-8px;top:8px}
 .dialog-head h1{font-size:clamp(28px,4.6vw,52px);line-height:1.05;letter-spacing:-.04em;font-weight:800;margin:0}
-.dialog-log{padding:28px;display:grid;gap:22px}
+.dialog-log{padding:12px 28px 20px;display:grid;gap:22px}
 .dialog-log .bubble{border-left:3px solid var(--ink);padding:0 0 0 16px}
 .dialog-log .bubble.agent{border-left-color:var(--teal)}
 .dialog-log .bubble b{display:block;font:400 13px/1.8 var(--mono);color:var(--dim)}
 .dialog-log .bubble p{margin:4px 0 0;font-size:16px;color:var(--ink)}
-.dialog-cta{border-top:3px solid var(--ink);padding:18px 28px;display:flex;flex-wrap:wrap;align-items:center;gap:16px}
+.dialog-cta{padding:12px 28px 28px;display:flex;flex-wrap:wrap;align-items:center;gap:16px}
 .logo-wall{padding:0 0 8px}
-.logo-wall .wall-note{max-width:1280px;margin:0 auto;padding:22px 28px 14px;
+.logo-wall .wall-note{max-width:1280px;margin:0 auto;padding:8px 28px 18px;
   font:400 13px/1.8 var(--mono);color:var(--dim)}
 .marquee{overflow:hidden;border-top:3px solid var(--ink);border-bottom:3px solid var(--ink);padding:28px 0}
 .marquee-track{display:flex;width:max-content;gap:0;animation:logo-scroll 48s linear infinite;align-items:center}
@@ -766,7 +766,6 @@ def landing_body() -> str:
     </div>
   </section>
 </div>
-<hr class="rule">
 <section class="logo-wall" aria-labelledby="logo-wall-note">
   <p class="wall-note" id="logo-wall-note" data-i18n="logo_wall_note">These are well-known AI companies and agents people already use — not a partnership or endorsement.</p>
   <div class="marquee">
@@ -776,7 +775,6 @@ def landing_body() -> str:
     </div>
   </div>
 </section>
-<hr class="rule">
 <div class="frame">
   <div class="stagehead"><h2 data-i18n="how_h">How the three tools work.</h2>
     <span class="k" data-i18n-html="how_k">three tools<br>one credential at the end</span></div>
