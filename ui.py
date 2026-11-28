@@ -1071,7 +1071,8 @@ function errText(err){
 }
 async function loadMe(){
   try{const j=await api('/api/me',{});state.credits=j.credits;
-    setT($('#credits'),'credits_n',{n:j.credits});
+    if(j.unlimited||j.isAdmin)setT($('#credits'),'credits_unlimited');
+    else setT($('#credits'),'credits_n',{n:j.credits});
     if(j.byoaUrl)$('#byoa-url').value=j.byoaUrl;
     if(j.byoaModel)$('#byoa-model').value=j.byoaModel;
     state.byoaUrl=j.byoaUrl||'';

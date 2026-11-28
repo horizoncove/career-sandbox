@@ -142,6 +142,7 @@ _S = {
     "toast_added": ("已增加 {added} 额度 — 现在共有 {credits}", "Added {added} credits — you now have {credits}", "{added} クレジットを追加 — 現在 {credits}", "{added} 크레딧이 추가됨 — 현재 {credits}"),
     # workspace chrome
     "credits_n": ("{n} 额度", "{n} credits", "{n} クレジット", "크레딧 {n}개"),
+    "credits_unlimited": ("无限额度", "Unlimited credits", "無制限クレジット", "무제한 크레딧"),
     "tab_sniper": ("简历狙击", "Resume sniper", "履歴書スナイパー", "이력서 스나이퍼"),
     "tab_sniper_s": ("3 额度 · 评估、缺口、完善稿", "3 credits · evaluation, gaps, revisions", "3 クレジット · 評価、ギャップ、改稿", "3 크레딧 · 평가, 공백, 보완 초안"),
     "tab_mock": ("高压轮", "Pressure round", "高圧ラウンド", "고압 라운드"),

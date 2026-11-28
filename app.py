@@ -209,6 +209,9 @@ def init_db() -> None:
         cols = [r["name"] for r in c.execute("PRAGMA table_info(users)")]
         if "is_preview" not in cols:
             c.execute("ALTER TABLE users ADD COLUMN is_preview INTEGER NOT NULL DEFAULT 0")
+        cols = [r["name"] for r in c.execute("PRAGMA table_info(users)")]
+        if "is_admin" not in cols:
+            c.execute("ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0")
         c.executescript("""
 CREATE TABLE IF NOT EXISTS preview_devices(
   token_hash TEXT PRIMARY KEY,
@@ -461,7 +464,28 @@ def stripe_sig_ok(payload: bytes, header: str, secret: str) -> bool:
     return hmac.compare_digest(mac, v1)
 
 
+def is_admin_user(me) -> bool:
+    """True only when the row has a truthy is_admin column."""
+    if not me:
+        return False
+    try:
+        keys = me.keys()
+    except Exception:
+        keys = None
+    if keys is not None and "is_admin" not in keys:
+        return False
+    try:
+        return bool(me["is_admin"])
+    except (KeyError, IndexError, TypeError):
+        return False
+
+
 def take_credits(c: sqlite3.Connection, uid: int, amount: int, reason: str) -> bool:
+    row = c.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()
+    if row and is_admin_user(row):
+        c.execute("INSERT INTO ledger(user_id,delta,reason,created_at) VALUES(?,?,?,?)",
+                  (uid, 0, "unlimited:" + reason, now()))
+        return True
     cur = c.execute("UPDATE users SET credits = credits - ? WHERE id = ? AND credits >= ?",
                     (amount, uid, amount))
     if cur.rowcount == 0:
@@ -1299,9 +1323,12 @@ class Handler(BaseHTTPRequestHandler):
                         return self._json({"error": "not signed in"}, 401)
                     pr = c.execute("SELECT * FROM profiles WHERE user_id=?", (uid,)).fetchone()
                     is_preview = bool(me["is_preview"]) if "is_preview" in me.keys() else False
+                    admin = is_admin_user(me)
                     return self._json({
                         "credits": me["credits"], "name": me["name"], "email": me["email"],
                         "isPreview": is_preview,
+                        "isAdmin": admin,
+                        "unlimited": admin,
                         "weakness": json.loads(pr["weakness"]) if pr and pr["weakness"] else [],
                         "hasResume": bool(pr and pr["base_resume"]),
                         "resume": (pr["base_resume"] if pr else "") or "",
