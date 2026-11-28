@@ -1523,6 +1523,19 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({}, 204, cors="agent")
         return self._json({}, 204)
 
+    def _logo_svg(self, p: str) -> None:
+        name = p.rsplit("/", 1)[-1]
+        if not re.fullmatch(r"[a-z0-9-]+\.svg", name):
+            return self._send(404, b"not found", "text/plain; charset=utf-8")
+        root = os.path.realpath(os.path.join(HERE, "static", "logos"))
+        path = os.path.realpath(os.path.join(root, name))
+        if not path.startswith(root + os.sep) or not os.path.isfile(path):
+            return self._send(404, b"not found", "text/plain; charset=utf-8")
+        with open(path, "rb") as f:
+            body = f.read()
+        return self._send(200, body, "image/svg+xml; charset=utf-8",
+                          extra={"Cache-Control": "public, max-age=86400"})
+
     def do_HEAD(self):
         self.do_GET()
 
@@ -1530,8 +1543,10 @@ class Handler(BaseHTTPRequestHandler):
         p = self._path()
         try:
             if p in ("/", "/index.html"):
-                return self._html(ui.page("Career Sandbox — prove it with evidence", ui.LANDING_BODY,
+                return self._html(ui.page("Career Sandbox — let an agent help you find a job", ui.landing_body(),
                                           extra_js=ui.LANDING_JS, title_key="title_landing"))
+            if p.startswith("/static/logos/"):
+                return self._logo_svg(p)
             if p in ("/login", "/register"):
                 register = p == "/register"
                 title = "Create account — Career Sandbox" if register else "Sign in — Career Sandbox"

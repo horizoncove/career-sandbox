@@ -49,6 +49,46 @@ a{color:var(--ink)}
 .gapshape .num{position:absolute;left:24px;bottom:42px;color:var(--ink);font-weight:800;font-size:44px;letter-spacing:-.05em}
 .gapshape .num span{font-size:15px;font-weight:600;color:#000}
 
+
+/* landing hero dialog + logo wall (三 · 几何构成) */
+.hero-dialog{padding:48px 0 56px}
+.dialog{border:3px solid var(--ink);max-width:816px}
+.dialog-head{display:grid;grid-template-columns:96px 1fr;gap:24px;align-items:center;
+  padding:28px;border-bottom:3px solid var(--ink)}
+.dialog-geo{position:relative;width:96px;height:96px;flex:0 0 96px}
+.dialog-geo .c{position:absolute;inset:0;border-radius:50%;background:var(--red)}
+.dialog-geo .bite{position:absolute;width:54px;height:54px;border-radius:50%;background:var(--paper);right:-8px;top:8px}
+.dialog-head h1{font-size:clamp(28px,4.6vw,52px);line-height:1.05;letter-spacing:-.04em;font-weight:800;margin:0}
+.dialog-log{padding:28px;display:grid;gap:22px}
+.dialog-log .bubble{border-left:3px solid var(--ink);padding:0 0 0 16px}
+.dialog-log .bubble.agent{border-left-color:var(--teal)}
+.dialog-log .bubble b{display:block;font:400 13px/1.8 var(--mono);color:var(--dim)}
+.dialog-log .bubble p{margin:4px 0 0;font-size:16px;color:var(--ink)}
+.dialog-cta{border-top:3px solid var(--ink);padding:18px 28px;display:flex;flex-wrap:wrap;align-items:center;gap:16px}
+.logo-wall{padding:0 0 8px}
+.logo-wall .wall-note{max-width:1280px;margin:0 auto;padding:22px 28px 14px;
+  font:400 13px/1.8 var(--mono);color:var(--dim)}
+.marquee{overflow:hidden;border-top:3px solid var(--ink);border-bottom:3px solid var(--ink);padding:28px 0}
+.marquee-track{display:flex;width:max-content;gap:0;animation:logo-scroll 48s linear infinite;align-items:center}
+.logo-set{display:flex;align-items:center;gap:48px;padding:0 48px;flex:0 0 auto}
+.logo-item{display:flex;align-items:center;justify-content:center;height:32px}
+.logo-item img{height:28px;width:auto;display:block;max-width:140px}
+.logo-item img.logo-si{filter:invert(1)}
+.marquee:hover .marquee-track,.marquee:focus-within .marquee-track{animation-play-state:paused}
+@keyframes logo-scroll{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+@media (prefers-reduced-motion:reduce){
+  .marquee-track{animation:none;flex-wrap:wrap;width:auto;max-width:100%;transform:none;justify-content:center}
+  .logo-set[aria-hidden="true"]{display:none}
+  .logo-set{flex-wrap:wrap;justify-content:center;gap:28px 48px;padding:0 28px}
+}
+.invite-row{margin:0 0 4px;padding:0 0 18px;border-bottom:1px solid var(--line)}
+.invite-row summary{font:400 14px/1.6 var(--mono);color:var(--dim);cursor:pointer;list-style:none}
+.invite-row summary::-webkit-details-marker{display:none}
+.invite-row summary::after{content:" +";color:var(--teal)}
+.invite-row[open] summary::after{content:" –"}
+.invite-row .mono-input{margin-top:10px;max-width:520px}
+
+
 /* forms */
 label{display:block;font:400 14px/1.3 var(--mono);color:var(--dim);margin:0 0 8px}
 input[type=file]{width:100%;border:3px dashed var(--line);background:#1B1917;color:var(--dim);
@@ -203,6 +243,12 @@ input[type=text],input[type=email],input[type=password],textarea,input[type=file
   .hero h1{font-size:clamp(36px,11vw,64px)}
   .hero p{font-size:15px;max-width:100%}
   .gapshape{width:180px;height:180px}
+  .hero-dialog{padding:32px 0 40px}
+  .dialog-head{grid-template-columns:72px 1fr;gap:16px;padding:22px}
+  .dialog-geo{width:72px;height:72px;flex-basis:72px}
+  .dialog-geo .bite{width:40px;height:40px}
+  .dialog-log,.dialog-cta{padding-left:22px;padding-right:22px}
+  .logo-wall .wall-note{padding-left:16px;padding-right:16px}
   .intake,.twocol{grid-template-columns:1fr}
   .credential .inner{grid-template-columns:1fr;gap:26px}
   .pricegrid{grid-template-columns:1fr}
@@ -245,6 +291,8 @@ input[type=text],input[type=email],input[type=password],textarea,input[type=file
   .top .sq{width:32px;flex:0 0 32px}
   .hero{padding:28px 0 20px}
   .hero h1{font-size:clamp(32px,12vw,48px)}
+  .dialog-head{grid-template-columns:1fr;gap:12px;padding:18px}
+  .dialog-head h1{font-size:clamp(24px,8vw,36px)}
   .frame{padding:0 12px}
   .sso{grid-template-columns:1fr}
   .sso a{border-right:0;border-bottom:3px solid var(--ink)}
@@ -654,41 +702,72 @@ def notice_body(heading_key: str, heading_fallback: str, note_key: str = "",
 
 
 # ---------------------------------------------------------------- landing
-LANDING_BODY = """
-<div class="frame">
-  <section class="hero">
-    <h1 data-i18n-html="hero_h">Prove you can<br>ship <u>with AI</u>.</h1>
-    <p data-i18n="hero_p">A resume is a claim. A work sample is evidence. Paste both texts and we draw the distance between
-       them — then you get three rounds to close it.</p>
-    <div class="gapshape"><div class="c"></div><div class="bite"></div>
-      <div class="num" id="heroscore">74<span>/100</span></div></div>
-  </section>
-</div>
-<hr class="rule">
-<div class="frame">
-  <section class="intake">
-    <div><label for="resume" data-i18n="label_resume">Your resume text</label>
-      <textarea id="resume" rows="7" placeholder="Paste it. It stays in your tab until you save a profile." data-i18n-placeholder="ph_resume"></textarea></div>
-    <div><label for="jd" data-i18n="label_jd">The job description</label>
-      <textarea id="jd" rows="7" placeholder="The posting itself, not a summary of it." data-i18n-placeholder="ph_jd"></textarea></div>
-  </section>
-  <div class="go">
-    <button class="big" id="scan" data-i18n="draw_gap">Draw the gap</button>
-    <button class="line" id="sample" data-i18n="sample_pair">Use the sample pair</button>
-    <span class="note" id="hint" data-i18n="hint_free">one free scan per day without an account</span>
-  </div>
+LOGOS = (
+    ("openai", "OpenAI", "official"),
+    ("anthropic", "Anthropic", "si"),
+    ("google", "Google", "si"),
+    ("meta", "Meta", "si"),
+    ("nvidia", "NVIDIA", "si"),
+    ("deepseek", "DeepSeek", "si"),
+    ("xai", "xAI", "official"),
+    ("mistralai", "Mistral AI", "si"),
+    ("huggingface", "Hugging Face", "si"),
+    ("bytedance", "ByteDance", "si"),
+    ("alibabadotcom", "Alibaba", "si"),
+    ("baidu", "Baidu", "si"),
+    ("moonshotai", "Moonshot AI", "si"),
+    ("minimax", "MiniMax", "si"),
+)
 
-  <section class="result" id="result">
-    <div class="scorebar"><b id="score">—</b><span class="note" id="verdict"></span></div>
-    <table class="gaps"><thead><tr><th data-i18n="gaps_th">What the posting asks for and your lines do not show</th><th data-i18n="weight">Weight</th></tr></thead>
-      <tbody id="gaps"></tbody></table>
-    <p class="note" id="src" style="margin-top:14px"></p>
-    <div class="row" style="margin-top:26px">
-      <button class="big" onclick="go('/workspace')" data-i18n="open_ws">Open the workspace</button>
-      <span class="note" data-i18n="rounds_trail">evaluate &amp; improve · pressure round · timed sample</span>
+
+def _logo_items() -> str:
+    bits = []
+    for slug, name, kind in LOGOS:
+        cls = "logo-official" if kind == "official" else "logo-si"
+        bits.append(
+            f'<span class="logo-item"><img class="{cls}" src="{href("/static/logos/" + slug + ".svg")}" '
+            f'alt="{esc_attr(name)}" height="28"></span>'
+        )
+    return "".join(bits)
+
+
+def landing_body() -> str:
+    items = _logo_items()
+    return f"""
+<div class="frame">
+  <section class="hero-dialog" aria-labelledby="hero-slogan">
+    <div class="dialog">
+      <div class="dialog-head">
+        <div class="dialog-geo" aria-hidden="true"><div class="c"></div><div class="bite"></div></div>
+        <h1 id="hero-slogan" data-i18n="hero_slogan">让 Agent 帮你找工作</h1>
+      </div>
+      <div class="dialog-log">
+        <div class="bubble">
+          <b data-i18n="hero_role_job">The role</b>
+          <p data-i18n="hero_q">What evidence does this job need?</p>
+        </div>
+        <div class="bubble agent">
+          <b data-i18n="hero_role_agent">Your agent</b>
+          <p data-i18n="hero_a">It cites work already in the archive. It does not invent numbers. Open the workspace and let your agent answer.</p>
+        </div>
+      </div>
+      <div class="dialog-cta">
+        <button class="big" type="button" id="hero-enter" data-i18n="preview_enter">Enter without a password</button>
+        <span class="note" data-i18n="hero_cta_note">Unlimited credits in preview. No account or password needed.</span>
+      </div>
     </div>
   </section>
 </div>
+<hr class="rule">
+<section class="logo-wall" aria-labelledby="logo-wall-note">
+  <p class="wall-note" id="logo-wall-note" data-i18n="logo_wall_note">These are well-known AI companies and agents people already use — not a partnership or endorsement.</p>
+  <div class="marquee">
+    <div class="marquee-track">
+      <div class="logo-set">{items}</div>
+      <div class="logo-set" aria-hidden="true">{items}</div>
+    </div>
+  </div>
+</section>
 <hr class="rule">
 <div class="frame">
   <div class="stagehead"><h2 data-i18n="how_h">How the three tools work.</h2>
@@ -716,40 +795,26 @@ LANDING_BODY = """
     <div>
       <h3 data-i18n="connect_why_h">Why connect</h3>
       <p data-i18n="connect_why">The pressure round is a mock interview of your personal agent. The timed sample is a short task it completes, then scored for completeness. Both query the interviewee's own agent, not a nameless platform bot. The agent answers from the archive and must not sit the interview as you.</p>
-      <h3 style="margin-top:26px" data-i18n="connect_steps_h">How to connect</h3>
-      <p data-i18n-html="connect_steps">1. Enter without a password, or sign in to your account.<br>2. Open the workspace.<br>3. On Timed sample, expand Connect your agent.<br>4. Enter an OpenAI-compatible chat/completions URL, an optional model, and your key, then save.</p>
     </div>
     <div>
-      <h3 data-i18n="connect_api_h">Interface contract</h3>
-      <p class="note" data-i18n="connect_example_label">This is an interface format example. The real session token is generated in the workspace. This block is not live exam code.</p>
-      <p class="note" data-i18n="connect_api_p">Your agent is the client; this site is the exam hall. Send the session token as Authorization: Bearer. GET next to read a question or task; POST reply with {"answer":"…"}; repeat until type is done.</p>
-      <div class="quote contract example" aria-label="Interface format example">GET /api/agent/next
-Authorization: Bearer &lt;token&gt;
-
-→ {type:"question"|"task"|"done", job, archive, rules, …}
-
-POST /api/agent/reply
-Authorization: Bearer &lt;token&gt;
-Content-Type: application/json
-{"answer":"…"}
-
-→ {type:"question"|"done", …}</div>
+      <h3 data-i18n="connect_steps_h">How to connect</h3>
+      <p data-i18n-html="connect_steps">1. Enter without a password, or sign in to your account.<br>2. Open the workspace.<br>3. Generate exam-hall code and paste it into your agent, or connect a compatible endpoint there.</p>
       <p class="note" data-i18n="connect_hosted">If you have not connected an endpoint, a hosted “your agent” still runs from the saved resume. If you connected one and it is unreachable, the platform will not silently swap in its own model.</p>
       <div class="row" style="margin-top:22px">
-        <button class="big" type="button" onclick="go('/workspace?connect=1')" data-i18n="connect_cta">Connect your own agent</button>
+        <button class="big" type="button" onclick="go('/workspace?connect=1')" data-i18n="connect_cta">Generate exam code</button>
       </div>
     </div>
   </div>
 </div>
 <div class="frame">
-  <div class="stagehead"><h2 data-i18n="credits_h">Credits.</h2><span class="k" data-i18n-html="credits_k">one scan is free<br>the rest is metered</span></div>
+  <div class="stagehead"><h2 data-i18n="credits_h">Credits.</h2><span class="k" data-i18n-html="credits_k">preview entry is unlimited<br>accounts are metered</span></div>
   <div class="pricegrid">
     <div>
       <h3 data-i18n="plan_start">Start</h3>
       <div class="amount" data-i18n="plan_start_amt">free</div>
-      <p class="note" data-i18n="plan_start_note">20 credits when you sign up</p>
-      <ul><li data-i18n="plan_start_1">1 free scan / day, no account</li><li data-i18n="plan_start_2">About 6 resume evaluations</li><li data-i18n="plan_start_3">Public credential page</li></ul>
-      <button class="big" onclick="go('/register')" data-i18n="create_account">Create account</button>
+      <p class="note" data-i18n="plan_start_note">Preview entry has unlimited credits</p>
+      <ul><li data-i18n="plan_start_1">Enter the workspace without a password</li><li data-i18n="plan_start_2">About 6 resume evaluations</li><li data-i18n="plan_start_3">Public credential page</li></ul>
+      <button class="big" type="button" id="plan-enter" data-i18n="preview_enter">Enter without a password</button>
     </div>
     <div>
       <h3 data-i18n="plan_pack">Credit pack</h3>
@@ -767,30 +832,30 @@ Content-Type: application/json
     </div>
   </div>
   <div style="padding:26px 0 60px">
-    <p class="note" id="paynote" data-i18n="paynote_off">Payments switch on once the store is connected — an invite code works today.</p>
-    <label for="code" data-i18n="invite_code">Invite code</label>
-    <div class="mono-input">
-      <input type="text" id="code" placeholder="CS-XXXXXX">
-      <button class="line" id="redeem" data-i18n="redeem">Redeem</button>
-    </div>
+    <p class="note" id="paynote" data-i18n="paynote_off">Payments switch on once the store is connected. Invite codes can be redeemed in the workspace.</p>
   </div>
 </div>
-<footer data-i18n="landing_footer">Sample numbers until a model is connected · no invented employers, no testimonial wall</footer>
+<footer data-i18n="landing_footer">No invented employers, no partnership wall · a failed call is not charged</footer>
 """
 
-LANDING_JS = r"""
-const SAMPLE_RESUME=`Alex Chen - B.S. Computer Science & Economics (2027)
-- Built a campus event app with 1,800+ monthly users; improved 7-day retention by 19%.
-- Ran user interviews and prioritized the roadmap.
-- Wrote marketing posts with two teammates.`;
-const SAMPLE_JD=`Associate Product Manager (Growth & Onboarding)
-- Partner with engineering and design to reduce onboarding friction
-- Run A/B experiments; define activation and retention KPIs
-- Query funnels in SQL; translate findings into roadmap bets
-- Ship AI-assisted workflows and measure their guardrails`;
 
-$('#sample').onclick=()=>{$('#resume').value=SAMPLE_RESUME;$('#jd').value=SAMPLE_JD;
-  setT($('#hint'),'hint_sample');};
+LANDING_JS = r"""
+async function enterWorkspace(btn){
+  if(!btn)return;
+  btn.disabled=true;setT(btn,'preview_working');
+  try{
+    try{await api('/api/me',{});go('/workspace');return;}
+    catch(e){if(e.status&&e.status!==401)throw e;}
+    await api('/api/auth/preview',{});
+    go('/workspace');
+  }catch(e){
+    toast(e.message);btn.disabled=false;setT(btn,'preview_enter');
+  }
+}
+const heroEnter=$('#hero-enter');
+if(heroEnter)heroEnter.onclick=()=>enterWorkspace(heroEnter);
+const planEnter=$('#plan-enter');
+if(planEnter)planEnter.onclick=()=>enterWorkspace(planEnter);
 
 async function buy(plan){
   try{
@@ -804,19 +869,6 @@ async function buy(plan){
 $('#buy-pack').onclick=()=>buy('pack');
 $('#buy-pass').onclick=()=>buy('pass');
 
-$('#redeem').onclick=async()=>{
-  const code=$('#code').value.trim();
-  if(!code){toast(t('toast_paste_code'));return;}
-  try{
-    const j=await api('/api/redeem',{code});
-    toast(t('toast_added',{added:j.added,credits:j.credits}));
-    $('#code').value='';
-  }catch(e){
-    if(e.status===401){go('/login');return;}
-    toast(e.message);
-  }
-};
-
 (async()=>{
   try{
     const f=await (await fetch(CS_BASE+'/api/features')).json();
@@ -824,26 +876,6 @@ $('#redeem').onclick=async()=>{
     else setT($('#paynote'),'paynote_on');
   }catch(e){}
 })();
-
-$('#scan').onclick=async()=>{
-  const resume=$('#resume').value.trim(), jd=$('#jd').value.trim();
-  if(!resume||!jd){setT($('#hint'),'hint_need_both');return;}
-  const btn=$('#scan'); btn.disabled=true; setT(btn,'scanning');
-  try{
-    const j=await api('/api/scan',{resume,jd});
-    $('#score').textContent=j.score;
-    $('#heroscore').innerHTML=j.score+'<span>/100</span>';
-    $('#verdict').textContent=j.verdict||'';
-    $('#gaps').innerHTML=(j.gaps||[]).map(g=>`<tr><td>${markBold(g.gap)}</td>
-      <td class="${g.weight==='high'?'bad':'good'}">${esc(tWeight(g.weight))}</td></tr>`).join('');
-    $('#src').textContent=j.source||'';
-    $('#result').classList.add('on');
-    $('#result').scrollIntoView({block:'start'});
-  }catch(e){
-    if(e.status===402)setT($('#hint'),'hint_free_used');
-    else setT($('#hint'),'hint_scan_fail',{msg:e.message});
-  }finally{btn.disabled=false;setT(btn,'draw_gap');}
-};
 """
 
 
@@ -854,6 +886,14 @@ WORKSPACE_BODY = """
     <h2 data-i18n="workspace">Workspace</h2>
     <span class="status" id="credits" data-i18n="credits_n" data-i18n-vars='{"n":20}'>20 credits</span>
   </div>
+  <details class="invite-row" id="invite-row">
+    <summary data-i18n="invite_code">Invite code</summary>
+    <div class="mono-input">
+      <input type="text" id="ws-code" placeholder="CS-XXXXXX" autocomplete="off">
+      <button class="line" type="button" id="ws-redeem" data-i18n="redeem">Redeem</button>
+    </div>
+    <p class="note" data-i18n="invite_ws_note" style="margin-top:8px">Redeem an invite code to add credits to this account.</p>
+  </details>
   <div class="job-strip" id="job-strip">
     <div class="resume-compact" id="jd-compact" hidden>
       <span id="jd-compact-label" data-i18n="jd_compact">job description pasted</span>
@@ -1065,6 +1105,23 @@ const SAMPLE_JD=`Associate Product Manager (Growth & Onboarding)
 - Run A/B experiments; define activation and retention KPIs
 - Query funnels in SQL; translate findings into roadmap bets
 - Ship AI-assisted workflows and measure their guardrails`;
+
+const wsRedeem=$('#ws-redeem');
+if(wsRedeem)wsRedeem.onclick=async()=>{
+  const input=$('#ws-code');
+  const code=(input&&input.value||'').trim();
+  if(!code){toast(t('toast_paste_code'));return;}
+  try{
+    const j=await api('/api/redeem',{code});
+    toast(t('toast_added',{added:j.added,credits:j.credits}));
+    if(input)input.value='';
+    if(j.unlimited)setT($('#credits'),'credits_unlimited');
+    else if(typeof j.credits==='number')setT($('#credits'),'credits_n',{n:j.credits});
+  }catch(e){
+    if(e.status===401){go('/login');return;}
+    toast(e.message);
+  }
+};
 
 let resumeLoaded=false;
 window.__resumeMode='full';
