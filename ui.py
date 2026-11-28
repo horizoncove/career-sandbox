@@ -28,9 +28,12 @@ a{color:var(--ink)}
 
 /* top bar */
 .top{display:flex;align-items:stretch;border-bottom:3px solid var(--ink)}
-.top .name{flex:1;padding:18px 0 16px 28px}
+.top .name{flex:1;display:flex;align-items:center;gap:12px;
+  padding:18px 0 16px 28px;min-height:44px;color:var(--ink);text-decoration:none}
+.top .name .mark{width:36px;height:36px;flex:0 0 36px;display:block}
+.top .name .brand{display:block;min-width:0}
 .top .name b{display:block;font-size:16px;letter-spacing:-.01em}
-.top .name span{font:400 14px/1.8 var(--mono);color:var(--dim)}
+.top .name .tagline{font:400 14px/1.8 var(--mono);color:var(--dim);display:block}
 .top .acts{display:flex;align-items:stretch}
 .top .acts a,.top .acts button{display:flex;align-items:center;background:none;border:0;
   border-left:3px solid var(--ink);color:var(--ink);font:600 14px/1 var(--sans);
@@ -256,8 +259,9 @@ input[type=text],input[type=email],input[type=password],textarea,input[type=file
   .pricegrid>div{border-right:0;border-bottom:3px solid var(--ink)}
   .pricegrid>div:last-child{border-bottom:0}
   .top .acts a,.top .acts button{padding:0 12px;font-size:13px}
-  .top .name{padding:14px 0 12px 16px}
-  .top .name span{display:none}
+  .top .name{padding:14px 0 12px 16px;gap:10px}
+  .top .name .mark{width:32px;height:32px;flex-basis:32px}
+  .top .name .tagline{display:none}
   .top .sq{width:36px;flex:0 0 36px}
   .frame{padding:0 16px}
   .stagehead{flex-direction:column;align-items:flex-start;gap:8px}
@@ -287,7 +291,8 @@ input[type=text],input[type=email],input[type=password],textarea,input[type=file
 
 @media(max-width:380px){
   .top{flex-wrap:wrap}
-  .top .name{flex:1 1 100%;padding:12px 16px;border-bottom:3px solid var(--ink)}
+  .top .name{flex:1 1 100%;padding:12px 16px;border-bottom:3px solid var(--ink);gap:10px}
+  .top .name .mark{width:32px;height:32px;flex-basis:32px}
   .top .acts{flex:1 1 auto}
   .top .sq{width:32px;flex:0 0 32px}
   .hero{padding:28px 0 20px}
@@ -651,8 +656,11 @@ def _top(logged_in: bool, credits: int = 0, name: str = "", preview: bool = Fals
             f'<a class="get20" href="{href("/register")}" data-i18n="get_20">Get 20 credits</a>'
         )
     return f"""<div class="top">
-  <div class="name"><b><a href="{href("/")}" style="text-decoration:none">Career Sandbox</a></b>
-    <span data-i18n="tagline">work samples, not keywords</span></div>
+  <a class="name" href="{href("/")}" aria-label="Career Sandbox">
+    <img class="mark" src="{href("/static/mark.svg")}" width="36" height="36" alt="">
+    <span class="brand"><b>Career Sandbox</b>
+    <span class="tagline" data-i18n="tagline">work samples, not keywords</span></span>
+  </a>
   <div class="acts">{_langs()}{right}</div>
   <div class="sq"></div>
 </div>"""
@@ -668,7 +676,10 @@ def page(title: str, body: str, logged_in: bool = False, name: str = "", extra_j
     return f"""<!doctype html>
 <html lang="zh-Hans"{tk}><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{esc_attr(title)}</title><style>{CSS}</style>
+<title>{esc_attr(title)}</title>
+<link rel="icon" type="image/svg+xml" href="{href("/static/mark.svg")}">
+<link rel="apple-touch-icon" href="{href("/static/apple-touch-icon.png")}">
+<style>{CSS}</style>
 <script>
 (function(){{var k='cs_lang',v=null;
 try{{v=localStorage.getItem(k);}}catch(e){{}}

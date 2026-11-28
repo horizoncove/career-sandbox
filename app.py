@@ -1536,6 +1536,27 @@ class Handler(BaseHTTPRequestHandler):
         return self._send(200, body, "image/svg+xml; charset=utf-8",
                           extra={"Cache-Control": "public, max-age=86400"})
 
+    # Tight allowlist for chrome assets (mark + apple-touch). Not a directory listing.
+    STATIC_ASSETS = {
+        "/static/mark.svg": ("mark.svg", "image/svg+xml; charset=utf-8"),
+        "/static/apple-touch-icon.png": ("apple-touch-icon.png", "image/png"),
+    }
+
+    def _static_asset(self, p: str) -> None:
+        item = self.STATIC_ASSETS.get(p)
+        if not item:
+            return self._send(404, b"not found", "text/plain; charset=utf-8")
+        name, ctype = item
+        root = os.path.realpath(os.path.join(HERE, "static"))
+        path = os.path.realpath(os.path.join(root, name))
+        if (os.path.basename(path) != name or not path.startswith(root + os.sep)
+                or not os.path.isfile(path)):
+            return self._send(404, b"not found", "text/plain; charset=utf-8")
+        with open(path, "rb") as f:
+            body = f.read()
+        return self._send(200, body, ctype,
+                          extra={"Cache-Control": "public, max-age=86400"})
+
     def do_HEAD(self):
         self.do_GET()
 
@@ -1547,6 +1568,8 @@ class Handler(BaseHTTPRequestHandler):
                                           extra_js=ui.LANDING_JS, title_key="title_landing"))
             if p.startswith("/static/logos/"):
                 return self._logo_svg(p)
+            if p.startswith("/static/"):
+                return self._static_asset(p)
             if p in ("/login", "/register"):
                 register = p == "/register"
                 title = "Create account — Career Sandbox" if register else "Sign in — Career Sandbox"
