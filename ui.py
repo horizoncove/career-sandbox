@@ -146,6 +146,9 @@ button.light:hover{background:#121110;color:#EFE9DA}
 .authcard h2{margin:0 0 6px;font-size:26px;letter-spacing:-.03em}
 .authcard .field{margin:16px 0}
 .authcard .swap{font:400 14px/1.7 var(--mono);color:var(--dim);margin-top:16px}
+.authcard .row{align-items:stretch}
+.authcard button.big{width:100%}
+
 
 .gbtn{display:block;text-align:center;border:3px solid var(--ink);padding:14px;margin-top:16px;
   font:800 14px/1 var(--sans);color:var(--ink);text-decoration:none;background:#EFE9DA;color:#121110}
@@ -183,27 +186,72 @@ button.light:hover{background:#121110;color:#EFE9DA}
 #toast.on{display:block}
 footer{max-width:1280px;margin:0 auto;padding:22px 28px 60px;font:400 13px/1.8 var(--mono);color:var(--dim)}
 
+html,body{max-width:100%}
+button.big,button.line,button.light,.sso a,.top .acts a,.top .acts button{
+  min-height:44px}
+.lang-menu[role=option],.lang-menu [role=option]{min-height:44px;box-sizing:border-box;display:flex;align-items:center}
+input[type=text],input[type=email],input[type=password],textarea,input[type=file]{max-width:100%}
+.authcard,.pricegrid,.intake,.twocol,.sso{max-width:100%}
+
+@media(max-width:1024px){
+  .gapshape{position:relative;margin:28px 0 0;right:auto;top:auto;width:200px;height:200px}
+}
+
 @media(max-width:900px){
-  .gapshape{position:relative;margin:28px 0 0;width:190px;height:190px}
   .hero{padding:40px 0 28px}
-  .hero h1{font-size:clamp(38px,11vw,64px)}
-  .hero p{font-size:15px}
+  .hero h1{font-size:clamp(36px,11vw,64px)}
+  .hero p{font-size:15px;max-width:100%}
+  .gapshape{width:180px;height:180px}
   .intake,.twocol{grid-template-columns:1fr}
   .credential .inner{grid-template-columns:1fr;gap:26px}
-  .shapes{grid-template-columns:1fr}
-  .shapes button{border-right:0;border-bottom:1px solid var(--ink)}
+  .pricegrid{grid-template-columns:1fr}
+  .pricegrid>div{border-right:0;border-bottom:3px solid var(--ink)}
+  .pricegrid>div:last-child{border-bottom:0}
   .top .acts a,.top .acts button{padding:0 12px;font-size:13px}
   .top .name{padding:14px 0 12px 16px}
   .top .name span{display:none}
-  .top .sq{width:36px}
+  .top .sq{width:36px;flex:0 0 36px}
   .frame{padding:0 16px}
   .stagehead{flex-direction:column;align-items:flex-start;gap:8px}
   .stagehead .k,.stagehead .status{text-align:left}
   .payoff-head{grid-template-columns:1fr}
+  .authcard{margin:28px 0 56px;max-width:100%}
+  .shapes button{padding:16px 12px}
+}
+
+@media(max-width:640px){
+  .top .acts .get20{display:none}
+  .sso{grid-template-columns:1fr 1fr}
+  .shapes{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;
+    grid-template-columns:none;border-top:3px solid var(--ink)}
+  .shapes button{flex:0 0 78%;scroll-snap-align:start;border-right:3px solid var(--ink);border-bottom:0;
+    min-width:220px}
+  .shapes button:last-child{border-right:3px solid var(--ink)}
+  .dormant,.score-geo{width:140px;height:140px}
+  .dormant .bite,.score-geo .bite{width:80px;height:80px;right:-10px;top:12px}
+  .dormant b,.score-geo b{font-size:32px;left:14px;bottom:24px}
+  .empty-geo{min-height:200px;gap:16px}
+  .resume-block.is-compact #ws-jd{min-height:200px}
+  .mono-input{flex-direction:column}
+  .mono-input input{min-width:0}
+  footer{padding:22px 16px 48px}
+}
+
+@media(max-width:380px){
+  .top{flex-wrap:wrap}
+  .top .name{flex:1 1 100%;padding:12px 16px;border-bottom:3px solid var(--ink)}
+  .top .acts{flex:1 1 auto}
+  .top .sq{width:32px;flex:0 0 32px}
+  .hero{padding:28px 0 20px}
+  .hero h1{font-size:clamp(32px,12vw,48px)}
+  .frame{padding:0 12px}
   .sso{grid-template-columns:1fr}
   .sso a{border-right:0;border-bottom:3px solid var(--ink)}
   .sso a:nth-child(n+3){border-bottom:3px solid var(--ink)}
   .sso a:last-child{border-bottom:0}
+  .authcard{padding:20px}
+  .gapshape{width:150px;height:150px}
+  .shapes button{flex-basis:86%;min-width:200px}
 }
 
 html[lang="zh-Hans"]{--sans:"Noto Sans SC","PingFang SC","Hiragino Sans GB","Microsoft YaHei","Heiti SC","Archivo",-apple-system,"Segoe UI","Helvetica Neue",Arial,sans-serif}
@@ -218,7 +266,7 @@ html.js-i18n:not(.i18n-on) [data-i18n],html.js-i18n:not(.i18n-on) [data-i18n-htm
   border-left:5px solid transparent;border-right:5px solid transparent;border-top:6px solid currentColor}
 .langs.open .lang-caret{border-top:0;border-bottom:6px solid currentColor}
 .lang-menu{display:none;position:absolute;top:100%;left:-3px;z-index:80;margin:0;padding:0;list-style:none;
-  min-width:calc(100% + 3px);background:var(--paper);border:3px solid var(--ink);border-radius:0}
+  min-width:calc(100% + 3px);max-width:min(240px, calc(100vw - 16px));background:var(--paper);border:3px solid var(--ink);border-radius:0;box-sizing:border-box}
 .langs.open .lang-menu{display:block}
 .lang-menu [role=option]{display:block;padding:14px 18px;font:600 14px/1 var(--sans);color:var(--ink);
   cursor:pointer;white-space:nowrap;border:0;background:none;text-align:left;width:100%;border-radius:0}
@@ -370,6 +418,37 @@ function focusLangOption(el){
   langOptions().forEach(o=>{o.tabIndex=-1;o.classList.toggle('is-active',o===el);});
   if(el){el.tabIndex=0;el.focus();}
 }
+function placeLangMenu(){
+  const btn=$('#lang-btn'), menu=$('#lang-menu'), wrap=$('.langs');
+  if(!btn||!menu||!wrap||menu.hidden)return;
+  menu.style.left='-3px';
+  menu.style.right='auto';
+  menu.style.top='100%';
+  menu.style.bottom='auto';
+  menu.style.maxHeight='';
+  const pad=8;
+  const br=btn.getBoundingClientRect();
+  let r=menu.getBoundingClientRect();
+  if(r.right>window.innerWidth-pad){
+    menu.style.left='auto';
+    menu.style.right='-3px';
+    r=menu.getBoundingClientRect();
+  }
+  if(r.left<pad){
+    menu.style.left=Math.max(pad-wrap.getBoundingClientRect().left,-3)+'px';
+    menu.style.right='auto';
+    r=menu.getBoundingClientRect();
+  }
+  if(r.bottom>window.innerHeight-pad){
+    if(br.top>r.height+pad){
+      menu.style.top='auto';
+      menu.style.bottom='100%';
+    }else{
+      menu.style.maxHeight=Math.max(120,window.innerHeight-r.top-pad)+'px';
+      menu.style.overflowY='auto';
+    }
+  }
+}
 function openLangMenu(){
   const wrap=$('.langs'), btn=$('#lang-btn'), menu=$('#lang-menu');
   if(!wrap||!btn||!menu)return;
@@ -377,6 +456,7 @@ function openLangMenu(){
   wrap.classList.add('open');
   btn.setAttribute('aria-expanded','true');
   menu.hidden=false;
+  placeLangMenu();
   const cur=menu.querySelector('[aria-selected="true"]')||langOptions()[0];
   focusLangOption(cur);
 }
@@ -404,6 +484,8 @@ function setLang(code){
   const btn=$('#lang-btn'), menu=$('#lang-menu');
   if(!btn||!menu)return;
   buildLangMenu();
+  window.addEventListener('resize',()=>{if(btn.getAttribute('aria-expanded')==='true')placeLangMenu();});
+  window.addEventListener('scroll',()=>{if(btn.getAttribute('aria-expanded')==='true')placeLangMenu();},true);
   btn.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();toggleLangMenu();});
   btn.addEventListener('keydown',e=>{
     if(e.key==='ArrowDown'||e.key==='ArrowUp'||e.key==='Enter'||e.key===' '){
@@ -472,10 +554,15 @@ def _langs() -> str:
     )
 
 
-def _top(logged_in: bool, credits: int = 0, name: str = "") -> str:
+def _top(logged_in: bool, credits: int = 0, name: str = "", preview: bool = False) -> str:
     if logged_in:
         right = f'<a href="{href("/workspace")}" data-i18n="workspace">Workspace</a>'
-        if name:
+        if preview:
+            right += (
+                '<button type="button" onclick="go(\'/logout\')" '
+                'data-i18n="preview_user">Preview</button>'
+            )
+        elif name:
             right += f'<button type="button" onclick="go(\'/logout\')">{esc_attr(name)}</button>'
         else:
             right += (
@@ -485,7 +572,7 @@ def _top(logged_in: bool, credits: int = 0, name: str = "") -> str:
     else:
         right = (
             f'<a href="{href("/login")}" data-i18n="sign_in">Sign in</a>'
-            f'<a href="{href("/register")}" data-i18n="get_20">Get 20 credits</a>'
+            f'<a class="get20" href="{href("/register")}" data-i18n="get_20">Get 20 credits</a>'
         )
     return f"""<div class="top">
   <div class="name"><b><a href="{href("/")}" style="text-decoration:none">Career Sandbox</a></b>
@@ -500,7 +587,7 @@ def esc_attr(s: str) -> str:
 
 
 def page(title: str, body: str, logged_in: bool = False, name: str = "", extra_js: str = "",
-         title_key: str = "") -> str:
+         title_key: str = "", preview: bool = False) -> str:
     tk = f' data-title="{esc_attr(title_key)}"' if title_key else ""
     return f"""<!doctype html>
 <html lang="zh-Hans"{tk}><head><meta charset="utf-8">
@@ -515,7 +602,7 @@ document.documentElement.classList.add('js-i18n');}})();
 window.CS_BASE="{BASE}";
 </script></head>
 <body>
-{_top(logged_in, name=name)}
+{_top(logged_in, name=name, preview=preview)}
 {body}
 <div id="toast"></div>
 <script>{i18n.I18N_JS}{BASE_JS}{I18N_RUNTIME}{extra_js}</script>
@@ -1202,18 +1289,30 @@ def auth_body(mode: str, providers: dict | None = None) -> str:
 <div class="frame"><div class="authcard">
   <h2 data-i18n="{key_h}">{h_fb}</h2>
   <p class="note" data-i18n="{key_n}">{n_fb}</p>
-  <p class="sso-label" data-i18n="continue_with">Continue with</p>
-  <div class="sso">
-{sso}
+  <div class="row" style="margin-top:18px">
+    <button class="big" id="preview-enter" data-i18n="preview_enter" type="button">Enter without a password</button>
   </div>
-  <p class="auth-or"><span data-i18n="or_email">or use an email and password</span></p>
+  <p class="auth-or"><span data-i18n="or_code">or email a login code</span></p>
   <div class="field"><label for="email" data-i18n="email">Email</label>
     <input type="email" id="email" autocomplete="email"></div>
+  <div class="row" style="margin-top:10px">
+    <button class="line" id="send-code" type="button" data-i18n="send_code">Send login code</button>
+  </div>
+  <div class="field" style="margin-top:16px"><label for="login-code" data-i18n="code_label">Login code</label>
+    <input type="text" id="login-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]*" placeholder="6-digit code" data-i18n-placeholder="ph_code"></div>
+  <div class="row" style="margin-top:10px">
+    <button class="big" id="code-go" type="button" data-i18n="code_sign_in">Sign in with code</button>
+  </div>
+  <p class="auth-or"><span data-i18n="or_email">or use an email and password</span></p>
   {extra}
   <div class="field"><label for="pw" data-i18n="password">Password</label>
     <input type="password" id="pw" autocomplete="{'new-password' if reg else 'current-password'}"></div>
   <div class="row" style="margin-top:20px">
     <button class="big" id="go" data-t="{key_btn}" data-i18n="{key_btn}">{b_fb}</button>
+  </div>
+  <p class="sso-label" data-i18n="continue_with">Continue with</p>
+  <div class="sso">
+{sso}
   </div>
   <p class="swap">{swap}</p>
 </div></div>
@@ -1230,6 +1329,31 @@ AUTH_JS = r"""
   if(q.get('auth')==='state')toast(t('toast_auth_state'));
   if(q.get('auth')==='fail')toast(t('toast_auth_fail',{label:label}));
 })();
+$('#preview-enter').onclick=async()=>{
+  const btn=$('#preview-enter');btn.disabled=true;setT(btn,'preview_working');
+  try{await api('/api/auth/preview',{});go('/workspace');}
+  catch(e){toast(e.message);btn.disabled=false;setT(btn,'preview_enter');}
+};
+$('#send-code').onclick=async()=>{
+  const email=$('#email').value.trim();
+  if(!email){toast(t('toast_need_email'));return;}
+  const btn=$('#send-code');btn.disabled=true;setT(btn,'sending_code');
+  try{
+    const j=await api('/api/auth/request-code',{email});
+    if(j.mail)toast(t('toast_code_sent'));
+    else toast(t('toast_mail_off'));
+    const code=$('#login-code');if(code)code.focus();
+  }catch(e){toast(e.message);}
+  finally{btn.disabled=false;setT(btn,'send_code');}
+};
+$('#code-go').onclick=async()=>{
+  const email=$('#email').value.trim(), code=($('#login-code').value||'').trim();
+  if(!email){toast(t('toast_need_email'));return;}
+  if(!code){toast(t('toast_need_code'));return;}
+  const btn=$('#code-go');btn.disabled=true;btn.textContent='…';
+  try{await api('/api/auth/verify-code',{email,code});go('/workspace');}
+  catch(e){toast(e.message);btn.disabled=false;setT(btn,'code_sign_in');}
+};
 $('#go').onclick=async()=>{
   const email=$('#email').value.trim(), pw=$('#pw').value;
   if(!email||!pw){toast(t('toast_need_email_pw'));return;}

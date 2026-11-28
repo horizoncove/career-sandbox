@@ -16,12 +16,14 @@ import json
 import os
 import re
 import secrets
+import smtplib
 import sqlite3
 import sys
 import time
 import traceback
 import urllib.error
 import urllib.request
+from email.message import EmailMessage
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
@@ -35,6 +37,17 @@ BASE = os.environ.get("CS_BASE", "/career").rstrip("/")  # nginx 前缀，可为
 PORT = int(os.environ.get("CS_PORT", "3219"))
 HOST = os.environ.get("CS_HOST", "127.0.0.1")
 SESSION_DAYS = 30
+
+# Optional mail for login codes. If unset, request-code still stores a hash but does not send.
+SMTP_HOST = os.environ.get("SMTP_HOST", "")
+try:
+    SMTP_PORT = int(os.environ.get("SMTP_PORT") or "587")
+except ValueError:
+    SMTP_PORT = 587
+SMTP_USER = os.environ.get("SMTP_USER", "")
+SMTP_PASSWORD = os.environ.get("SMTP_PASSWORD", "")
+SMTP_FROM = os.environ.get("SMTP_FROM", "") or os.environ.get("MAIL_FROM", "")
+SMTP_STARTTLS = (os.environ.get("SMTP_STARTTLS") or "1").strip().lower() not in ("0", "false", "no")
 
 # ---------------------------------------------------------------- env / LLM
 def load_env() -> None:
@@ -193,6 +206,34 @@ def init_db() -> None:
                 c.execute("ALTER TABLE users ADD COLUMN %s TEXT" % col)
         c.execute("CREATE TABLE IF NOT EXISTS oauth_states("
                   "state TEXT PRIMARY KEY, provider TEXT NOT NULL, created_at TEXT NOT NULL)")
+        cols = [r["name"] for r in c.execute("PRAGMA table_info(users)")]
+        if "is_preview" not in cols:
+            c.execute("ALTER TABLE users ADD COLUMN is_preview INTEGER NOT NULL DEFAULT 0")
+        c.executescript("""
+CREATE TABLE IF NOT EXISTS preview_devices(
+  token_hash TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL,
+  created_at TEXT NOT NULL,
+  last_seen TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS login_codes(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  email TEXT NOT NULL,
+  code_hash TEXT NOT NULL,
+  expires TEXT NOT NULL,
+  used INTEGER NOT NULL DEFAULT 0,
+  ip TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS auth_limits(
+  kind TEXT NOT NULL,
+  key TEXT NOT NULL,
+  window TEXT NOT NULL,
+  n INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY(kind, key, window)
+);
+CREATE INDEX IF NOT EXISTS idx_login_codes_email ON login_codes(email, created_at);
+""")
 
 
 def now() -> str:
@@ -314,6 +355,64 @@ def check_pw(pw: str, stored: str) -> bool:
         return False
     got = hashlib.pbkdf2_hmac("sha256", pw.encode(), salt.encode(), 200_000).hex()
     return hmac.compare_digest(got, h)
+
+
+def hash_token(tok: str) -> str:
+    return hashlib.sha256((tok or "").encode()).hexdigest()
+
+
+def normalize_email(raw: str) -> str:
+    return (raw or "").strip().lower()
+
+
+def is_reserved_email(email: str) -> bool:
+    return email.endswith("@preview.invalid") or email.endswith("@oauth.invalid")
+
+
+def is_personal_email(email: str) -> bool:
+    if "@" not in email or email.startswith("@") or email.endswith("@"):
+        return False
+    local, _, domain = email.partition("@")
+    if not local or "." not in domain or " " in email or is_reserved_email(email):
+        return False
+    return True
+
+
+def mail_enabled() -> bool:
+    return bool(SMTP_HOST and SMTP_FROM)
+
+
+def send_login_code(email: str, code: str) -> None:
+    msg = EmailMessage()
+    msg["From"] = SMTP_FROM
+    msg["To"] = email
+    msg["Subject"] = "Career Sandbox login code"
+    msg.set_content("Your login code is %s\nIt expires in 10 minutes." % code)
+    with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=15) as s:
+        if SMTP_STARTTLS:
+            s.starttls()
+        if SMTP_USER:
+            s.login(SMTP_USER, SMTP_PASSWORD)
+        s.send_message(msg)
+
+
+def rate_bump(c, kind: str, key: str, window: str, limit: int) -> bool:
+    c.execute(
+        "INSERT INTO auth_limits(kind,key,window,n) VALUES(?,?,?,1) "
+        "ON CONFLICT(kind,key,window) DO UPDATE SET n = n + 1",
+        (kind, key, window),
+    )
+    n = c.execute("SELECT n FROM auth_limits WHERE kind=? AND key=? AND window=?",
+                  (kind, key, window)).fetchone()["n"]
+    return int(n) <= limit
+
+
+def rate_day() -> str:
+    return time.strftime("%Y-%m-%d")
+
+
+def rate_bucket(seconds: int = 900) -> str:
+    return str(int(time.time() // seconds) * seconds)
 
 
 ENC_SECRET = os.environ.get("CS_SECRET", "") or "dev-only-secret-change-me"
@@ -509,27 +608,39 @@ class Handler(BaseHTTPRequestHandler):
             p = p[len(BASE):] or "/"
         return p
 
-    def _send(self, code: int, body: bytes, ctype: str, extra: dict | None = None) -> None:
+    def _send(self, code: int, body: bytes, ctype: str, extra: dict | None = None,
+              cookies=None) -> None:
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("X-Content-Type-Options", "nosniff")
-        for k, v in (extra or {}).items():
+        extra = dict(extra or {})
+        cookie_hdrs = list(cookies or [])
+        ck = extra.pop("Set-Cookie", None)
+        if ck:
+            cookie_hdrs.extend(ck if isinstance(ck, (list, tuple)) else [ck])
+        for k, v in extra.items():
             self.send_header(k, v)
+        for item in cookie_hdrs:
+            if item:
+                self.send_header("Set-Cookie", item)
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(body)
 
     def _html(self, body: str, code: int = 200, cookie: str | None = None) -> None:
-        extra = {"Set-Cookie": cookie} if cookie else {}
-        self._send(code, body.encode(), "text/html; charset=utf-8", extra)
+        cookies = cookie if isinstance(cookie, (list, tuple)) else ([cookie] if cookie else [])
+        self._send(code, body.encode(), "text/html; charset=utf-8", cookies=cookies)
 
     def _json(self, obj, code: int = 200, cookie: str | None = None) -> None:
-        extra = {"Set-Cookie": cookie} if cookie else {}
-        extra["Access-Control-Allow-Origin"] = "*"
-        extra["Access-Control-Allow-Headers"] = "Content-Type"
-        extra["Access-Control-Allow-Methods"] = "POST, GET, OPTIONS"
-        self._send(code, json.dumps(obj, ensure_ascii=False).encode(), "application/json; charset=utf-8", extra)
+        extra = {
+            "Access-Control-Allow-Origin": "*",
+            "Access-Control-Allow-Headers": "Content-Type",
+            "Access-Control-Allow-Methods": "POST, GET, OPTIONS",
+        }
+        cookies = cookie if isinstance(cookie, (list, tuple)) else ([cookie] if cookie else [])
+        self._send(code, json.dumps(obj, ensure_ascii=False).encode(),
+                   "application/json; charset=utf-8", extra, cookies)
 
     def _body(self) -> dict:
         try:
@@ -566,6 +677,10 @@ class Handler(BaseHTTPRequestHandler):
         path = (BASE or "") + "/"
         return f"cs_session={tok}; Path={path}; HttpOnly; SameSite=Lax; Max-Age={SESSION_DAYS*86400}"
 
+    def _preview_cookie(self, token: str) -> str:
+        path = (BASE or "") + "/"
+        return f"cs_preview={token}; Path={path}; HttpOnly; SameSite=Lax; Max-Age={365*86400}"
+
     # ---------- verbs ----------
     def do_OPTIONS(self):
         self._json({}, 204)
@@ -601,9 +716,11 @@ class Handler(BaseHTTPRequestHandler):
                     me = self._me(c)
                 if not me:
                     return self._redirect(BASE + "/login")
+                preview = bool(me["is_preview"]) if "is_preview" in me.keys() else False
                 return self._html(ui.page("Workspace — Career Sandbox", ui.WORKSPACE_BODY,
                                           logged_in=True, name=me["name"] or me["email"],
-                                          extra_js=ui.WORKSPACE_JS, title_key="title_ws"))
+                                          extra_js=ui.WORKSPACE_JS, title_key="title_ws",
+                                          preview=preview))
             if p.startswith("/verify/"):
                 rid = p.split("/")[-1][:64]
                 with db() as c:
@@ -639,6 +756,8 @@ class Handler(BaseHTTPRequestHandler):
                 flags["stripe"] = bool(STRIPE_KEY and any(v["price"] for v in STRIPE_PLANS.values()))
                 flags["redeem"] = True
                 flags["llm"] = bool(LLM_KEY)
+                flags["mail"] = mail_enabled()
+                flags["preview"] = True
                 return self._json(flags)
             if p == "/admin":
                 qs = parse_qs(urlparse(self.path).query)
@@ -896,9 +1015,9 @@ class Handler(BaseHTTPRequestHandler):
 
                 # ---- auth ----
                 if p == "/api/auth/register":
-                    email = (b.get("email") or "").strip().lower()
+                    email = normalize_email(b.get("email"))
                     pw = b.get("password") or ""
-                    if "@" not in email or len(pw) < 8:
+                    if not is_personal_email(email) or len(pw) < 8:
                         return self._json({"error": "email invalid or password shorter than 8"}, 400)
                     if c.execute("SELECT 1 FROM users WHERE email=?", (email,)).fetchone():
                         return self._json({"error": "that email already has an account"}, 409)
@@ -912,19 +1031,143 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json({"ok": True, "credits": 20}, cookie=self._set_session(c, uid))
 
                 if p == "/api/auth/login":
-                    email = (b.get("email") or "").strip().lower()
+                    email = normalize_email(b.get("email"))
+                    if is_reserved_email(email):
+                        return self._json({"error": "wrong email or password"}, 401)
                     row = c.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
                     if not row or not check_pw(b.get("password") or "", row["pw"]):
                         return self._json({"error": "wrong email or password"}, 401)
+                    if row["is_preview"] if "is_preview" in row.keys() else 0:
+                        return self._json({"error": "wrong email or password"}, 401)
                     return self._json({"ok": True, "credits": row["credits"]},
                                       cookie=self._set_session(c, row["id"]))
+
+                if p == "/api/auth/preview":
+                    ip = self._ip()
+                    raw = self._cookie("cs_preview")
+                    dev = None
+                    if raw:
+                        dev = c.execute("SELECT * FROM preview_devices WHERE token_hash=?",
+                                        (hash_token(raw),)).fetchone()
+                    if dev:
+                        user = c.execute("SELECT * FROM users WHERE id=? AND is_preview=1",
+                                         (dev["user_id"],)).fetchone()
+                        if not user:
+                            c.execute("DELETE FROM preview_devices WHERE token_hash=?",
+                                      (dev["token_hash"],))
+                            dev = None
+                    if dev:
+                        if not rate_bump(c, "preview_session", ip, rate_bucket(3600), 20):
+                            return self._json({"error": "too many attempts, try later"}, 429)
+                        c.execute("UPDATE preview_devices SET last_seen=? WHERE token_hash=?",
+                                  (now(), dev["token_hash"]))
+                        return self._json(
+                            {"ok": True, "next": (BASE or "") + "/workspace",
+                             "credits": user["credits"], "preview": True},
+                            cookie=self._set_session(c, int(user["id"])))
+                    if not rate_bump(c, "preview_new", ip, rate_day(), 3):
+                        return self._json({"error": "too many preview sessions from this network today"}, 429)
+                    if not rate_bump(c, "preview_session", ip, rate_bucket(3600), 20):
+                        return self._json({"error": "too many attempts, try later"}, 429)
+                    token = secrets.token_urlsafe(32)
+                    th = hash_token(token)
+                    email = "p_%s@preview.invalid" % th[:20]
+                    c.execute(
+                        "INSERT INTO users(email,pw,name,is_preview,created_at) VALUES(?,?,?,?,?)",
+                        (email, hash_pw(secrets.token_hex(16)), "Preview", 1, now()),
+                    )
+                    uid = int(c.execute("SELECT id FROM users WHERE email=?", (email,)).fetchone()["id"])
+                    c.execute("INSERT OR IGNORE INTO profiles(user_id,updated_at) VALUES(?,?)", (uid, now()))
+                    c.execute("INSERT INTO ledger(user_id,delta,reason,created_at) VALUES(?,?,?,?)",
+                              (uid, 20, "preview bonus", now()))
+                    c.execute(
+                        "INSERT INTO preview_devices(token_hash,user_id,created_at,last_seen) VALUES(?,?,?,?)",
+                        (th, uid, now(), now()),
+                    )
+                    return self._json(
+                        {"ok": True, "next": (BASE or "") + "/workspace",
+                         "credits": 20, "preview": True},
+                        cookie=[self._set_session(c, uid), self._preview_cookie(token)])
+
+                if p == "/api/auth/request-code":
+                    email = normalize_email(b.get("email"))
+                    ip = self._ip()
+                    if not is_personal_email(email):
+                        return self._json({"error": "email invalid"}, 400)
+                    if not rate_bump(c, "code_email", email, rate_bucket(900), 3):
+                        return self._json({"error": "too many attempts, try later"}, 429)
+                    if not rate_bump(c, "code_ip", ip, rate_bucket(900), 8):
+                        return self._json({"error": "too many attempts, try later"}, 429)
+                    c.execute("UPDATE login_codes SET used=1 WHERE email=? AND used=0", (email,))
+                    code = "%06d" % secrets.randbelow(1_000_000)
+                    exp = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(time.time() + 600))
+                    c.execute(
+                        "INSERT INTO login_codes(email,code_hash,expires,used,ip,created_at) "
+                        "VALUES(?,?,?,?,?,?)",
+                        (email, hash_pw(code), exp, 0, ip, now()),
+                    )
+                    if mail_enabled():
+                        try:
+                            send_login_code(email, code)
+                        except Exception as e:
+                            log("mail send failed: %s" % type(e).__name__)
+                            return self._json({"error": "could not send the code"}, 503)
+                        return self._json({"ok": True, "mail": True})
+                    return self._json({"ok": True, "mail": False})
+
+                if p == "/api/auth/verify-code":
+                    email = normalize_email(b.get("email"))
+                    code = (b.get("code") or "").strip()
+                    ip = self._ip()
+                    if not is_personal_email(email) or not (code.isdigit() and len(code) == 6):
+                        return self._json({"error": "email or code invalid"}, 400)
+                    if not rate_bump(c, "verify_email", email, rate_bucket(900), 8):
+                        return self._json({"error": "too many attempts, try later"}, 429)
+                    if not rate_bump(c, "verify_ip", ip, rate_bucket(900), 20):
+                        return self._json({"error": "too many attempts, try later"}, 429)
+                    rows = c.execute(
+                        "SELECT * FROM login_codes WHERE email=? AND used=0 AND expires>=? "
+                        "ORDER BY id DESC",
+                        (email, now()),
+                    ).fetchall()
+                    match = None
+                    for row in rows:
+                        if check_pw(code, row["code_hash"]):
+                            match = row
+                            break
+                    if not match:
+                        return self._json({"error": "code invalid or expired"}, 401)
+                    c.execute("UPDATE login_codes SET used=1 WHERE id=?", (match["id"],))
+                    c.execute("UPDATE login_codes SET used=1 WHERE email=? AND used=0", (email,))
+                    user = c.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
+                    if user:
+                        if user["is_preview"] if "is_preview" in user.keys() else 0:
+                            return self._json({"error": "code invalid or expired"}, 401)
+                        uid = int(user["id"])
+                        credits = user["credits"]
+                    else:
+                        c.execute(
+                            "INSERT INTO users(email,pw,name,created_at) VALUES(?,?,?,?)",
+                            (email, hash_pw(secrets.token_hex(16)), None, now()),
+                        )
+                        uid = int(c.execute("SELECT id FROM users WHERE email=?", (email,)).fetchone()["id"])
+                        c.execute("INSERT OR IGNORE INTO profiles(user_id,updated_at) VALUES(?,?)",
+                                  (uid, now()))
+                        c.execute("INSERT INTO ledger(user_id,delta,reason,created_at) VALUES(?,?,?,?)",
+                                  (uid, 20, "signup bonus", now()))
+                        credits = 20
+                    return self._json(
+                        {"ok": True, "credits": credits, "next": (BASE or "") + "/workspace"},
+                        cookie=self._set_session(c, uid))
 
                 if p == "/api/me":
                     if not me:
                         return self._json({"error": "not signed in"}, 401)
                     pr = c.execute("SELECT * FROM profiles WHERE user_id=?", (uid,)).fetchone()
+                    is_preview = bool(me["is_preview"]) if "is_preview" in me.keys() else False
                     return self._json({
                         "credits": me["credits"], "name": me["name"], "email": me["email"],
+                        "isPreview": is_preview,
                         "weakness": json.loads(pr["weakness"]) if pr and pr["weakness"] else [],
                         "hasResume": bool(pr and pr["base_resume"]),
                         "resume": (pr["base_resume"] if pr else "") or "",
