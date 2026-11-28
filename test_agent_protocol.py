@@ -272,6 +272,39 @@ class AgentProtocolTest(unittest.TestCase):
             self.assertNotIn(raw, json.dumps(status))
             self.assertNotIn("token", status)
 
+    def test_builtin_test_jobs(self):
+        jobs = app.test_jobs_public()
+        self.assertEqual(len(jobs), 4)
+        ids = {j["id"] for j in jobs}
+        self.assertEqual(ids, {
+            "tx-hhs-ai-engineer",
+            "gap-ai-llm-engineer",
+            "amazon-alexa-mle",
+            "luma-pm-applied-research",
+        })
+        for j in jobs:
+            self.assertGreaterEqual(len(j["jd"]), 200)
+            self.assertTrue(j["title"] and j["company"] and j["source_url"])
+
+    def test_mock_start_without_resume_uses_sample_archive(self):
+        self.ask_calls = 0
+        with app.db() as c:
+            c.execute("DELETE FROM profiles WHERE user_id=?", (self.uid,))
+            payload, err, code = app.start_agent_session(
+                c, self._me(c), "mock", JD, lang="zh", ask_question=self._ask)
+            self.assertIsNone(err, err)
+            self.assertEqual(code, 200)
+            self.assertTrue(payload["sampleArchive"])
+            self.assertTrue(payload["question"])
+            run = c.execute("SELECT * FROM runs WHERE id=?", (payload["runId"],)).fetchone()
+            st = app.load_run_state(run)
+            self.assertTrue(st.get("sample_archive"))
+            self.assertIn("not a real person", (st.get("archive_resume") or "").lower())
+            pr = c.execute("SELECT * FROM profiles WHERE user_id=?", (self.uid,)).fetchone()
+            self.assertIsNone(pr)
+            self.assertEqual(app.run_resume_text(pr, st)[:20], st["archive_resume"][:20])
+
+
 
 if __name__ == "__main__":
     unittest.main()

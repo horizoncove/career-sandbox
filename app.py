@@ -29,6 +29,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 import i18n
+import jobs_samples
 import ui
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -779,6 +780,22 @@ AGENT_MIN_ANSWER_SANDBOX = 80
 AGENT_BEARER_PATHS = ("/api/agent/next", "/api/agent/reply")
 
 
+def test_jobs_public() -> list[dict]:
+    out = []
+    for job in jobs_samples.TEST_JOBS:
+        out.append({k: job[k] for k in ("id", "title", "company", "location", "source_url", "jd")})
+    return out
+
+
+def run_resume_text(pr, st=None) -> str:
+    if st and (st.get("archive_resume") or "").strip():
+        return (st.get("archive_resume") or "").strip()
+    if pr:
+        return ((pr["base_resume"] if pr else "") or "").strip()
+    return ""
+
+
+
 def hash_agent_token(raw: str) -> str:
     return hashlib.sha256((raw or "").encode("utf-8")).hexdigest()
 
@@ -1028,8 +1045,10 @@ def start_agent_session(c, me, kind: str, jd: str, title: str = "", lang: str = 
         pr = c.execute("SELECT * FROM profiles WHERE user_id=?", (uid,)).fetchone()
         weak = json.loads(pr["weakness"]) if pr and pr["weakness"] else []
         resume = ((pr["base_resume"] if pr else "") or "").strip()
+        sample_archive = False
         if not resume:
-            return None, "need resume", 400
+            resume = jobs_samples.TEST_RESUME
+            sample_archive = True
         if not take_credits(c, uid, 2, "mock start"):
             return None, "not enough credits", 402
         highlights = profile_highlights(pr)
@@ -1043,7 +1062,8 @@ def start_agent_session(c, me, kind: str, jd: str, title: str = "", lang: str = 
                  "and what was the control or baseline?")
         rid = secrets.token_hex(8)
         state = {"history": [{"role": "q", "text": q}], "jd": jd,
-                 "job_title": (title or "").strip(), "channel": "agent"}
+                 "job_title": (title or "").strip(), "channel": "agent",
+                 "archive_resume": resume, "sample_archive": sample_archive}
         c.execute("INSERT INTO runs(id,user_id,mode,job_title,jd,state,result,created_at,updated_at) "
                   "VALUES(?,?,?,?,?,?,?,?,?)",
                   (rid, uid, "MOCK_INTERVIEW", state["job_title"], jd,
@@ -1053,6 +1073,7 @@ def start_agent_session(c, me, kind: str, jd: str, title: str = "", lang: str = 
         return {
             "ok": True, "runId": rid, "token": raw, "snippet": build_agent_snippet(raw, lang),
             "expires": exp, "kind": kind, "question": q, "credits": credits,
+            "sampleArchive": sample_archive,
         }, None, 200
 
     if not take_credits(c, uid, 3, "sandbox task"):
@@ -1390,6 +1411,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._wechat_callback()
             if p == "/healthz":
                 return self._json({"ok": True, "llm": bool(LLM_KEY), "base": BASE})
+            if p == "/api/agent/test-jobs":
+                return self._json({"jobs": test_jobs_public()})
             if p == "/api/agent/next":
                 with db() as c:
                     tok_row, err = lookup_agent_token(c, self._bearer())
@@ -2143,7 +2166,7 @@ class Handler(BaseHTTPRequestHandler):
                     transcript = "\n".join(("Q: " if h["role"] == "q" else "A: ") + h["text"]
                                            for h in hist)
                     pr = c.execute("SELECT * FROM profiles WHERE user_id=?", (uid,)).fetchone()
-                    resume = ((pr["base_resume"] if pr else "") or "").strip()
+                    resume = run_resume_text(pr, st)
                     highlights = profile_highlights(pr)
                     try:
                         out = llm_json(

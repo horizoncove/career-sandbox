@@ -305,6 +305,14 @@ html.js-i18n:not(.i18n-on) [data-i18n],html.js-i18n:not(.i18n-on) [data-i18n-htm
 #mock-goto-byoa:hover,[data-agent-connect]:hover{color:var(--red)}
 #mock-goto-byoa[hidden],[data-agent-connect][hidden]{display:none}
 .job-strip{margin:4px 0 8px}
+.test-jobs{margin:12px 0 0}
+.test-jobs .test-jobs-h{margin:0 0 8px;font:600 14px/1.6 var(--mono);color:var(--dim)}
+.test-jobs .test-jobs-list{display:flex;flex-wrap:wrap;gap:8px 10px}
+.test-jobs button{text-align:left;max-width:100%}
+.test-jobs button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
+.test-jobs button[aria-pressed=true]:hover{color:var(--paper)}
+.test-jobs .meta{display:block;font:400 12px/1.4 var(--mono);color:var(--dim);margin-top:2px}
+.test-jobs button[aria-pressed=true] .meta{color:rgba(247,242,232,.7)}
 .job-strip #ws-jd{min-height:140px}
 .agent-connect,.agent-follow{margin-top:22px;border-top:3px solid var(--ink);padding-top:14px}
 .agent-connect summary,.agent-follow summary{cursor:pointer;font:600 14px/1.7 var(--mono);color:var(--dim);list-style:none}
@@ -846,7 +854,7 @@ WORKSPACE_BODY = """
   </div>
   <div class="job-strip" id="job-strip">
     <div class="resume-compact" id="jd-compact" hidden>
-      <span data-i18n="jd_compact">job description pasted</span>
+      <span id="jd-compact-label" data-i18n="jd_compact">job description pasted</span>
       <span aria-hidden="true">&nbsp;·&nbsp;</span>
       <button type="button" id="jd-change" data-i18n="resume_change">change</button>
     </div>
@@ -854,8 +862,9 @@ WORKSPACE_BODY = """
       <label for="ws-jd" data-i18n="label_ws_jd">Job description</label>
       <textarea class="mono" id="ws-jd" rows="5" placeholder="Paste the posting" data-i18n-placeholder="ph_ws_jd"></textarea>
       <p class="note" id="jd-note" style="margin-top:8px"></p>
-      <div class="row" style="margin-top:10px">
-        <button class="line" id="sniper-sample" data-i18n="load_sample">Load sample</button>
+      <div class="test-jobs" id="test-jobs">
+        <p class="test-jobs-h" data-i18n="test_jobs_h">Test positions</p>
+        <div class="test-jobs-list" id="test-jobs-list"></div>
       </div>
     </div>
   </div>
@@ -1084,6 +1093,49 @@ function maybeCompactJd(){
   if(el&&el.value.trim().length>=40)setJdMode('compact');
 }
 
+let testJobs=[];
+let selectedTestJob=null;
+function setCompactJobLabel(job){
+  const el=$('#jd-compact-label');
+  if(!el)return;
+  if(job){el.removeAttribute('data-i18n');el.textContent=(job.title||'')+(job.company?' · '+job.company:'');}
+  else{el.setAttribute('data-i18n','jd_compact');setT(el,'jd_compact');}
+}
+function markTestJob(id){
+  selectedTestJob=id||null;
+  $$('#test-jobs-list button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.job===id?'true':'false'));
+}
+function applyTestJob(job){
+  if(!job)return;
+  $('#ws-jd').value=job.jd||'';
+  state.jd=job.jd||'';
+  markTestJob(job.id);
+  setT($('#jd-note'),'test_job_loaded',{title:job.title||'',company:job.company||''});
+  setCompactJobLabel(job);
+  maybeCompactJd();
+}
+function renderTestJobs(){
+  const box=$('#test-jobs-list');
+  if(!box)return;
+  box.innerHTML=testJobs.map(j=>{
+    const loc=esc(j.location||'');
+    return `<button type="button" class="line" data-job="${esc(j.id)}" aria-pressed="false"><b>${esc(j.title)}</b><span class="meta">${esc(j.company)}${loc?' · '+loc:''}</span></button>`;
+  }).join('');
+  box.querySelectorAll('button').forEach(b=>{
+    b.onclick=()=>{
+      const job=testJobs.find(j=>j.id===b.dataset.job);
+      applyTestJob(job);
+    };
+  });
+}
+async function loadTestJobs(){
+  try{
+    const j=await apiGet('/api/agent/test-jobs');
+    testJobs=j.jobs||[];
+    renderTestJobs();
+  }catch(e){/* leave empty */}
+}
+
 /* 简历文件 → 文本 */
 $('#resume-file').onchange=async(e)=>{
   const f=e.target.files&&e.target.files[0];
@@ -1221,15 +1273,15 @@ function startAgentPoll(kind,runId){
 async function generateAgentCode(kind){
   if(kind==='mock'){
     try{await loadMe();}catch(e){}
-    if(!state.hasResume){setT($('#mock-note'),'mock_need_resume');return;}
   }
   const jd=$('#ws-jd').value.trim();
-  if(jd.length<40){toast(t('toast_need_jd'));return;}
+  if(jd.length<40){toast(t('toast_need_jd'));if($('#jd-editor'))setJdMode('edit');return;}
   const btn=$(kind==='mock'?'#mock-gen':'#sample-gen');
   const note=$(kind==='mock'?'#mock-note':'#task-note');
   if(btn){btn.disabled=true;setT(btn,'generating_code');}
   try{
-    const j=await api('/api/agent/start',{kind,jd,lang:csLang()});
+    const job=testJobs.find(x=>x.id===selectedTestJob);
+    const j=await api('/api/agent/start',{kind,jd,lang:csLang(),title:job?job.title:''});
     maybeCompactJd();
     state.runId=j.runId;
     if(kind==='mock')state.mockRunId=j.runId; else state.sbRunId=j.runId;
@@ -1242,6 +1294,7 @@ async function generateAgentCode(kind){
       showPayoff('#mock-empty','#mock-result',true);
       if($('#mock-finish'))$('#mock-finish').hidden=false;
       setT($('#mock-round'),'round_n',{n:1});
+      if(j.sampleArchive)setT(note,'test_resume_used');
     }else{
       const task=j.task||{};
       clearT($('#task-brief')).innerHTML=`<b>${esc(task.title||t('timed_task'))}</b><br>${esc(task.brief||'')}
@@ -1290,6 +1343,7 @@ async function loadMe(){
   }catch(e){go('/login'+(new URLSearchParams(location.search).get('connect')==='1'?'?connect=1':''));}
 }
 loadMe();
+loadTestJobs();
 
 $('#resume-change').onclick=()=>setResumeMode('edit');
 if($('#jd-change'))$('#jd-change').onclick=()=>setJdMode('edit');
@@ -1333,7 +1387,6 @@ if(new URLSearchParams(location.search).get('connect')==='1')openAgentConnect();
 function needJd(){ if(!$('#ws-jd').value.trim()){toast(t('toast_need_jd'));return false;} return true; }
 
 /* ---------- sniper ---------- */
-$('#sniper-sample').onclick=()=>{$('#ws-jd').value=SAMPLE_JD;toast(t('toast_sample_jd'));setJdMode('edit');};
 $('#sniper-run').onclick=async()=>{
   const resume=$('#ws-resume').value.trim();
   if(resume.length<40){toast(t('toast_resume_short'));return;}
