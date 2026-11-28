@@ -865,21 +865,12 @@ WORKSPACE_BODY = """
     <div class="twocol">
       <div>
         <h3 data-i18n="mock_h">Pressure round</h3>
-        <p data-i18n="mock_p">The interviewer reads your target job and your saved weaknesses. One question at a time, no praise.</p>
+        <p data-i18n="mock_p">The interviewer asks from your target job and saved weaknesses. The Agent answers from your saved resume.</p>
         <div class="row" style="margin-top:8px">
           <button class="big" id="mock-start" data-i18n="start_round">Start round</button>
           <button class="line" id="mock-finish" data-i18n="end_debrief">End &amp; generate debrief</button>
         </div>
         <p class="note" id="mock-note" style="margin-top:12px"></p>
-        <h3 style="margin-top:28px" data-i18n="your_answer">Your answer</h3>
-        <label for="mock-answer" data-i18n="one_para">One paragraph</label>
-        <div class="row" style="margin-bottom:8px">
-          <button class="line mic" id="mic" type="button" data-i18n="speak">Speak the answer</button>
-        </div>
-        <textarea id="mock-answer" rows="6" placeholder="Answer as you would out loud" data-i18n-placeholder="ph_answer"></textarea>
-        <div class="row" style="margin-top:14px">
-          <button class="big" id="mock-send" data-i18n="send_answer">Send answer</button>
-        </div>
         <p class="note" id="mock-round" style="margin-top:12px"></p>
       </div>
       <div>
@@ -966,7 +957,8 @@ WORKSPACE_BODY = """
 """
 
 WORKSPACE_JS = r"""
-let state={jd:'',runId:null,round:0,credits:0};
+let state={jd:'',runId:null,round:0,credits:0,hasResume:false,answers:0};
+let mockGen=0,mockInFlight=null;
 const SAMPLE_JD=`Associate Product Manager (Growth & Onboarding)
 - Partner with engineering and design to reduce onboarding friction
 - Run A/B experiments; define activation and retention KPIs
@@ -1011,45 +1003,12 @@ $('#resume-file').onchange=async(e)=>{
   }
 };
 
-/* 语音输入（浏览器支持才出现） */
-(function(){
-  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-  const btn=$('#mic');
-  const langOf=()=>({zh:'zh-CN',en:'en-US',ja:'ja-JP',ko:'ko-KR'}[csLang()]||'en-US');
-  if(!SR){setT(btn,'speech_off');btn.disabled=true;return;}
-  const rec=new SR();
-  rec.lang=langOf();rec.interimResults=true;rec.continuous=false;
-  window.__rec=rec;
-  let base='';
-  rec.onresult=(e)=>{
-    let txt='';
-    for(let i=e.resultIndex;i<e.results.length;i++)txt+=e.results[i][0].transcript;
-    $('#mock-answer').value=(base+' '+txt).trim();
-  };
-  rec.onend=()=>{btn.classList.remove('on');setT(btn,'speak');};
-  rec.onerror=()=>{btn.classList.remove('on');setT(btn,'speak');toast(t('toast_speech_fail'));};
-  btn.onclick=()=>{
-    if(btn.classList.contains('on')){rec.stop();return;}
-    rec.lang=langOf();
-    base=$('#mock-answer').value;
-    try{rec.start();btn.classList.add('on');setT(btn,'speaking');}
-    catch(e){toast(t('toast_mic_fail'));}
-  };
-  const prev=window.CS_onLang;
-  window.CS_onLang=(lang)=>{
-    rec.lang=langOf();
-    if(!btn.disabled){
-      if(btn.classList.contains('on'))setT(btn,'speaking');
-      else setT(btn,'speak');
-    }
-    if(typeof prev==='function')try{prev(lang);}catch(e){}
-  };
-})();
 async function loadMe(){
   try{const j=await api('/api/me',{});state.credits=j.credits;
     setT($('#credits'),'credits_n',{n:j.credits});
     if(j.byoaUrl)$('#byoa-url').value=j.byoaUrl;
     if(j.byoaModel)$('#byoa-model').value=j.byoaModel;
+    state.hasResume=!!(j.hasResume||(j.resume&&String(j.resume).trim()));
     if(j.resume){
       if(!resumeLoaded)$('#ws-resume').value=j.resume;
       resumeLoaded=true;
@@ -1068,7 +1027,7 @@ $('#save-resume').onclick=async()=>{
   const r=$('#ws-resume').value.trim();
   if(r.length<40){toast(t('toast_resume_short'));return;}
   try{await api('/api/profile/resume',{resume:r});
-    resumeLoaded=true;setT($('#resume-note'),'resume_saved_short');
+    resumeLoaded=true;state.hasResume=true;setT($('#resume-note'),'resume_saved_short');
     toast(t('toast_resume_saved'));
     setResumeMode('compact');
   }catch(e){toast(e.message);}
@@ -1122,40 +1081,87 @@ $('#sniper-run').onclick=async()=>{
 };
 
 /* ---------- mock ---------- */
+/* Stop rule: 6 interviewer questions + 6 Agent answers. start shows Q1; each
+   /api/mock/chat returns the Agent answer and the next question, or question=null
+   after the 6th answer. The loop never calls /api/mock/finish. */
+function appendMock(roleKey,text){
+  $('#mock-log').insertAdjacentHTML('beforeend',
+    `<div><b data-i18n="${roleKey}">${esc(t(roleKey))}</b>${esc(text)}</div>`);
+  $('#mock-log').scrollTop=$('#mock-log').scrollHeight;
+}
+function isNeedResume(err){
+  const m=(err&&err.message)||'';
+  return m==='need resume'||m==='need_resume';
+}
+async function runMockLoop(gen){
+  for(let i=0;i<6;i++){
+    if(gen!==mockGen||!state.runId)return;
+    setT($('#mock-round'),'agent_answering');
+    const p=api('/api/mock/chat',{runId:state.runId});
+    mockInFlight=p;
+    let j;
+    try{j=await p;}
+    catch(e){
+      if(gen!==mockGen)return;
+      if(isNeedResume(e))setT($('#mock-note'),'mock_need_resume');
+      else clearT($('#mock-note')).textContent=e.message;
+      return;
+    }finally{if(mockInFlight===p)mockInFlight=null;}
+    if(gen!==mockGen)return;
+    state.answers=(state.answers||0)+1;
+    appendMock('agent',j.answer||'');
+    if(j.round)state.round=j.round;
+    if(j.question){
+      appendMock('interviewer',j.question);
+      setT($('#mock-round'),'round_n',{n:state.round});
+    }else{
+      setT($('#mock-round'),'rounds_done');
+      await loadMe();
+      return;
+    }
+    await loadMe();
+  }
+  if(gen===mockGen)setT($('#mock-round'),'rounds_done');
+}
 $('#mock-start').onclick=async()=>{
+  try{await loadMe();}catch(e){}
+  if(!state.hasResume){setT($('#mock-note'),'mock_need_resume');return;}
   if(!$('#ws-jd').value.trim()){$('#ws-jd').value=SAMPLE_JD;}
+  mockGen++;
+  const gen=mockGen;
   const btn=$('#mock-start');btn.disabled=true;setT(btn,'starting');
+  clearT($('#mock-note')).textContent='';
   try{
     const j=await api('/api/mock/start',{jd:$('#ws-jd').value.trim()});
-    state.runId=j.runId;state.round=1;
-    $('#mock-log').innerHTML=`<div><b data-i18n="interviewer">${esc(t('interviewer'))}</b>${esc(j.question)}</div>`;
+    if(gen!==mockGen)return;
+    state.runId=j.runId;state.round=1;state.answers=0;
+    $('#mock-log').innerHTML='';
+    appendMock('interviewer',j.question);
     setT($('#mock-round'),'round_n',{n:1});
     $('#mock-debrief').innerHTML=`<p class="note" data-i18n="no_debrief">${esc(t('no_debrief'))}</p>`;
     showPayoff('#mock-empty','#mock-result',true);
     await loadMe();
-  }catch(e){clearT($('#mock-note')).textContent=e.message;}
-  finally{btn.disabled=false;setT(btn,'start_round');}
-};
-
-$('#mock-send').onclick=async()=>{
-  const a=$('#mock-answer').value.trim();
-  if(!a){toast(t('toast_write_answer'));return;}
-  if(!state.runId){toast(t('toast_start_round'));return;}
-  const btn=$('#mock-send');btn.disabled=true;setT(btn,'sending');
-  try{
-    const j=await api('/api/mock/chat',{runId:state.runId,answer:a});
-    state.round++;
-    $('#mock-log').insertAdjacentHTML('beforeend',
-      `<div><b data-i18n="you">${esc(t('you'))}</b>${esc(a)}</div><div><b data-i18n="follow_up" data-i18n-vars='${JSON.stringify({n:state.round})}'>${esc(t('follow_up',{n:state.round}))}</b>${esc(j.question)}</div>`);
-    $('#mock-answer').value='';setT($('#mock-round'),'round_n',{n:state.round});
-    $('#mock-log').scrollTop=$('#mock-log').scrollHeight;
-    await loadMe();
-  }catch(e){clearT($('#mock-note')).textContent=e.message;}
-  finally{btn.disabled=false;setT(btn,'send_answer');}
+    await runMockLoop(gen);
+  }catch(e){
+    if(isNeedResume(e))setT($('#mock-note'),'mock_need_resume');
+    else clearT($('#mock-note')).textContent=e.message;
+  }finally{btn.disabled=false;setT(btn,'start_round');}
 };
 
 $('#mock-finish').onclick=async()=>{
   if(!state.runId){toast(t('toast_start_round'));return;}
+  mockGen++;
+  const pending=mockInFlight;
+  if(pending){
+    try{
+      const j=await pending;
+      if(j&&j.answer){
+        appendMock('agent',j.answer);
+        if(j.question)appendMock('interviewer',j.question);
+        if(j.round)state.round=j.round;
+      }
+    }catch(e){}
+  }
   const btn=$('#mock-finish');btn.disabled=true;setT(btn,'writing_debrief');
   try{
     const j=await api('/api/mock/finish',{runId:state.runId});
@@ -1169,6 +1175,7 @@ $('#mock-finish').onclick=async()=>{
       <h3 data-i18n="better_answer">${esc(t('better_answer'))}</h3><p class="after">${markBold(r.sample||'')}</p>
       <p class="note" data-i18n="weakness_tags" data-i18n-vars='${JSON.stringify({list:tags})}'>${esc(t('weakness_tags',{list:tags}))}</p>`;
     state.runId=null;
+    clearT($('#mock-round')).textContent='';
     await loadMe();
   }catch(e){clearT($('#mock-note')).textContent=e.message;}
   finally{btn.disabled=false;setT(btn,'end_debrief');}

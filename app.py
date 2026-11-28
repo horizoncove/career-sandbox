@@ -576,6 +576,13 @@ P_SNIPER = ("You are a product hiring manager rewriting a candidate's resume bul
 P_MOCK_START = ("You are a demanding hiring manager for the target role. Ask the first interview question, one question only, "
                 "max 40 words, aimed at the weakest part of the candidate's resume. No greeting, no praise.")
 
+P_MOCK_ANSWER = ("You are the candidate in a mock interview. Answer in the first person, one paragraph only. "
+                 "Use only the saved resume, the job description, known weakness tags, and the transcript so far. "
+                 "Never invent numbers, employers, titles, or other facts. "
+                 "If the resume does not contain a figure or a trade-off the interviewer asked for, say that you do not "
+                 "have that number and how you would get it. Match the language of the interviewer's last question. "
+                 "No greeting, no preamble.")
+
 P_MOCK_NEXT = ("You are the same hiring manager. Ask ONE follow-up that attacks the weakest point of the candidate's last "
                "answer (usually an unquantified claim or a missing trade-off). Max 35 words. No praise, no summary.")
 
@@ -583,6 +590,25 @@ P_MOCK_FINISH = ("You are the hiring manager writing a debrief. Return JSON: {\"
                  "\"report\":{\"verdict\":\"one paragraph\",\"highs\":[\"...\"],\"fatal\":[\"...\"],"
                  "\"sample\":\"a stronger version of their weakest answer\"},"
                  "\"weakness\":[\"2-4 short tags, each <=6 words\"]}")
+
+MOCK_MAX_Q = 6
+MOCK_FALLBACK_Q = "What number would have told you that decision was wrong?"
+
+
+def mock_fallback_answer(question: str) -> str:
+    """Honest one-paragraph fallback; no invented metrics. Match the last question's language when obvious."""
+    q = question or ""
+    if re.search(r"[\uac00-\ud7a3]", q):
+        return ("제 이력서에는 그 수치가 없습니다. 원데이터를 꺼내 지표와 집계 구간을 명확히 한 뒤, "
+                "숫자와 그때 받아들인 트레이드오프를 가지고 다시 답하겠습니다.")
+    if re.search(r"[\u3040-\u30ff]", q):
+        return ("履歴書にその数字はありません。元データを引き出し、指標と集計期間を定義したうえで、"
+                "数字と当時受け入れたトレードオフを持って答えます。")
+    if re.search(r"[\u4e00-\u9fff]", q):
+        return ("我的简历里没有这个数字。我会把原始数据拉出来，明确指标和统计口径，"
+                "再带着数字和我当时接受的取舍回来。")
+    return ("I don't have that number in my resume. I would pull the underlying data, "
+            "define the metric and the window, and come back with the figure and the trade-off I accepted.")
 
 P_TASK = ("You are the hiring manager assigning a timed work sample for this role. Return JSON: "
           "{\"title\":\"short title\",\"brief\":\"business context and what breaks, 2-3 sentences\","
@@ -1354,7 +1380,9 @@ class Handler(BaseHTTPRequestHandler):
                         return self._json({"error": "paste the job description"}, 400)
                     pr = c.execute("SELECT * FROM profiles WHERE user_id=?", (uid,)).fetchone()
                     weak = json.loads(pr["weakness"]) if pr and pr["weakness"] else []
-                    resume = (pr["base_resume"] if pr else "") or ""
+                    resume = ((pr["base_resume"] if pr else "") or "").strip()
+                    if not resume:
+                        return self._json({"error": "need resume"}, 400)
                     if not take_credits(c, uid, 2, "mock start"):
                         return self._json({"error": "not enough credits"}, 402)
                     try:
@@ -1373,26 +1401,68 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json({"runId": rid, "question": q, "credits": me["credits"] - 2})
 
                 if p == "/api/mock/chat":
+                    # Stop rule: at most MOCK_MAX_Q (6) interviewer questions and 6 agent answers.
+                    # start returns Q1. Each chat generates the Agent's answer to the latest question.
+                    # After the 6th agent answer, question is null (no Q7). Finish is never auto-called.
+                    # Body is {runId}; a client-supplied answer is ignored. 2 credits are taken only
+                    # after a successful (non-fallback) agent answer, covering that answer + the
+                    # next interviewer question when one is asked.
                     rid = (b.get("runId") or "").strip()
-                    ans = (b.get("answer") or "").strip()
                     row = c.execute("SELECT * FROM runs WHERE id=? AND user_id=?", (rid, uid)).fetchone()
-                    if not row or not ans:
-                        return self._json({"error": "bad run or empty answer"}, 400)
-                    if not take_credits(c, uid, 2, "mock follow-up"):
-                        return self._json({"error": "not enough credits"}, 402)
+                    if not row:
+                        return self._json({"error": "bad run"}, 400)
                     st = json.loads(row["state"] or "{}")
-                    hist = st.get("history") or []
-                    hist.append({"role": "a", "text": ans})
+                    hist = list(st.get("history") or [])
+                    n_q = len([h for h in hist if h["role"] == "q"])
+                    n_a = len([h for h in hist if h["role"] == "a"])
+                    if n_a >= MOCK_MAX_Q:
+                        return self._json({"error": "round complete"}, 400)
+                    if not hist or hist[-1].get("role") != "q":
+                        return self._json({"error": "bad run"}, 400)
+                    pr = c.execute("SELECT * FROM profiles WHERE user_id=?", (uid,)).fetchone()
+                    weak = json.loads(pr["weakness"]) if pr and pr["weakness"] else []
+                    resume = ((pr["base_resume"] if pr else "") or "").strip()
+                    jd = (st.get("jd") or row["jd"] or "").strip()
+                    last_q = hist[-1]["text"]
                     transcript = "\n".join(("Q: " if h["role"] == "q" else "A: ") + h["text"] for h in hist[-8:])
+                    agent_ok = False
                     try:
-                        q = llm(P_MOCK_NEXT, "TRANSCRIPT:\n" + transcript, 260)
+                        ans = llm(
+                            P_MOCK_ANSWER,
+                            "JOB:\n%s\n\nRESUME:\n%s\n\nKNOWN WEAKNESSES: %s\n\nTRANSCRIPT:\n%s" % (
+                                jd[:5000], resume[:4000] or "(not provided)",
+                                ", ".join(weak) or "-", transcript),
+                            400,
+                        )
+                        if not (ans or "").strip():
+                            raise ValueError("empty agent answer")
+                        ans = ans.strip()
+                        agent_ok = True
                     except Exception:
-                        q = "What number would have told you that decision was wrong?"
-                    hist.append({"role": "q", "text": q})
+                        ans = mock_fallback_answer(last_q)
+                    hist.append({"role": "a", "text": ans})
+                    n_a += 1
+                    q = None
+                    if n_a < MOCK_MAX_Q:
+                        transcript = "\n".join(("Q: " if h["role"] == "q" else "A: ") + h["text"] for h in hist[-8:])
+                        try:
+                            q = llm(P_MOCK_NEXT, "TRANSCRIPT:\n" + transcript, 260)
+                        except Exception:
+                            q = MOCK_FALLBACK_Q
+                        hist.append({"role": "q", "text": q})
+                    if agent_ok:
+                        if not take_credits(c, uid, 2, "mock follow-up"):
+                            return self._json({"error": "not enough credits"}, 402)
                     st["history"] = hist
                     c.execute("UPDATE runs SET state=?, updated_at=? WHERE id=?",
                               (json.dumps(st, ensure_ascii=False), now(), rid))
-                    return self._json({"question": q, "round": len([h for h in hist if h["role"] == "q"])})
+                    credits = int(c.execute("SELECT credits FROM users WHERE id=?", (uid,)).fetchone()["credits"])
+                    return self._json({
+                        "answer": ans,
+                        "question": q,
+                        "round": len([h for h in hist if h["role"] == "q"]),
+                        "credits": credits,
+                    })
 
                 if p == "/api/mock/finish":
                     rid = (b.get("runId") or "").strip()
