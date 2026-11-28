@@ -71,9 +71,10 @@ a{color:var(--ink)}
 .marquee{overflow:hidden;border-top:3px solid var(--ink);border-bottom:3px solid var(--ink);padding:28px 0}
 .marquee-track{display:flex;width:max-content;gap:0;animation:logo-scroll 48s linear infinite;align-items:center}
 .logo-set{display:flex;align-items:center;gap:48px;padding:0 48px;flex:0 0 auto}
-.logo-item{display:flex;align-items:center;justify-content:center;height:32px}
-.logo-item img{height:28px;width:auto;display:block;max-width:140px}
+.logo-item{display:flex;align-items:center;justify-content:center;gap:10px;height:32px}
+.logo-item img{height:28px;width:auto;display:block;max-width:140px;flex:0 0 auto}
 .logo-item img.logo-si{filter:invert(1)}
+.logo-item .logo-name{font:600 14px/1 var(--sans);color:var(--ink);letter-spacing:.01em;white-space:nowrap}
 .marquee:hover .marquee-track,.marquee:focus-within .marquee-track{animation-play-state:paused}
 @keyframes logo-scroll{from{transform:translateX(0)}to{transform:translateX(-50%)}}
 @media (prefers-reduced-motion:reduce){
@@ -724,9 +725,16 @@ def _logo_items() -> str:
     bits = []
     for slug, name, kind in LOGOS:
         cls = "logo-official" if kind == "official" else "logo-si"
+        # Official wordmarks already include the name; icon-only marks need a label.
+        if slug == "openai":
+            label = ""
+            alt = esc_attr(name)
+        else:
+            label = f'<span class="logo-name">{esc_attr(name)}</span>'
+            alt = ""
         bits.append(
             f'<span class="logo-item"><img class="{cls}" src="{href("/static/logos/" + slug + ".svg")}" '
-            f'alt="{esc_attr(name)}" height="28"></span>'
+            f'alt="{alt}" height="28">{label}</span>'
         )
     return "".join(bits)
 
