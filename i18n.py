@@ -9,7 +9,12 @@ from __future__ import annotations
 
 import json
 
-LANGS = (("zh", "中"), ("en", "EN"), ("ja", "日"), ("ko", "한"))
+LANGS = (
+    {"code": "zh", "nativeLabel": "中文"},
+    {"code": "en", "nativeLabel": "English"},
+    {"code": "ja", "nativeLabel": "日本語"},
+    {"code": "ko", "nativeLabel": "한국어"},
+)
 DEFAULT = "zh"
 STORAGE_KEY = "cs_lang"
 
@@ -157,6 +162,8 @@ _S = {
     "save_resume": ("保存简历", "Save resume", "履歴書を保存", "이력서 저장"),
     "resume_loaded": ("已载入保存的简历", "saved resume loaded", "保存済みの履歴書を読み込みました", "저장된 이력서를 불러왔습니다"),
     "resume_saved_short": ("已保存", "saved", "保存しました", "저장됨"),
+    "resume_compact": ("简历已保存", "resume saved", "履歴書を保存済み", "이력서 저장됨"),
+    "resume_change": ("更改", "change", "変更", "변경"),
     "toast_resume_short": ("这段太短，不像一份简历", "That is too short to be a resume", "短すぎて履歴書とは言えません", "너무 짧아서 이력서로 보기 어렵습니다"),
     "toast_resume_saved": ("简历已保存到档案", "Resume saved to your profile", "履歴書をプロフィールに保存しました", "이력서를 프로필에 저장했습니다"),
     "label_ws_jd": ("职位描述", "Job description", "求人票", "채용 공고"),
@@ -331,10 +338,13 @@ for key, vals in _S.items():
 def js() -> str:
     payload = json.dumps(I18N, ensure_ascii=False, separators=(",", ":"))
     payload = payload.replace("<", "\\u003c")
-    langs = json.dumps([c for c, _ in LANGS], separators=(",", ":"))
+    codes = [item["code"] for item in LANGS]
+    options = json.dumps(list(LANGS), ensure_ascii=False, separators=(",", ":"))
+    options = options.replace("<", "\\u003c")
     return (
         f"const I18N={payload};\n"
-        f"const CS_LANGS={langs};\n"
+        f"const CS_LANGS={json.dumps(codes, separators=(',', ':'))};\n"
+        f"const CS_LANG_OPTIONS={options};\n"
         f"const CS_LANG_KEY={json.dumps(STORAGE_KEY)};\n"
         f"const CS_LANG_DEFAULT={json.dumps(DEFAULT)};\n"
     )

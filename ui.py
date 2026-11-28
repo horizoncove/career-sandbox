@@ -198,7 +198,8 @@ footer{max-width:1280px;margin:0 auto;padding:22px 28px 60px;font:400 13px/1.8 v
   .top .sq{width:36px}
   .frame{padding:0 16px}
   .stagehead{flex-direction:column;align-items:flex-start;gap:8px}
-  .stagehead .k{text-align:left}
+  .stagehead .k,.stagehead .status{text-align:left}
+  .payoff-head{grid-template-columns:1fr}
   .sso{grid-template-columns:1fr}
   .sso a{border-right:0;border-bottom:3px solid var(--ink)}
   .sso a:nth-child(n+3){border-bottom:3px solid var(--ink)}
@@ -211,13 +212,45 @@ html[lang="ko"]{--sans:"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic","Arc
 html[lang="zh-Hans"] h1,html[lang="ja"] h1,html[lang="ko"] h1{letter-spacing:-.03em}
 html.js-i18n:not(.i18n-on) [data-i18n],html.js-i18n:not(.i18n-on) [data-i18n-html]{visibility:hidden}
 
-.top .acts .langs{display:flex;align-items:stretch;border-left:3px solid var(--ink);padding:0}
-.top .acts .langs button{width:40px;min-width:40px;padding:0;border-left:0;border-right:1px solid var(--ink);
-  font:600 13px/1 var(--mono);color:var(--dim);letter-spacing:0}
-.top .acts .langs button:last-child{border-right:0}
-.top .acts .langs button:hover{background:rgba(239,233,218,.08);color:var(--ink)}
-.top .acts .langs button[aria-pressed=true]{background:var(--red);color:#fff}
-.top .acts .langs button[aria-pressed=true]:hover{background:var(--red);color:#fff}
+.top .acts .langs{position:relative;display:flex;align-items:stretch;align-self:stretch}
+.top .acts .lang-btn{gap:10px;white-space:nowrap}
+.lang-caret{display:inline-block;width:0;height:0;
+  border-left:5px solid transparent;border-right:5px solid transparent;border-top:6px solid currentColor}
+.langs.open .lang-caret{border-top:0;border-bottom:6px solid currentColor}
+.lang-menu{display:none;position:absolute;top:100%;left:-3px;z-index:80;margin:0;padding:0;list-style:none;
+  min-width:calc(100% + 3px);background:var(--paper);border:3px solid var(--ink);border-radius:0}
+.langs.open .lang-menu{display:block}
+.lang-menu [role=option]{display:block;padding:14px 18px;font:600 14px/1 var(--sans);color:var(--ink);
+  cursor:pointer;white-space:nowrap;border:0;background:none;text-align:left;width:100%;border-radius:0}
+.lang-menu [role=option]+[role=option]{border-top:1px solid var(--line)}
+.lang-menu [role=option][aria-selected=true],.lang-menu [role=option].is-active{background:var(--red);color:#fff}
+.lang-menu [role=option]:hover{background:rgba(239,233,218,.08)}
+.lang-menu [role=option][aria-selected=true]:hover,.lang-menu [role=option].is-active:hover{background:var(--red);color:#fff}
+
+/* workspace sequence / empty payoff / compact resume */
+.shapes button{grid-template-columns:52px 1fr;align-items:start}
+.shapes .step{font:600 15px/1 var(--mono);color:var(--dim);letter-spacing:.04em;padding-top:3px}
+.shapes button[aria-selected=true] .step{color:var(--red)}
+.stagehead .status{font:600 14px/1.6 var(--mono);color:var(--ink);border-left:3px solid var(--red);padding:4px 0 4px 14px;text-align:left}
+.resume-compact{display:flex;align-items:baseline;gap:0;padding:10px 0 12px;margin:0 0 18px;
+  border-bottom:3px solid var(--ink);font:400 14px/1.6 var(--mono);color:var(--dim)}
+.resume-compact[hidden],.resume-editor[hidden],.empty-geo[hidden],.payoff-body[hidden],.sb-work[hidden]{display:none}
+.resume-compact button{background:none;border:0;padding:0;margin:0;color:var(--ink);font:inherit;cursor:pointer}
+.resume-compact button:hover{color:var(--red)}
+.resume-block.is-compact #ws-jd{min-height:280px}
+.empty-geo{min-height:280px;display:flex;flex-direction:column;align-items:flex-start;gap:22px;padding:8px 0 4px}
+.empty-geo .note{margin:0;max-width:18em}
+.dormant,.score-geo{position:relative;width:200px;height:200px;flex:0 0 auto}
+.dormant .c,.score-geo .c{position:absolute;inset:0;border-radius:50%}
+.dormant .c{background:#1B1917}
+.score-geo .c{background:var(--red)}
+.dormant .bite,.score-geo .bite{position:absolute;width:114px;height:114px;border-radius:50%;background:var(--paper);right:-13px;top:16px}
+.dormant b,.score-geo b{position:absolute;left:20px;bottom:36px;font-size:44px;letter-spacing:-.05em;font-weight:800;line-height:1}
+.dormant b{color:var(--dim)}
+.score-geo b{color:var(--ink)}
+.payoff-head{display:grid;grid-template-columns:200px 1fr;gap:24px;align-items:end;margin:0 0 22px}
+.payoff-head h3{margin:0 0 8px}
+.mock-log{max-height:360px;overflow:auto}
 """
 
 BASE_JS = r"""
@@ -298,27 +331,119 @@ function applyI18n(){
   });
   const titleKey=document.documentElement.getAttribute('data-title');
   if(titleKey)document.title=t(titleKey);
-  document.querySelectorAll('.langs button[data-lang]').forEach(b=>{
-    b.setAttribute('aria-pressed',b.getAttribute('data-lang')===lang?'true':'false');
-  });
   const memo=$('#deliverable');
   if(memo){
     const cur=memo.value;
     const defaults=CS_LANGS.map(l=>I18N[l]&&I18N[l].memo_default).filter(Boolean);
     if(!cur.trim()||defaults.indexOf(cur)>=0)memo.value=t('memo_default');
   }
+  syncLangChrome();
   if(window.CS_onLang)try{window.CS_onLang(lang);}catch(e){}
   document.documentElement.classList.add('i18n-on');
+}
+function langLabel(code){
+  const list=(typeof CS_LANG_OPTIONS!=='undefined'&&CS_LANG_OPTIONS)||[];
+  for(let i=0;i<list.length;i++)if(list[i].code===code)return list[i].nativeLabel;
+  return code;
+}
+function syncLangChrome(){
+  const lang=csLang();
+  const cur=$('#lang-current');
+  if(cur)cur.textContent=langLabel(lang);
+  const btn=$('#lang-btn');
+  if(btn)btn.setAttribute('aria-label',(t('lang_group')||'Interface language')+' · '+langLabel(lang));
+  document.querySelectorAll('#lang-menu [role=option]').forEach(el=>{
+    const on=el.getAttribute('data-lang')===lang;
+    el.setAttribute('aria-selected',on?'true':'false');
+    el.classList.toggle('is-active',on);
+  });
+}
+function closeLangMenu(){
+  const wrap=$('.langs'), btn=$('#lang-btn'), menu=$('#lang-menu');
+  if(!wrap)return;
+  wrap.classList.remove('open');
+  if(btn)btn.setAttribute('aria-expanded','false');
+  if(menu)menu.hidden=true;
+}
+function langOptions(){return Array.from(document.querySelectorAll('#lang-menu [role=option]'));}
+function focusLangOption(el){
+  langOptions().forEach(o=>{o.tabIndex=-1;o.classList.toggle('is-active',o===el);});
+  if(el){el.tabIndex=0;el.focus();}
+}
+function openLangMenu(){
+  const wrap=$('.langs'), btn=$('#lang-btn'), menu=$('#lang-menu');
+  if(!wrap||!btn||!menu)return;
+  buildLangMenu();
+  wrap.classList.add('open');
+  btn.setAttribute('aria-expanded','true');
+  menu.hidden=false;
+  const cur=menu.querySelector('[aria-selected="true"]')||langOptions()[0];
+  focusLangOption(cur);
+}
+function toggleLangMenu(){
+  const btn=$('#lang-btn');
+  if(btn&&btn.getAttribute('aria-expanded')==='true')closeLangMenu();
+  else openLangMenu();
+}
+function buildLangMenu(){
+  const menu=$('#lang-menu');
+  if(!menu)return;
+  const list=(typeof CS_LANG_OPTIONS!=='undefined'&&CS_LANG_OPTIONS)||[];
+  const lang=csLang();
+  menu.innerHTML=list.map(o=>'<li role="option" data-lang="'+esc(o.code)+'" aria-selected="'+(o.code===lang?'true':'false')+'" tabindex="-1">'+esc(o.nativeLabel)+'</li>').join('');
 }
 function setLang(code){
   if(CS_LANGS.indexOf(code)<0)return;
   try{localStorage.setItem(CS_LANG_KEY,code);}catch(e){}
+  closeLangMenu();
   applyI18n();
+  const btn=$('#lang-btn');
+  if(btn)btn.focus();
 }
-document.addEventListener('click',e=>{
-  const b=e.target.closest&&e.target.closest('.langs button[data-lang]');
-  if(b){e.preventDefault();setLang(b.getAttribute('data-lang'));}
-});
+(function initLangMenu(){
+  const btn=$('#lang-btn'), menu=$('#lang-menu');
+  if(!btn||!menu)return;
+  buildLangMenu();
+  btn.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();toggleLangMenu();});
+  btn.addEventListener('keydown',e=>{
+    if(e.key==='ArrowDown'||e.key==='ArrowUp'||e.key==='Enter'||e.key===' '){
+      e.preventDefault();openLangMenu();
+      if(e.key==='ArrowUp'){const all=langOptions();focusLangOption(all[all.length-1]);}
+    }
+  });
+  menu.addEventListener('click',e=>{
+    const opt=e.target.closest&&e.target.closest('[role=option]');
+    if(!opt)return;
+    e.preventDefault();
+    setLang(opt.getAttribute('data-lang'));
+  });
+  menu.addEventListener('keydown',e=>{
+    const all=langOptions();
+    if(!all.length)return;
+    const i=all.indexOf(document.activeElement);
+    if(e.key==='ArrowDown'){e.preventDefault();focusLangOption(all[(i+1+all.length)%all.length]);}
+    else if(e.key==='ArrowUp'){e.preventDefault();focusLangOption(all[(i-1+all.length)%all.length]);}
+    else if(e.key==='Home'){e.preventDefault();focusLangOption(all[0]);}
+    else if(e.key==='End'){e.preventDefault();focusLangOption(all[all.length-1]);}
+    else if(e.key==='Enter'||e.key===' '){
+      e.preventDefault();
+      const el=document.activeElement;
+      if(el&&el.getAttribute('data-lang'))setLang(el.getAttribute('data-lang'));
+    }else if(e.key==='Escape'||e.key==='Tab'){
+      if(e.key==='Escape')e.preventDefault();
+      closeLangMenu();
+      if(e.key==='Escape')btn.focus();
+    }
+  });
+  document.addEventListener('click',e=>{
+    if(!(e.target.closest&&e.target.closest('.langs')))closeLangMenu();
+  });
+  document.addEventListener('keydown',e=>{
+    if(e.key==='Escape'&&$('#lang-btn')&&$('#lang-btn').getAttribute('aria-expanded')==='true'){
+      e.preventDefault();closeLangMenu();$('#lang-btn').focus();
+    }
+  });
+})();
 applyI18n();
 """
 
@@ -333,13 +458,17 @@ def href(p: str) -> str:
 
 
 def _langs() -> str:
-    btns = "".join(
-        f'<button type="button" data-lang="{code}" aria-pressed="{"true" if code == "zh" else "false"}">{label}</button>'
-        for code, label in (("zh", "中"), ("en", "EN"), ("ja", "日"), ("ko", "한"))
-    )
+    # Options are filled from CS_LANG_OPTIONS in the browser so chrome stays fixed
+    # when a language is added to the table.
     return (
-        f'<div class="langs" role="group" data-i18n-aria="lang_group" '
-        f'aria-label="Interface language">{btns}</div>'
+        '<div class="langs">'
+        '<button type="button" class="lang-btn" id="lang-btn" aria-haspopup="listbox" '
+        'aria-expanded="false" aria-controls="lang-menu" data-i18n-aria="lang_group" '
+        'aria-label="Interface language">'
+        '<span id="lang-current">中文</span><span class="lang-caret" aria-hidden="true"></span>'
+        '</button>'
+        '<ul class="lang-menu" id="lang-menu" role="listbox" hidden></ul>'
+        '</div>'
     )
 
 
@@ -576,31 +705,43 @@ WORKSPACE_BODY = """
 <div class="frame">
   <div class="stagehead">
     <h2 data-i18n="workspace">Workspace</h2>
-    <span class="k" id="credits" data-i18n="credits_n" data-i18n-vars='{"n":20}'>20 credits</span>
+    <span class="status" id="credits" data-i18n="credits_n" data-i18n-vars='{"n":20}'>20 credits</span>
   </div>
   <div class="shapes">
-    <button data-tab="sniper" aria-selected="true"><span class="mark-sq"></span>
+    <button type="button" data-tab="sniper" aria-selected="true">
+      <span class="step">01</span>
       <span><b data-i18n="tab_sniper">Resume sniper</b><small data-i18n="tab_sniper_s">3 credits · score, gaps, STAR rewrite</small></span></button>
-    <button data-tab="mock" aria-selected="false"><span class="mark-ci"></span>
+    <button type="button" data-tab="mock" aria-selected="false">
+      <span class="step">02</span>
       <span><b data-i18n="tab_mock">Pressure round</b><small data-i18n="tab_mock_s">2 credits · 5–6 follow-ups</small></span></button>
-    <button data-tab="sample" aria-selected="false"><span class="mark-tr"></span>
+    <button type="button" data-tab="sample" aria-selected="false">
+      <span class="step">03</span>
       <span><b data-i18n="tab_sample">Timed sample</b><small data-i18n="tab_sample_s">3 + 5 credits · task, BYOA, credential</small></span></button>
   </div>
 
-  <!-- sniper -->
+  <!-- sniper: left input, right payoff -->
   <div class="panel on" id="p-sniper">
     <div class="twocol">
       <div>
         <h3 data-i18n="target_job">Target job</h3>
         <p data-i18n="target_job_p">Paste the posting. Your saved resume is used as the other side of the comparison.</p>
-        <label for="resume-file" data-i18n="label_resume_file">Upload a resume (PDF / DOCX / TXT)</label>
-        <input type="file" id="resume-file" accept=".pdf,.docx,.txt">
-        <p class="note" id="file-note" style="margin:8px 0 16px" data-i18n="file_note">Scanned PDFs have no text layer — if this fails, paste the text.</p>
-        <label for="ws-resume" data-i18n="label_ws_resume">Your resume (saved to your profile)</label>
-        <textarea class="mono" id="ws-resume" rows="6" placeholder="Paste your resume text" data-i18n-placeholder="ph_ws_resume"></textarea>
-        <div class="row" style="margin-top:10px">
-          <button class="line" id="save-resume" data-i18n="save_resume">Save resume</button>
-          <span class="note" id="resume-note"></span>
+        <div class="resume-block" id="resume-block">
+          <div class="resume-compact" id="resume-compact" hidden>
+            <span data-i18n="resume_compact">resume saved</span>
+            <span aria-hidden="true">&nbsp;·&nbsp;</span>
+            <button type="button" id="resume-change" data-i18n="resume_change">change</button>
+          </div>
+          <div class="resume-editor" id="resume-editor">
+            <label for="resume-file" data-i18n="label_resume_file">Upload a resume (PDF / DOCX / TXT)</label>
+            <input type="file" id="resume-file" accept=".pdf,.docx,.txt">
+            <p class="note" id="file-note" style="margin:8px 0 16px" data-i18n="file_note">Scanned PDFs have no text layer — if this fails, paste the text.</p>
+            <label for="ws-resume" data-i18n="label_ws_resume">Your resume (saved to your profile)</label>
+            <textarea class="mono" id="ws-resume" rows="6" placeholder="Paste your resume text" data-i18n-placeholder="ph_ws_resume"></textarea>
+            <div class="row" style="margin-top:10px">
+              <button class="line" id="save-resume" data-i18n="save_resume">Save resume</button>
+              <span class="note" id="resume-note"></span>
+            </div>
+          </div>
         </div>
         <label for="ws-jd" style="margin-top:18px" data-i18n="label_ws_jd">Job description</label>
         <textarea class="mono" id="ws-jd" rows="7" placeholder="Paste the posting" data-i18n-placeholder="ph_ws_jd"></textarea>
@@ -611,31 +752,39 @@ WORKSPACE_BODY = """
         <p class="note" id="sniper-note" style="margin-top:12px"></p>
       </div>
       <div>
-        <h3 data-i18n="result">Result</h3>
-        <div class="scorebar"><b id="sn-score">—</b><span class="note" id="sn-verdict"></span></div>
-        <div id="sn-gaps"></div>
-        <h3 style="margin-top:24px" data-i18n="star_rewrite">Star rewrite</h3>
-        <div class="after" id="sn-rewrite"><p class="note" data-i18n="sniper_empty">Run the sniper to see rewrites.</p></div>
-        <p class="note" id="sn-kw" style="margin-top:12px"></p>
+        <div class="empty-geo" id="sn-empty">
+          <div class="dormant" aria-hidden="true"><div class="c"></div><div class="bite"></div><b>—</b></div>
+          <p class="note" data-i18n="sniper_empty">Run the sniper to see rewrites.</p>
+        </div>
+        <div class="payoff-body" id="sn-result" hidden>
+          <div class="payoff-head">
+            <div class="score-geo" aria-hidden="true"><div class="c"></div><div class="bite"></div><b id="sn-score">—</b></div>
+            <div>
+              <h3 data-i18n="result">Result</h3>
+              <p class="note" id="sn-verdict"></p>
+            </div>
+          </div>
+          <div id="sn-gaps"></div>
+          <h3 style="margin-top:24px" data-i18n="star_rewrite">Star rewrite</h3>
+          <div class="after" id="sn-rewrite"></div>
+          <p class="note" id="sn-kw" style="margin-top:12px"></p>
+        </div>
       </div>
     </div>
   </div>
 
-  <!-- mock -->
+  <!-- mock: left input, right payoff -->
   <div class="panel" id="p-mock">
     <div class="twocol">
       <div>
         <h3 data-i18n="mock_h">Pressure round</h3>
         <p data-i18n="mock_p">The interviewer reads your target job and your saved weaknesses. One question at a time, no praise.</p>
-        <div class="qa" id="mock-log"><div><b data-i18n="interviewer">Interviewer</b><span data-i18n="mock_empty">Paste a job description in the sniper tab first, then start the round.</span></div></div>
-        <div class="row" style="margin-top:18px">
+        <div class="row" style="margin-top:8px">
           <button class="big" id="mock-start" data-i18n="start_round">Start round</button>
           <button class="line" id="mock-finish" data-i18n="end_debrief">End &amp; generate debrief</button>
         </div>
         <p class="note" id="mock-note" style="margin-top:12px"></p>
-      </div>
-      <div>
-        <h3 data-i18n="your_answer">Your answer</h3>
+        <h3 style="margin-top:28px" data-i18n="your_answer">Your answer</h3>
         <label for="mock-answer" data-i18n="one_para">One paragraph</label>
         <div class="row" style="margin-bottom:8px">
           <button class="line mic" id="mic" type="button" data-i18n="speak">Speak the answer</button>
@@ -645,13 +794,22 @@ WORKSPACE_BODY = """
           <button class="big" id="mock-send" data-i18n="send_answer">Send answer</button>
         </div>
         <p class="note" id="mock-round" style="margin-top:12px"></p>
-        <h3 style="margin-top:24px" data-i18n="debrief">Debrief</h3>
-        <div id="mock-debrief"><p class="note" data-i18n="no_debrief">No debrief yet.</p></div>
+      </div>
+      <div>
+        <div class="empty-geo" id="mock-empty">
+          <div class="dormant" aria-hidden="true"><div class="c"></div><div class="bite"></div><b>—</b></div>
+          <p class="note" data-i18n="mock_empty">Paste a job description in the sniper tab first, then start the round.</p>
+        </div>
+        <div class="payoff-body" id="mock-result" hidden>
+          <div class="qa mock-log" id="mock-log"></div>
+          <h3 style="margin-top:24px" data-i18n="debrief">Debrief</h3>
+          <div id="mock-debrief"><p class="note" data-i18n="no_debrief">No debrief yet.</p></div>
+        </div>
       </div>
     </div>
   </div>
 
-  <!-- sandbox -->
+  <!-- sandbox: left input, right payoff -->
   <div class="panel" id="p-sample">
     <div class="twocol">
       <div>
@@ -675,22 +833,28 @@ WORKSPACE_BODY = """
         <div class="row" style="margin-top:12px"><button class="line" id="byoa-save" data-i18n="save_agent">Save agent config</button></div>
       </div>
       <div>
-        <h3 data-i18n="collab_trace">Collab trace</h3>
-        <div class="qa" id="byoa-log"><div><b data-i18n="log">Log</b><span data-i18n="log_hint">Prompts you send and replies you get are recorded for scoring.</span></div></div>
-        <div class="row" style="margin-top:14px">
-          <input type="text" id="byoa-prompt" placeholder="Direct your agent…" data-i18n-placeholder="ph_agent">
-          <button class="big" id="byoa-send" data-i18n="run">Run</button>
+        <div class="empty-geo" id="sb-empty">
+          <div class="dormant" aria-hidden="true"><div class="c"></div><div class="bite"></div><b>—</b></div>
+          <p class="note" data-i18n="log_hint">Prompts you send and replies you get are recorded for scoring.</p>
         </div>
-        <h3 style="margin-top:24px" data-i18n="deliverable">Deliverable</h3>
-        <label for="deliverable" data-i18n="label_memo">One-page memo</label>
-        <textarea class="mono" id="deliverable" rows="9">Root cause memo
+        <div class="payoff-body sb-work" id="sb-work" hidden>
+          <h3 data-i18n="collab_trace">Collab trace</h3>
+          <div class="qa" id="byoa-log"></div>
+          <div class="row" style="margin-top:14px">
+            <input type="text" id="byoa-prompt" placeholder="Direct your agent…" data-i18n-placeholder="ph_agent">
+            <button class="big" id="byoa-send" data-i18n="run">Run</button>
+          </div>
+          <h3 style="margin-top:24px" data-i18n="deliverable">Deliverable</h3>
+          <label for="deliverable" data-i18n="label_memo">One-page memo</label>
+          <textarea class="mono" id="deliverable" rows="9">Root cause memo
 1. Where it breaks:
 2. The flow I would ship:
 3. How I would know it worked:</textarea>
-        <div class="row" style="margin-top:14px">
-          <button class="big" id="submit-memo" data-i18n="submit_score">Submit for scoring · 5 credits</button>
+          <div class="row" style="margin-top:14px">
+            <button class="big" id="submit-memo" data-i18n="submit_score">Submit for scoring · 5 credits</button>
+          </div>
+          <p class="note" id="memo-note" style="margin-top:12px"></p>
         </div>
-        <p class="note" id="memo-note" style="margin-top:12px"></p>
       </div>
     </div>
   </div>
@@ -723,6 +887,21 @@ const SAMPLE_JD=`Associate Product Manager (Growth & Onboarding)
 - Ship AI-assisted workflows and measure their guardrails`;
 
 let resumeLoaded=false;
+window.__resumeMode='full';
+
+function showPayoff(emptyEl, resultEl, on){
+  const empty=$(emptyEl), result=$(resultEl);
+  if(empty)empty.hidden=!!on;
+  if(result)result.hidden=!on;
+}
+function setResumeMode(mode){
+  const block=$('#resume-block'), compact=$('#resume-compact'), editor=$('#resume-editor');
+  if(!block)return;
+  window.__resumeMode=mode;
+  block.classList.toggle('is-compact', mode==='compact');
+  if(compact)compact.hidden=mode!=='compact';
+  if(editor)editor.hidden=mode==='compact';
+}
 
 /* 简历文件 → 文本 */
 $('#resume-file').onchange=async(e)=>{
@@ -784,11 +963,19 @@ async function loadMe(){
     setT($('#credits'),'credits_n',{n:j.credits});
     if(j.byoaUrl)$('#byoa-url').value=j.byoaUrl;
     if(j.byoaModel)$('#byoa-model').value=j.byoaModel;
-    if(!resumeLoaded&&j.resume){$('#ws-resume').value=j.resume;resumeLoaded=true;
-      setT($('#resume-note'),'resume_loaded');}
+    if(j.resume){
+      if(!resumeLoaded)$('#ws-resume').value=j.resume;
+      resumeLoaded=true;
+      if(window.__resumeMode!=='edit'){
+        setT($('#resume-note'),'resume_loaded');
+        setResumeMode('compact');
+      }
+    }
   }catch(e){go('/login');}
 }
 loadMe();
+
+$('#resume-change').onclick=()=>setResumeMode('edit');
 
 $('#save-resume').onclick=async()=>{
   const r=$('#ws-resume').value.trim();
@@ -796,6 +983,7 @@ $('#save-resume').onclick=async()=>{
   try{await api('/api/profile/resume',{resume:r});
     resumeLoaded=true;setT($('#resume-note'),'resume_saved_short');
     toast(t('toast_resume_saved'));
+    setResumeMode('compact');
   }catch(e){toast(e.message);}
 };
 
@@ -840,6 +1028,7 @@ $('#sniper-run').onclick=async()=>{
       setT($('#sn-kw'),'missing_kw',{list:j.keywords.missing.join(', ')});
     else clearT($('#sn-kw')).textContent='';
     clearT($('#sniper-note')).textContent=j.source||'';
+    showPayoff('#sn-empty','#sn-result',true);
     await loadMe();
   }catch(e){clearT($('#sniper-note')).textContent=e.message;}
   finally{btn.disabled=false;setT(btn,'sniper_run');}
@@ -855,6 +1044,7 @@ $('#mock-start').onclick=async()=>{
     $('#mock-log').innerHTML=`<div><b data-i18n="interviewer">${esc(t('interviewer'))}</b>${esc(j.question)}</div>`;
     setT($('#mock-round'),'round_n',{n:1});
     $('#mock-debrief').innerHTML=`<p class="note" data-i18n="no_debrief">${esc(t('no_debrief'))}</p>`;
+    showPayoff('#mock-empty','#mock-result',true);
     await loadMe();
   }catch(e){clearT($('#mock-note')).textContent=e.message;}
   finally{btn.disabled=false;setT(btn,'start_round');}
@@ -913,6 +1103,7 @@ $('#task-start').onclick=async()=>{
     timer=setInterval(()=>{left--;if(left<=0){clearInterval(timer);$('#clock').textContent='00:00';return;}
       $('#clock').textContent=String(Math.floor(left/60)).padStart(2,'0')+':'+String(left%60).padStart(2,'0');},1000);
     setT($('#task-note'),'session_started',{id:j.runId});
+    showPayoff('#sb-empty','#sb-work',true);
     await loadMe();
   }catch(e){clearT($('#task-note')).textContent=e.message;}
   finally{btn.disabled=false;setT(btn,'start_session');}
