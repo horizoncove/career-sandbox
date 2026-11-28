@@ -873,7 +873,10 @@ class Handler(BaseHTTPRequestHandler):
                 with db() as c:
                     me = self._me(c)
                 if not me:
-                    return self._redirect(BASE + "/login")
+                    login = (BASE or "") + "/login"
+                    if (parse_qs(urlparse(self.path).query).get("connect") or [""])[0] == "1":
+                        login += "?connect=1"
+                    return self._redirect(login)
                 preview = bool(me["is_preview"]) if "is_preview" in me.keys() else False
                 return self._html(ui.page("Workspace — Career Sandbox", ui.WORKSPACE_BODY,
                                           logged_in=True, name=me["name"] or me["email"],

@@ -112,6 +112,7 @@ table.gaps{width:100%;border-collapse:collapse}
 .twocol h3{font-size:20px;letter-spacing:-.02em;margin:0 0 10px;font-weight:800}
 .twocol p{font-size:15px;color:#CDC5B2;margin:0 0 12px}
 .quote{border:3px solid var(--ink);padding:14px 16px;font-size:15px;background:#1B1917}
+.contract{margin:0 0 16px;overflow-x:auto;max-width:100%;font:400 13px/1.65 var(--mono);white-space:pre}
 .after strong{font-weight:800;background:linear-gradient(transparent 60%,rgba(228,53,30,.4) 60%)}
 .qa{display:grid;gap:14px;margin-top:8px}
 .qa>div{border-left:3px solid var(--ink);padding-left:14px}
@@ -691,6 +692,36 @@ LANDING_BODY = """
     </div>
   </div>
 </div>
+<hr class="rule">
+<div class="frame">
+  <div class="stagehead"><h2 data-i18n="connect_h">Connect your own agent</h2>
+    <span class="k" data-i18n-html="connect_k">pressure round and timed sample<br>start by connecting your agent</span></div>
+  <div class="twocol" style="padding-bottom:56px">
+    <div>
+      <h3 data-i18n="connect_why_h">Why connect</h3>
+      <p data-i18n="connect_why">The pressure round is a mock interview of your personal agent. The timed sample is a short task it completes, then scored for completeness. Both query the interviewee's own agent, not a nameless platform bot. The agent answers from the archive and must not sit the interview as you.</p>
+      <h3 style="margin-top:26px" data-i18n="connect_steps_h">How to connect</h3>
+      <p data-i18n-html="connect_steps">1. Enter without a password, or sign in to your account.<br>2. Open the workspace.<br>3. On Timed sample, expand Connect your agent.<br>4. Enter an OpenAI-compatible chat/completions URL, an optional model, and your key, then save.</p>
+    </div>
+    <div>
+      <h3 data-i18n="connect_api_h">Interface contract</h3>
+      <p class="note" data-i18n="connect_api_p">POST JSON to that URL. Send Content-Type: application/json and Authorization: Bearer plus your key. The reply is read from choices[0].message.content. The model field is optional; if omitted, gpt-4o-mini is used.</p>
+      <div class="quote contract" aria-label="OpenAI-compatible request">POST /v1/chat/completions
+Content-Type: application/json
+Authorization: Bearer &lt;key&gt;
+
+{"model":"gpt-4o-mini","temperature":0.4,"max_tokens":900,
+ "messages":[{"role":"system","content":"…"},
+             {"role":"user","content":"…"}]}
+
+→ choices[0].message.content</div>
+      <p class="note" data-i18n="connect_hosted">If you have not connected an endpoint, a hosted “your agent” still runs from the saved resume. If you connected one and it is unreachable, the platform will not silently swap in its own model.</p>
+      <div class="row" style="margin-top:22px">
+        <button class="big" type="button" onclick="go('/workspace?connect=1')" data-i18n="connect_cta">Connect your own agent</button>
+      </div>
+    </div>
+  </div>
+</div>
 <div class="frame">
   <div class="stagehead"><h2 data-i18n="credits_h">Credits.</h2><span class="k" data-i18n-html="credits_k">one scan is free<br>the rest is metered</span></div>
   <div class="pricegrid">
@@ -1088,7 +1119,7 @@ async function loadMe(){
         setResumeMode('compact');
       }
     }
-  }catch(e){go('/login');}
+  }catch(e){go('/login'+(new URLSearchParams(location.search).get('connect')==='1'?'?connect=1':''));}
 }
 loadMe();
 
@@ -1123,6 +1154,15 @@ $$('.shapes button').forEach(b=>b.onclick=()=>{
   $$('.panel').forEach(p=>p.classList.remove('on'));
   $('#p-'+b.dataset.tab).classList.add('on');
 });
+function openAgentConnect(){
+  const tab=document.querySelector('.shapes button[data-tab="sample"]');
+  if(tab)tab.click();
+  const box=$('#agent-connect');
+  if(box){box.open=true;box.scrollIntoView({block:'nearest'});}
+  const el=$('#byoa-url');
+  if(el)el.focus();
+}
+if(new URLSearchParams(location.search).get('connect')==='1')openAgentConnect();
 
 function needJd(){ if(!$('#ws-jd').value.trim()){toast(t('toast_need_jd'));return false;} return true; }
 
@@ -1312,14 +1352,7 @@ $('#byoa-save').onclick=async()=>{
   }catch(e){toast(e.message);}
 };
 document.querySelectorAll('[data-agent-connect]').forEach(btn=>{
-  btn.onclick=()=>{
-    const tab=document.querySelector('.shapes button[data-tab="sample"]');
-    if(tab)tab.click();
-    const box=$('#agent-connect');
-    if(box){box.open=true;box.scrollIntoView({block:'nearest'});}
-    const el=$('#byoa-url');
-    if(el)el.focus();
-  };
+  btn.onclick=openAgentConnect;
 });
 
 $('#byoa-send').onclick=async()=>{
@@ -1440,6 +1473,9 @@ def auth_body(mode: str, providers: dict | None = None) -> str:
 
 
 AUTH_JS = r"""
+function authNext(){
+  return (new URLSearchParams(location.search).get('connect')==='1')?'/workspace?connect=1':'/workspace';
+}
 (function(){
   const q=new URLSearchParams(location.search);
   const via=q.get('via')||'this_method';
@@ -1448,10 +1484,17 @@ AUTH_JS = r"""
   if(q.get('auth')==='off')toast(t('toast_auth_off',{label:label}));
   if(q.get('auth')==='state')toast(t('toast_auth_state'));
   if(q.get('auth')==='fail')toast(t('toast_auth_fail',{label:label}));
+  if(q.get('connect')==='1'){
+    document.querySelectorAll('.swap a,.authcard a[href]').forEach(a=>{
+      const href=a.getAttribute('href')||'';
+      if(/(?:^|\/)(login|register)\/?$/.test(href) && href.indexOf('connect=')<0)
+        a.setAttribute('href', href+(href.indexOf('?')>=0?'&':'?')+'connect=1');
+    });
+  }
 })();
 $('#preview-enter').onclick=async()=>{
   const btn=$('#preview-enter');btn.disabled=true;setT(btn,'preview_working');
-  try{await api('/api/auth/preview',{});go('/workspace');}
+  try{await api('/api/auth/preview',{});go(authNext());}
   catch(e){toast(e.message);btn.disabled=false;setT(btn,'preview_enter');}
 };
 $('#send-code').onclick=async()=>{
@@ -1471,7 +1514,7 @@ $('#code-go').onclick=async()=>{
   if(!email){toast(t('toast_need_email'));return;}
   if(!code){toast(t('toast_need_code'));return;}
   const btn=$('#code-go');btn.disabled=true;btn.textContent='…';
-  try{await api('/api/auth/verify-code',{email,code});go('/workspace');}
+  try{await api('/api/auth/verify-code',{email,code});go(authNext());}
   catch(e){toast(e.message);btn.disabled=false;setT(btn,'code_sign_in');}
 };
 $('#go').onclick=async()=>{
@@ -1483,7 +1526,7 @@ $('#go').onclick=async()=>{
     if($('#name'))body.name=$('#name').value.trim();
     if($('#uni'))body.university=$('#uni').value.trim();
     await api(location.pathname.indexOf('register')>=0?'/api/auth/register':'/api/auth/login',body);
-    go('/workspace');
+    go(authNext());
   }catch(e){toast(e.message);btn.disabled=false;btn.textContent=btn.dataset.t?t(btn.dataset.t):t('continue');}
 };
 """
