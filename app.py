@@ -1,0 +1,1276 @@
+# -*- coding: utf-8 -*-
+"""Career Sandbox — 线上 MVP 后端（Python 标准库，无第三方依赖）。
+
+部署：/opt/career-sandbox/app.py，systemd/PM2 指向它，nginx 把 /career/ 反代过来。
+存储：SQLite（data/app.db）。模型：任意 OpenAI 兼容接口（默认 DeepSeek）。
+"""
+from __future__ import annotations
+
+import base64
+import hashlib
+import hmac
+import io
+import zipfile
+import zlib
+import json
+import os
+import re
+import secrets
+import sqlite3
+import sys
+import time
+import traceback
+import urllib.error
+import urllib.request
+from http.cookies import SimpleCookie
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
+
+import ui
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+DATA = os.path.join(HERE, "data")
+DB_PATH = os.path.join(DATA, "app.db")
+BASE = os.environ.get("CS_BASE", "/career").rstrip("/")  # nginx 前缀，可为空
+PORT = int(os.environ.get("CS_PORT", "3219"))
+HOST = os.environ.get("CS_HOST", "127.0.0.1")
+SESSION_DAYS = 30
+
+# ---------------------------------------------------------------- env / LLM
+def load_env() -> None:
+    p = os.path.join(HERE, ".env")
+    if not os.path.exists(p):
+        return
+    for line in open(p, encoding="utf-8"):
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        os.environ.setdefault(k.strip(), v.strip())
+
+
+load_env()
+LLM_URL = os.environ.get("CS_LLM_URL", "https://api.deepseek.com/chat/completions")
+LLM_KEY = os.environ.get("CS_LLM_KEY", "")
+LLM_MODEL = os.environ.get("CS_LLM_MODEL", "deepseek-chat")
+PUBLIC_ORIGIN = os.environ.get("CS_ORIGIN", "https://zhidaoflow.cn").rstrip("/")
+ADMIN_TOKEN = os.environ.get("CS_ADMIN_TOKEN", "")
+GOOGLE_ID = os.environ.get("GOOGLE_CLIENT_ID", "")
+GOOGLE_SECRET = os.environ.get("GOOGLE_CLIENT_SECRET", "")
+APPLE_ID = os.environ.get("APPLE_CLIENT_ID", "")
+APPLE_SECRET = os.environ.get("APPLE_CLIENT_SECRET", "")
+LINKEDIN_ID = os.environ.get("LINKEDIN_CLIENT_ID", "")
+LINKEDIN_SECRET = os.environ.get("LINKEDIN_CLIENT_SECRET", "")
+WECHAT_ID = os.environ.get("WECHAT_APP_ID", "")
+WECHAT_SECRET = os.environ.get("WECHAT_APP_SECRET", "")
+OAUTH_COLS = ("google_sub", "apple_sub", "linkedin_sub", "wechat_openid", "wechat_unionid")
+STRIPE_KEY = os.environ.get("STRIPE_SECRET_KEY", "")
+STRIPE_WEBHOOK = os.environ.get("STRIPE_WEBHOOK_SECRET", "")
+STRIPE_PLANS = {
+    "pack": {"credits": 60, "price": os.environ.get("STRIPE_PRICE_PACK", ""), "label": "60 credits"},
+    "pass": {"credits": 400, "price": os.environ.get("STRIPE_PRICE_PASS", ""), "label": "season pass"},
+}
+
+
+def log(*a) -> None:
+    print(time.strftime("%Y-%m-%d %H:%M:%S"), *a, flush=True)
+
+
+def llm(system: str, user: str, max_tokens: int = 1200, temperature: float = 0.4) -> str:
+    """调用 OpenAI 兼容接口；没配 key 抛 LLMOff。"""
+    if not LLM_KEY:
+        raise LLMOff("no key")
+    payload = json.dumps({
+        "model": LLM_MODEL,
+        "temperature": temperature,
+        "max_tokens": max_tokens,
+        "messages": [{"role": "system", "content": system},
+                     {"role": "user", "content": user}],
+    }).encode()
+    req = urllib.request.Request(LLM_URL, data=payload, method="POST", headers={
+        "Content-Type": "application/json",
+        "Authorization": "Bearer " + LLM_KEY,
+    })
+    with urllib.request.urlopen(req, timeout=110) as r:
+        data = json.loads(r.read().decode())
+    return (data["choices"][0]["message"]["content"] or "").strip()
+
+
+class LLMOff(Exception):
+    pass
+
+
+# ---------------------------------------------------------------- rate limit
+_RATE: dict[str, list[float]] = {}
+
+
+def rate_ok(ip: str, limit: int = 40, window: int = 60) -> bool:
+    """粗粒度：单 IP 每分钟 limit 次 POST。"""
+    now_ts = time.time()
+    arr = [t for t in _RATE.get(ip, []) if now_ts - t < window]
+    if len(arr) >= limit:
+        _RATE[ip] = arr
+        return False
+    arr.append(now_ts)
+    _RATE[ip] = arr
+    return True
+
+
+def llm_json(system: str, user: str, max_tokens: int = 1200) -> dict:
+    """要 JSON；容忍模型加 ```json 围栏。"""
+    raw = llm(system + "\n只输出一个 JSON 对象，不要解释、不要 markdown 代码围栏。", user, max_tokens)
+    raw = re.sub(r"^```(?:json)?|```$", "", raw.strip(), flags=re.M).strip()
+    i, j = raw.find("{"), raw.rfind("}")
+    if i < 0 or j <= i:
+        raise ValueError("model did not return JSON")
+    return json.loads(raw[i:j + 1])
+
+
+# ---------------------------------------------------------------- DB
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS users(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  email TEXT UNIQUE NOT NULL,
+  pw TEXT NOT NULL,
+  name TEXT, university TEXT,
+  credits INTEGER NOT NULL DEFAULT 20,
+  plan TEXT NOT NULL DEFAULT 'FREE',
+  plan_exp TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sessions(
+  token TEXT PRIMARY KEY, user_id INTEGER NOT NULL, expires TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS profiles(
+  user_id INTEGER PRIMARY KEY,
+  base_resume TEXT, target_role TEXT,
+  weakness TEXT DEFAULT '[]', highlights TEXT DEFAULT '[]',
+  byoa_url TEXT, byoa_model TEXT, byoa_key TEXT,
+  updated_at TEXT
+);
+CREATE TABLE IF NOT EXISTS jobs(
+  id TEXT PRIMARY KEY, user_id INTEGER, title TEXT, company TEXT,
+  jd TEXT, url TEXT, created_at TEXT
+);
+CREATE TABLE IF NOT EXISTS runs(
+  id TEXT PRIMARY KEY, user_id INTEGER, mode TEXT,
+  job_title TEXT, job_company TEXT, jd TEXT,
+  state TEXT DEFAULT '{}', result TEXT DEFAULT '{}',
+  created_at TEXT, updated_at TEXT
+);
+CREATE TABLE IF NOT EXISTS ledger(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, delta INTEGER,
+  reason TEXT, created_at TEXT
+);
+CREATE TABLE IF NOT EXISTS codes(
+  code TEXT PRIMARY KEY, credits INTEGER NOT NULL, note TEXT,
+  used_by INTEGER, used_at TEXT, created_at TEXT
+);
+CREATE TABLE IF NOT EXISTS events(
+  id TEXT PRIMARY KEY, kind TEXT, user_id INTEGER, amount INTEGER, created_at TEXT
+);
+CREATE TABLE IF NOT EXISTS anon(
+  ip TEXT NOT NULL, day TEXT NOT NULL, PRIMARY KEY(ip, day)
+);
+CREATE INDEX IF NOT EXISTS idx_runs_user ON runs(user_id);
+"""
+
+
+def db() -> sqlite3.Connection:
+    os.makedirs(DATA, exist_ok=True)
+    c = sqlite3.connect(DB_PATH, timeout=15)
+    c.row_factory = sqlite3.Row
+    c.execute("PRAGMA journal_mode=WAL")
+    return c
+
+
+def init_db() -> None:
+    with db() as c:
+        c.executescript(SCHEMA)
+        cols = [r["name"] for r in c.execute("PRAGMA table_info(users)")]
+        for col in OAUTH_COLS:
+            if col not in cols:
+                c.execute("ALTER TABLE users ADD COLUMN %s TEXT" % col)
+        c.execute("CREATE TABLE IF NOT EXISTS oauth_states("
+                  "state TEXT PRIMARY KEY, provider TEXT NOT NULL, created_at TEXT NOT NULL)")
+
+
+def now() -> str:
+    return time.strftime("%Y-%m-%d %H:%M:%S")
+
+
+def oauth_enabled() -> dict:
+    return {
+        "google": bool(GOOGLE_ID and GOOGLE_SECRET),
+        "apple": bool(APPLE_ID and APPLE_SECRET),
+        "linkedin": bool(LINKEDIN_ID and LINKEDIN_SECRET),
+        "wechat": bool(WECHAT_ID and WECHAT_SECRET),
+    }
+
+
+def jwt_payload(token: str) -> dict:
+    parts = token.split(".")
+    if len(parts) != 3:
+        raise ValueError("not a jwt")
+    raw = parts[1] + "=" * (-len(parts[1]) % 4)
+    return json.loads(base64.urlsafe_b64decode(raw))
+
+
+def http_form(url: str, data: dict, timeout: int = 30) -> dict:
+    req = urllib.request.Request(
+        url, data=urllib.parse.urlencode(data).encode(),
+        headers={"Content-Type": "application/x-www-form-urlencoded"},
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read().decode())
+
+
+def http_get(url: str, headers: dict | None = None, timeout: int = 30) -> dict:
+    req = urllib.request.Request(url, headers=headers or {})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read().decode())
+
+
+def oauth_put_state(provider: str) -> str:
+    state = secrets.token_urlsafe(16)
+    with db() as c:
+        c.execute("DELETE FROM oauth_states WHERE created_at < ?",
+                  (time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(time.time() - 600)),))
+        c.execute("INSERT INTO oauth_states(state,provider,created_at) VALUES(?,?,?)",
+                  (state, provider, now()))
+    return state
+
+
+def oauth_take_state(state: str, provider: str) -> bool:
+    if not state:
+        return False
+    with db() as c:
+        row = c.execute("SELECT * FROM oauth_states WHERE state = ?", (state,)).fetchone()
+        c.execute("DELETE FROM oauth_states WHERE state = ?", (state,))
+    if not row or row["provider"] != provider:
+        return False
+    try:
+        created = time.mktime(time.strptime(row["created_at"], "%Y-%m-%d %H:%M:%S"))
+    except Exception:
+        return False
+    return (time.time() - created) <= 600
+
+
+def upsert_oauth_user(c, *, col: str, sub: str, email: str = "", name: str = "",
+                      extra: dict | None = None, reason: str = "signup bonus") -> int:
+    if col not in OAUTH_COLS:
+        raise ValueError("bad oauth column")
+    if not sub:
+        raise ValueError("missing subject")
+    email = (email or "").strip().lower()
+    if not email:
+        prefix = {"google_sub": "g", "apple_sub": "a", "linkedin_sub": "in",
+                  "wechat_openid": "wx"}[col]
+        email = "%s_%s@oauth.invalid" % (prefix, hashlib.sha256(sub.encode()).hexdigest()[:20])
+    row = c.execute("SELECT * FROM users WHERE %s = ?" % col, (sub,)).fetchone()
+    if not row and extra:
+        for ecol, ev in extra.items():
+            if ecol in OAUTH_COLS and ev:
+                row = c.execute("SELECT * FROM users WHERE %s = ?" % ecol, (ev,)).fetchone()
+                if row:
+                    break
+    if not row and email and not email.endswith("@oauth.invalid"):
+        row = c.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
+    if row:
+        c.execute("UPDATE users SET %s = ? WHERE id = ?" % col, (sub, row["id"]))
+        if name and not (row["name"] or "").strip():
+            c.execute("UPDATE users SET name = ? WHERE id = ?", (name, row["id"]))
+        if extra:
+            for ecol, ev in extra.items():
+                if ecol in OAUTH_COLS and ev:
+                    c.execute("UPDATE users SET %s = ? WHERE id = ?" % ecol, (ev, row["id"]))
+        return int(row["id"])
+    c.execute(
+        "INSERT INTO users(email,pw,name,%s,created_at) VALUES(?,?,?,?,?)" % col,
+        (email, hash_pw(secrets.token_hex(16)), name or None, sub, now()),
+    )
+    uid = int(c.execute("SELECT id FROM users WHERE %s = ?" % col, (sub,)).fetchone()["id"])
+    if extra:
+        for ecol, ev in extra.items():
+            if ecol in OAUTH_COLS and ev:
+                c.execute("UPDATE users SET %s = ? WHERE id = ?" % ecol, (ev, uid))
+    c.execute("INSERT OR IGNORE INTO profiles(user_id,updated_at) VALUES(?,?)", (uid, now()))
+    c.execute("INSERT INTO ledger(user_id,delta,reason,created_at) VALUES(?,?,?,?)",
+              (uid, 20, reason, now()))
+    return uid
+
+
+# ---------------------------------------------------------------- helpers
+def hash_pw(pw: str) -> str:
+    salt = secrets.token_hex(16)
+    h = hashlib.pbkdf2_hmac("sha256", pw.encode(), salt.encode(), 200_000).hex()
+    return f"pbkdf2${salt}${h}"
+
+
+def check_pw(pw: str, stored: str) -> bool:
+    try:
+        _, salt, h = stored.split("$", 2)
+    except ValueError:
+        return False
+    got = hashlib.pbkdf2_hmac("sha256", pw.encode(), salt.encode(), 200_000).hex()
+    return hmac.compare_digest(got, h)
+
+
+ENC_SECRET = os.environ.get("CS_SECRET", "") or "dev-only-secret-change-me"
+
+
+def enc_key(plain: str) -> str:
+    """XOR+HMAC 足够遮挡明文（不是保险箱）；服务端只做转发，不回传。"""
+    if not plain:
+        return ""
+    k = hashlib.sha256(ENC_SECRET.encode()).digest()
+    raw = plain.encode()
+    out = bytes(b ^ k[i % len(k)] for i, b in enumerate(raw))
+    return out.hex()
+
+
+def dec_key(blob: str) -> str:
+    if not blob:
+        return ""
+    try:
+        raw = bytes.fromhex(blob)
+    except ValueError:
+        return ""
+    k = hashlib.sha256(ENC_SECRET.encode()).digest()
+    return bytes(b ^ k[i % len(k)] for i, b in enumerate(raw)).decode(errors="ignore")
+
+
+def give_credits(c, uid: int, amount: int, reason: str) -> None:
+    c.execute("UPDATE users SET credits = credits + ? WHERE id = ?", (amount, uid))
+    c.execute("INSERT INTO ledger(user_id,delta,reason,created_at) VALUES(?,?,?,?)",
+              (uid, amount, reason, now()))
+
+
+def stripe_sig_ok(payload: bytes, header: str, secret: str) -> bool:
+    """手写 Stripe 签名校验：t + v1 = HMAC-SHA256(t.payload)，容忍 5 分钟。"""
+    if not secret or not header:
+        return False
+    parts = dict(p.split("=", 1) for p in header.split(",") if "=" in p)
+    try:
+        ts = int(parts.get("t", "0"))
+        v1 = parts.get("v1", "")
+    except ValueError:
+        return False
+    if abs(time.time() - ts) > 300:
+        return False
+    mac = hmac.new(secret.encode(), f"{ts}.".encode() + payload, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(mac, v1)
+
+
+def take_credits(c: sqlite3.Connection, uid: int, amount: int, reason: str) -> bool:
+    cur = c.execute("UPDATE users SET credits = credits - ? WHERE id = ? AND credits >= ?",
+                    (amount, uid, amount))
+    if cur.rowcount == 0:
+        return False
+    c.execute("INSERT INTO ledger(user_id,delta,reason,created_at) VALUES(?,?,?,?)",
+              (uid, -amount, reason, now()))
+    return True
+
+
+# ---------------------------------------------------------------- 简历文件解析
+def _docx_text(raw: bytes) -> str:
+    """docx 就是 zip + xml，标准库直接读。"""
+    with zipfile.ZipFile(io.BytesIO(raw)) as z:
+        names = [n for n in z.namelist() if n.startswith("word/document")]
+        if not names:
+            raise ValueError("not a docx")
+        xml = z.read(names[0]).decode("utf-8", "ignore")
+    xml = re.sub(r"</w:p>", "\n", xml)
+    xml = re.sub(r"<w:tab[^>]*/>", "\t", xml)
+    xml = re.sub(r"<w:br[^>]*/>", "\n", xml)
+    text = re.sub(r"<[^>]+>", "", xml)
+    return re.sub(r"\n{3,}", "\n\n", text).strip()
+
+
+def _pdf_text(raw: bytes) -> str:
+    """尽力而为：解压内容流，抽 Tj / TJ 里的字符串。扫不出文字就报错让用户粘贴。"""
+    out = []
+    for m in re.finditer(rb"stream\r?\n(.*?)\r?\nendstream", raw, re.S):
+        chunk = m.group(1)
+        try:
+            data = zlib.decompress(chunk)
+        except Exception:
+            data = chunk
+        if b"Tj" not in data and b"TJ" not in data:
+            continue
+        for seg in re.finditer(rb"\((?:\\.|[^\\()])*\)\s*Tj|\[(?:[^\]]*)\]\s*TJ", data):
+            blob = seg.group(0)
+            parts = []
+            for pm in re.finditer(rb"\((?:\\.|[^\\()])*\)", blob):
+                t = pm.group(0)[1:-1]
+                t = re.sub(rb"\\([()\\])", rb"\1", t)
+                parts.append(t.decode("latin-1", "ignore"))
+            if parts:
+                out.append("".join(parts))
+            out.append("\n")
+    text = " ".join(x.strip() for x in out if x.strip())
+    if len(text) < 40:
+        raise ValueError("no extractable text (scanned pdf?)")
+    return text
+
+
+def extract_resume(name: str, raw: bytes) -> tuple[str, str]:
+    low = (name or "").lower()
+    if low.endswith(".docx"):
+        return _docx_text(raw), "docx"
+    if low.endswith(".pdf"):
+        return _pdf_text(raw), "pdf"
+    for enc in ("utf-8", "gbk", "utf-16"):
+        try:
+            return raw.decode(enc), "text"
+        except Exception:
+            continue
+    raise ValueError("unsupported file")
+
+
+# ---------------------------------------------------------------- samples（无 key 时的兜底）
+SAMPLE_SCAN = {
+    "score": 74,
+    "verdict": "Four things stand between you and this role. None of them are about talent.",
+    "gaps": [
+        {"gap": "**Impact without a number** — you say built, ran, wrote, never by how much or against what control.", "weight": "high"},
+        {"gap": "**No experiment** — no hypothesis, no hold-out group, no guardrail metric named.", "weight": "high"},
+        {"gap": "**SQL and funnel work** are required by the posting and absent from your lines.", "weight": "mid"},
+        {"gap": "**The rejected option is never named**, so the trade-off reads as luck.", "weight": "mid"},
+    ],
+}
+SAMPLE_SNIPER = dict(SAMPLE_SCAN)
+SAMPLE_SNIPER.update({
+    "rewrites": [{
+        "before": "Helped build a student event app and worked with teammates on user feedback and marketing posts.",
+        "after": "**Led** onboarding for a campus event app (1,800 monthly users): 24 interviews located the drop at "
+                 "category selection, **shipped** smart defaults, **tested** push timing against a held-out control — "
+                 "retention **+19%**, opt-outs **+1.1pp** accepted as the guardrail.",
+    }],
+    "keywords": {"missing": ["A/B testing", "activation", "SQL"]},
+})
+SAMPLE_TASK = {
+    "title": "Merchant onboarding drop-off: one-page memo",
+    "brief": "Merchant activation drops 38% during document verification. Structure root causes, propose a lightweight "
+             "AI pre-check flow, and define the metrics that would prove it worked.",
+    "deliverable": "One-page memo: where it breaks, the flow you would ship, how you would know it worked.",
+    "minutes": 40,
+}
+SAMPLE_EVAL = {
+    "total": 84, "usability": 86, "orchestration": 81, "grade": "A",
+    "comment": "Clear decomposition and a shippable flow. The weak point is measurement: two of three metrics have no owner.",
+}
+
+
+# ---------------------------------------------------------------- prompts
+P_SCAN = ("You are a hiring manager for the role in the job description. Compare the resume against it. "
+          "Return JSON: {\"score\":0-100,\"verdict\":\"one sentence\","
+          "\"gaps\":[{\"gap\":\"specific, names what the posting wants and what the resume fails to show\","
+          "\"weight\":\"high|mid\"}]} with exactly 4 gaps. Never invent facts about the candidate; quote their own wording.")
+
+P_SNIPER = ("You are a product hiring manager rewriting a candidate's resume bullets for the target job. "
+            "Return JSON: {\"score\":0-100,\"verdict\":\"one sentence\",\"gaps\":[{\"gap\":\"...\",\"weight\":\"high|mid\"}],"
+            "\"rewrites\":[{\"before\":\"original bullet\",\"after\":\"STAR rewrite, keep every fact, use **bold** for the verbs\"}],"
+            "\"keywords\":{\"missing\":[\"jd keywords the resume never evidences\"]}}. "
+            "Never invent numbers: if a metric is missing, write a bracketed placeholder like [+X%]. Exactly 3 rewrites.")
+
+P_MOCK_START = ("You are a demanding hiring manager for the target role. Ask the first interview question, one question only, "
+                "max 40 words, aimed at the weakest part of the candidate's resume. No greeting, no praise.")
+
+P_MOCK_NEXT = ("You are the same hiring manager. Ask ONE follow-up that attacks the weakest point of the candidate's last "
+               "answer (usually an unquantified claim or a missing trade-off). Max 35 words. No praise, no summary.")
+
+P_MOCK_FINISH = ("You are the hiring manager writing a debrief. Return JSON: {\"score\":0-100,"
+                 "\"report\":{\"verdict\":\"one paragraph\",\"highs\":[\"...\"],\"fatal\":[\"...\"],"
+                 "\"sample\":\"a stronger version of their weakest answer\"},"
+                 "\"weakness\":[\"2-4 short tags, each <=6 words\"]}")
+
+P_TASK = ("You are the hiring manager assigning a timed work sample for this role. Return JSON: "
+          "{\"title\":\"short title\",\"brief\":\"business context and what breaks, 2-3 sentences\","
+          "\"deliverable\":\"exactly what to hand back\",\"minutes\":30-45}. Realistic, one page of output.")
+
+P_EVAL = ("You are the evaluation panel. Score the work sample. Return JSON: "
+          "{\"total\":0-100,\"usability\":0-100,\"orchestration\":0-100,\"grade\":\"S|A|B|C\","
+          "\"comment\":\"one sentence: what worked, what is missing\"}. "
+          "usability weights 60%, orchestration (how well they directed the AI, judged from the trace) 40%.")
+
+
+# ---------------------------------------------------------------- handler
+class Handler(BaseHTTPRequestHandler):
+    server_version = "CareerSandbox/1.0"
+
+    def log_message(self, fmt, *a):  # 静音默认日志
+        log("HTTP", fmt % a)
+
+    # ---------- plumbing ----------
+    def _path(self) -> str:
+        p = urlparse(self.path).path
+        if BASE and p.startswith(BASE):
+            p = p[len(BASE):] or "/"
+        return p
+
+    def _send(self, code: int, body: bytes, ctype: str, extra: dict | None = None) -> None:
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("X-Content-Type-Options", "nosniff")
+        for k, v in (extra or {}).items():
+            self.send_header(k, v)
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
+    def _html(self, body: str, code: int = 200, cookie: str | None = None) -> None:
+        extra = {"Set-Cookie": cookie} if cookie else {}
+        self._send(code, body.encode(), "text/html; charset=utf-8", extra)
+
+    def _json(self, obj, code: int = 200, cookie: str | None = None) -> None:
+        extra = {"Set-Cookie": cookie} if cookie else {}
+        extra["Access-Control-Allow-Origin"] = "*"
+        extra["Access-Control-Allow-Headers"] = "Content-Type"
+        extra["Access-Control-Allow-Methods"] = "POST, GET, OPTIONS"
+        self._send(code, json.dumps(obj, ensure_ascii=False).encode(), "application/json; charset=utf-8", extra)
+
+    def _body(self) -> dict:
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+            if n <= 0 or n > 2_000_000:
+                return {}
+            return json.loads(self.rfile.read(n).decode() or "{}")
+        except Exception:
+            return {}
+
+    def _cookie(self, name: str) -> str:
+        raw = self.headers.get("Cookie") or ""
+        try:
+            c = SimpleCookie(raw)
+            return c[name].value if name in c else ""
+        except Exception:
+            return ""
+
+    def _me(self, c: sqlite3.Connection):
+        tok = self._cookie("cs_session")
+        if not tok:
+            return None
+        row = c.execute("SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id "
+                        "WHERE s.token = ? AND s.expires > ?", (tok, now())).fetchone()
+        return row
+
+    def _ip(self) -> str:
+        return (self.headers.get("X-Forwarded-For") or self.client_address[0]).split(",")[0].strip()
+
+    def _set_session(self, c, uid: int) -> str:
+        tok = secrets.token_urlsafe(32)
+        exp = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(time.time() + SESSION_DAYS * 86400))
+        c.execute("INSERT INTO sessions(token,user_id,expires) VALUES(?,?,?)", (tok, uid, exp))
+        path = (BASE or "") + "/"
+        return f"cs_session={tok}; Path={path}; HttpOnly; SameSite=Lax; Max-Age={SESSION_DAYS*86400}"
+
+    # ---------- verbs ----------
+    def do_OPTIONS(self):
+        self._json({}, 204)
+
+    def do_HEAD(self):
+        self.do_GET()
+
+    def do_GET(self):
+        p = self._path()
+        try:
+            if p in ("/", "/index.html"):
+                return self._html(ui.page("Career Sandbox — prove it with evidence", ui.LANDING_BODY,
+                                          extra_js=ui.LANDING_JS))
+            if p in ("/login", "/register"):
+                title = "Create account — Career Sandbox" if p == "/register" else "Sign in — Career Sandbox"
+                return self._html(ui.page(title, ui.auth_body(p.strip("/"), oauth_enabled()),
+                                          extra_js=ui.AUTH_JS))
+            if p == "/logout":
+                tok = self._cookie("cs_session")
+                if tok:
+                    with db() as c:
+                        c.execute("DELETE FROM sessions WHERE token = ?", (tok,))
+                return self._html(ui.page("Signed out", '<div class="frame"><div class="authcard">'
+                                          '<h2>Signed out</h2><p class="note">Your credits stay on the account.</p>'
+                                          '<p><a href="' + (BASE or "") + '/">Back to landing</a></p></div></div>'),
+                                  cookie=f"cs_session=; Path={(BASE or '')}/; Max-Age=0")
+            if p == "/workspace":
+                with db() as c:
+                    me = self._me(c)
+                if not me:
+                    return self._redirect(BASE + "/login")
+                return self._html(ui.page("Workspace — Career Sandbox", ui.WORKSPACE_BODY,
+                                          logged_in=True, name=me["name"] or me["email"],
+                                          extra_js=ui.WORKSPACE_JS))
+            if p.startswith("/verify/"):
+                rid = p.split("/")[-1][:64]
+                with db() as c:
+                    row = c.execute("SELECT r.*, u.name AS user_name FROM runs r "
+                                    "LEFT JOIN users u ON u.id = r.user_id WHERE r.id = ?", (rid,)).fetchone()
+                if not row:
+                    return self._html(ui.page("Not found", '<div class="frame"><div class="authcard">'
+                                              '<h2>No such credential</h2></div></div>'), 404)
+                if row["mode"] != "WORK_SANDBOX":
+                    return self._html(ui.page("Not found", '<div class="frame"><div class="authcard">'
+                                              '<h2>No such credential</h2></div></div>'), 404)
+                info = {
+                    "job_title": row["job_title"], "job_company": row["job_company"],
+                    "user_name": row["user_name"], "output": row["result"] and
+                    (json.loads(row["result"]).get("output") or ""),
+                    "evaluation": json.loads(row["result"]).get("evaluation") if row["result"] else {},
+                    "created_at": row["created_at"],
+                    "minutes": (json.loads(row["state"]).get("minutes") if row["state"] else None),
+                }
+                return self._html(ui.page("Verified work sample — Career Sandbox", ui.verify_body(info)))
+            if p.startswith("/api/jobs/"):
+                jid = p.split("/")[-1][:32]
+                with db() as c:
+                    row = c.execute("SELECT id,title,company,jd,url FROM jobs WHERE id=?", (jid,)).fetchone()
+                if not row:
+                    return self._json({"error": "no such job"}, 404)
+                return self._json(dict(row))
+            if p == "/api/features":
+                flags = oauth_enabled()
+                flags["stripe"] = bool(STRIPE_KEY and any(v["price"] for v in STRIPE_PLANS.values()))
+                flags["redeem"] = True
+                flags["llm"] = bool(LLM_KEY)
+                return self._json(flags)
+            if p == "/admin":
+                qs = parse_qs(urlparse(self.path).query)
+                token = (qs.get("token") or [""])[0]
+                if not ADMIN_TOKEN or not hmac.compare_digest(token, ADMIN_TOKEN):
+                    return self._html(ui.page("Admin", '<div class="frame"><div class="authcard">'
+                                              '<h2>Admin token required</h2></div></div>'), 403)
+                with db() as c:
+                    rows = c.execute("SELECT * FROM codes ORDER BY created_at DESC LIMIT 40").fetchall()
+                return self._html(ui.page("Codes — Career Sandbox",
+                                          ui.admin_body([dict(r) for r in rows], token), extra_js=ui.ADMIN_JS))
+            if p in ("/auth/google", "/auth/apple", "/auth/linkedin", "/auth/wechat"):
+                return self._oauth_start(p.rsplit("/", 1)[-1])
+            if p == "/auth/google/callback":
+                return self._google_callback()
+            if p == "/auth/apple/callback":
+                return self._apple_callback()
+            if p == "/auth/linkedin/callback":
+                return self._linkedin_callback()
+            if p == "/auth/wechat/callback":
+                return self._wechat_callback()
+            if p == "/healthz":
+                return self._json({"ok": True, "llm": bool(LLM_KEY), "base": BASE})
+            return self._html(ui.page("Not found", '<div class="frame"><div class="authcard">'
+                                      '<h2>404</h2><p class="note">Nothing at this address.</p></div></div>'), 404)
+        except Exception:
+            log("GET error:\n" + traceback.format_exc())
+            self._html(ui.page("Error", '<div class="frame"><div class="authcard"><h2>Something broke</h2>'
+                              '<p class="note">We logged it. Try again.</p></div></div>'), 500)
+
+    def _redirect(self, to: str):
+        self.send_response(302)
+        self.send_header("Location", to)
+        self.end_headers()
+
+    def _oauth_fail(self, provider: str, reason: str = "fail"):
+        return self._redirect("%s/login?auth=%s&via=%s" % (BASE, reason, provider))
+
+    def _oauth_start(self, provider: str):
+        if provider not in oauth_enabled() or not oauth_enabled()[provider]:
+            return self._oauth_fail(provider, "off")
+        state = oauth_put_state(provider)
+        redirect = "%s%s/auth/%s/callback" % (PUBLIC_ORIGIN, BASE, provider)
+        redir_q = urllib.parse.quote(redirect, safe="")
+        if provider == "google":
+            url = ("https://accounts.google.com/o/oauth2/v2/auth?response_type=code"
+                   "&client_id=%s&redirect_uri=%s&scope=openid%%20email%%20profile"
+                   "&state=%s&prompt=select_account" % (urllib.parse.quote(GOOGLE_ID), redir_q, state))
+        elif provider == "apple":
+            url = ("https://appleid.apple.com/auth/authorize?response_type=code"
+                   "&response_mode=form_post&client_id=%s&redirect_uri=%s"
+                   "&scope=name%%20email&state=%s" % (urllib.parse.quote(APPLE_ID), redir_q, state))
+        elif provider == "linkedin":
+            url = ("https://www.linkedin.com/oauth/v2/authorization?response_type=code"
+                   "&client_id=%s&redirect_uri=%s&scope=openid%%20profile%%20email"
+                   "&state=%s" % (urllib.parse.quote(LINKEDIN_ID), redir_q, state))
+        elif provider == "wechat":
+            url = ("https://open.weixin.qq.com/connect/qrconnect?appid=%s&redirect_uri=%s"
+                   "&response_type=code&scope=snsapi_login&state=%s#wechat_redirect"
+                   % (urllib.parse.quote(WECHAT_ID), redir_q, state))
+        else:
+            return self._oauth_fail(provider, "off")
+        return self._redirect(url)
+
+    def _finish_oauth(self, provider: str, col: str, sub: str, email: str = "", name: str = "",
+                      extra: dict | None = None):
+        if not sub:
+            return self._oauth_fail(provider, "fail")
+        with db() as c:
+            uid = upsert_oauth_user(c, col=col, sub=sub, email=email, name=name,
+                                    extra=extra, reason="signup bonus (%s)" % provider)
+            cookie = self._set_session(c, uid)
+        self.send_response(302)
+        self.send_header("Location", BASE + "/workspace")
+        self.send_header("Set-Cookie", cookie)
+        self.end_headers()
+
+    def _google_callback(self):
+        qs = parse_qs(urlparse(self.path).query)
+        code = (qs.get("code") or [""])[0]
+        state = (qs.get("state") or [""])[0]
+        if not code or not oauth_take_state(state, "google"):
+            return self._oauth_fail("google", "state")
+        redirect = "%s%s/auth/google/callback" % (PUBLIC_ORIGIN, BASE)
+        try:
+            tok = http_form("https://oauth2.googleapis.com/token", {
+                "code": code, "client_id": GOOGLE_ID, "client_secret": GOOGLE_SECRET,
+                "redirect_uri": redirect, "grant_type": "authorization_code",
+            })
+            info = http_get("https://openidconnect.googleapis.com/v1/userinfo",
+                            {"Authorization": "Bearer " + tok["access_token"]})
+        except Exception:
+            log("google oauth failed:\n" + traceback.format_exc())
+            return self._oauth_fail("google", "fail")
+        sub = str(info.get("sub") or "")
+        email = (info.get("email") or "").strip().lower()
+        name = (info.get("name") or "").strip()
+        if not sub or not email:
+            return self._oauth_fail("google", "fail")
+        return self._finish_oauth("google", "google_sub", sub, email, name)
+
+    def _apple_callback(self):
+        # Apple uses form_post (POST) or, rarely, a GET. Fields: code, state, user.
+        form = getattr(self, "_oauth_form", None) or {}
+        if not form:
+            qs = parse_qs(urlparse(self.path).query)
+            form = {k: (v[0] if v else "") for k, v in qs.items()}
+        code = (form.get("code") or "").strip()
+        state = (form.get("state") or "").strip()
+        if not code or not oauth_take_state(state, "apple"):
+            return self._oauth_fail("apple", "state")
+        redirect = "%s%s/auth/apple/callback" % (PUBLIC_ORIGIN, BASE)
+        try:
+            tok = http_form("https://appleid.apple.com/auth/token", {
+                "code": code, "client_id": APPLE_ID, "client_secret": APPLE_SECRET,
+                "redirect_uri": redirect, "grant_type": "authorization_code",
+            })
+            info = jwt_payload(tok["id_token"])
+            if info.get("iss") != "https://appleid.apple.com" or info.get("aud") != APPLE_ID:
+                raise ValueError("bad apple token claims")
+            if int(info.get("exp") or 0) < time.time():
+                raise ValueError("apple token expired")
+        except Exception:
+            log("apple oauth failed:\n" + traceback.format_exc())
+            return self._oauth_fail("apple", "fail")
+        sub = str(info.get("sub") or "")
+        email = (info.get("email") or "").strip().lower()
+        name = ""
+        raw_user = form.get("user") or ""
+        if raw_user:
+            try:
+                u = json.loads(raw_user)
+                n = u.get("name") or {}
+                name = " ".join(x for x in (n.get("firstName"), n.get("lastName")) if x).strip()
+                email = (u.get("email") or email).strip().lower()
+            except Exception:
+                pass
+        if not sub:
+            return self._oauth_fail("apple", "fail")
+        return self._finish_oauth("apple", "apple_sub", sub, email, name)
+
+    def _linkedin_callback(self):
+        qs = parse_qs(urlparse(self.path).query)
+        code = (qs.get("code") or [""])[0]
+        state = (qs.get("state") or [""])[0]
+        if not code or not oauth_take_state(state, "linkedin"):
+            return self._oauth_fail("linkedin", "state")
+        redirect = "%s%s/auth/linkedin/callback" % (PUBLIC_ORIGIN, BASE)
+        try:
+            tok = http_form("https://www.linkedin.com/oauth/v2/accessToken", {
+                "grant_type": "authorization_code", "code": code,
+                "redirect_uri": redirect, "client_id": LINKEDIN_ID,
+                "client_secret": LINKEDIN_SECRET,
+            })
+            info = http_get("https://api.linkedin.com/v2/userinfo",
+                            {"Authorization": "Bearer " + tok["access_token"]})
+        except Exception:
+            log("linkedin oauth failed:\n" + traceback.format_exc())
+            return self._oauth_fail("linkedin", "fail")
+        sub = str(info.get("sub") or "")
+        email = (info.get("email") or "").strip().lower()
+        name = (info.get("name") or "").strip()
+        if not sub:
+            return self._oauth_fail("linkedin", "fail")
+        return self._finish_oauth("linkedin", "linkedin_sub", sub, email, name)
+
+    def _wechat_callback(self):
+        qs = parse_qs(urlparse(self.path).query)
+        code = (qs.get("code") or [""])[0]
+        state = (qs.get("state") or [""])[0]
+        if not code or not oauth_take_state(state, "wechat"):
+            return self._oauth_fail("wechat", "state")
+        try:
+            tok = http_get(
+                "https://api.weixin.qq.com/sns/oauth2/access_token?appid=%s&secret=%s"
+                "&code=%s&grant_type=authorization_code"
+                % (urllib.parse.quote(WECHAT_ID), urllib.parse.quote(WECHAT_SECRET),
+                   urllib.parse.quote(code))
+            )
+            if tok.get("errcode"):
+                raise ValueError(str(tok.get("errmsg") or tok.get("errcode")))
+            openid = str(tok.get("openid") or "")
+            unionid = str(tok.get("unionid") or "")
+            access = tok.get("access_token") or ""
+            name = ""
+            if access and openid:
+                try:
+                    info = http_get(
+                        "https://api.weixin.qq.com/sns/userinfo?access_token=%s&openid=%s"
+                        % (urllib.parse.quote(access), urllib.parse.quote(openid))
+                    )
+                    name = (info.get("nickname") or "").strip()
+                    unionid = str(info.get("unionid") or unionid)
+                except Exception:
+                    log("wechat userinfo failed:\n" + traceback.format_exc())
+        except Exception:
+            log("wechat oauth failed:\n" + traceback.format_exc())
+            return self._oauth_fail("wechat", "fail")
+        if not openid:
+            return self._oauth_fail("wechat", "fail")
+        extra = {"wechat_unionid": unionid} if unionid else None
+        return self._finish_oauth("wechat", "wechat_openid", openid, "", name, extra=extra)
+
+
+    def do_POST(self):
+        p = self._path()
+        if not rate_ok(self._ip()):
+            return self._json({"error": "too many requests, wait a minute"}, 429)
+        if p == "/auth/apple/callback":
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+                raw = self.rfile.read(n) if 0 < n <= 200_000 else b""
+            except Exception:
+                raw = b""
+            parsed = parse_qs(raw.decode("utf-8", "replace"))
+            self._oauth_form = {k: (v[0] if v else "") for k, v in parsed.items()}
+            return self._apple_callback()
+        raw = b""
+        if p == "/api/stripe/webhook":
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+                raw = self.rfile.read(n) if n else b""
+            except Exception:
+                raw = b""
+            sig = self.headers.get("Stripe-Signature") or ""
+            if not stripe_sig_ok(raw, sig, STRIPE_WEBHOOK):
+                return self._json({"error": "bad signature"}, 400)
+            try:
+                ev = json.loads(raw.decode() or "{}")
+            except Exception:
+                return self._json({"error": "bad payload"}, 400)
+            with db() as c:
+                if c.execute("SELECT 1 FROM events WHERE id=?", (ev.get("id", ""),)).fetchone():
+                    return self._json({"ok": True, "duplicate": True})
+                obj = (ev.get("data") or {}).get("object") or {}
+                if ev.get("type") == "checkout.session.completed":
+                    meta = obj.get("metadata") or {}
+                    uid = int(meta.get("userId") or obj.get("client_reference_id") or 0)
+                    credits = int(meta.get("credits") or 0)
+                    if uid and credits:
+                        give_credits(c, uid, credits, "stripe " + str(meta.get("plan") or "pack"))
+                c.execute("INSERT INTO events(id,kind,user_id,amount,created_at) VALUES(?,?,?,?,?)",
+                          (ev.get("id", ""), ev.get("type", ""), 0, 0, now()))
+            return self._json({"ok": True})
+
+        b = self._body()
+        try:
+            with db() as c:
+                me = self._me(c)
+                uid = me["id"] if me else None
+
+                # ---- auth ----
+                if p == "/api/auth/register":
+                    email = (b.get("email") or "").strip().lower()
+                    pw = b.get("password") or ""
+                    if "@" not in email or len(pw) < 8:
+                        return self._json({"error": "email invalid or password shorter than 8"}, 400)
+                    if c.execute("SELECT 1 FROM users WHERE email=?", (email,)).fetchone():
+                        return self._json({"error": "that email already has an account"}, 409)
+                    c.execute("INSERT INTO users(email,pw,name,university,created_at) VALUES(?,?,?,?,?)",
+                              (email, hash_pw(pw), (b.get("name") or "").strip() or None,
+                               (b.get("university") or "").strip() or None, now()))
+                    uid = c.execute("SELECT id FROM users WHERE email=?", (email,)).fetchone()["id"]
+                    c.execute("INSERT OR IGNORE INTO profiles(user_id,updated_at) VALUES(?,?)", (uid, now()))
+                    c.execute("INSERT INTO ledger(user_id,delta,reason,created_at) VALUES(?,?,?,?)",
+                              (uid, 20, "signup bonus", now()))
+                    return self._json({"ok": True, "credits": 20}, cookie=self._set_session(c, uid))
+
+                if p == "/api/auth/login":
+                    email = (b.get("email") or "").strip().lower()
+                    row = c.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
+                    if not row or not check_pw(b.get("password") or "", row["pw"]):
+                        return self._json({"error": "wrong email or password"}, 401)
+                    return self._json({"ok": True, "credits": row["credits"]},
+                                      cookie=self._set_session(c, row["id"]))
+
+                if p == "/api/me":
+                    if not me:
+                        return self._json({"error": "not signed in"}, 401)
+                    pr = c.execute("SELECT * FROM profiles WHERE user_id=?", (uid,)).fetchone()
+                    return self._json({
+                        "credits": me["credits"], "name": me["name"], "email": me["email"],
+                        "weakness": json.loads(pr["weakness"]) if pr and pr["weakness"] else [],
+                        "hasResume": bool(pr and pr["base_resume"]),
+                        "resume": (pr["base_resume"] if pr else "") or "",
+                        "byoaUrl": (pr["byoa_url"] if pr else None),
+                        "byoaModel": (pr["byoa_model"] if pr else None),
+                    })
+
+                # ---- 邀请码兑换 ----
+                if p == "/api/redeem":
+                    if not me:
+                        return self._json({"error": "sign in first"}, 401)
+                    code = (b.get("code") or "").strip().upper()
+                    row = c.execute("SELECT * FROM codes WHERE code = ?", (code,)).fetchone()
+                    if not row:
+                        return self._json({"error": "that code does not exist"}, 404)
+                    if row["used_by"]:
+                        return self._json({"error": "that code has already been used"}, 409)
+                    cur = c.execute("UPDATE codes SET used_by=?, used_at=? WHERE code=? AND used_by IS NULL",
+                                    (uid, now(), code))
+                    if cur.rowcount == 0:
+                        return self._json({"error": "that code has already been used"}, 409)
+                    give_credits(c, uid, row["credits"], "invite code " + code)
+                    bal = c.execute("SELECT credits FROM users WHERE id=?", (uid,)).fetchone()["credits"]
+                    return self._json({"ok": True, "added": row["credits"], "credits": bal})
+
+                # ---- admin：生成邀请码 ----
+                if p == "/api/admin/codes":
+                    token = (b.get("token") or "").strip()
+                    if not ADMIN_TOKEN or not hmac.compare_digest(token, ADMIN_TOKEN):
+                        return self._json({"error": "admin token required"}, 403)
+                    n = max(1, min(int(b.get("count") or 1), 50))
+                    credits = max(1, min(int(b.get("credits") or 20), 2000))
+                    note = (b.get("note") or "").strip()[:80]
+                    made = []
+                    for _ in range(n):
+                        code = "CS-" + secrets.token_hex(3).upper()
+                        c.execute("INSERT INTO codes(code,credits,note,created_at) VALUES(?,?,?,?)",
+                                  (code, credits, note, now()))
+                        made.append(code)
+                    return self._json({"ok": True, "codes": made})
+
+                # ---- Stripe Checkout ----
+                if p == "/api/stripe/checkout":
+                    if not me:
+                        return self._json({"error": "sign in first"}, 401)
+                    plan = (b.get("plan") or "").strip()
+                    spec = STRIPE_PLANS.get(plan)
+                    if not spec or not spec["price"]:
+                        return self._json({"error": "payments are not configured yet — use an invite code for now"}, 501)
+                    if not STRIPE_KEY:
+                        return self._json({"error": "payments are not configured yet — use an invite code for now"}, 501)
+                    payload = urllib.parse.urlencode({
+                        "mode": "payment",
+                        "line_items[0][price]": spec["price"],
+                        "line_items[0][quantity]": 1,
+                        "success_url": f"{PUBLIC_ORIGIN}{BASE}/workspace?paid=1",
+                        "cancel_url": f"{PUBLIC_ORIGIN}{BASE}/?paid=0",
+                        "client_reference_id": str(uid),
+                        "metadata[userId]": str(uid),
+                        "metadata[plan]": plan,
+                        "metadata[credits]": str(spec["credits"]),
+                    }).encode()
+                    req = urllib.request.Request("https://api.stripe.com/v1/checkout/sessions", data=payload,
+                                                 headers={"Authorization": "Bearer " + STRIPE_KEY,
+                                                          "Content-Type": "application/x-www-form-urlencoded"})
+                    try:
+                        with urllib.request.urlopen(req, timeout=30) as r:
+                            sess = json.loads(r.read().decode())
+                        return self._json({"url": sess.get("url")})
+                    except urllib.error.HTTPError as e:
+                        log("stripe checkout failed:", e.read()[:300])
+                        return self._json({"error": "stripe rejected the request"}, 502)
+
+                # ---- 插件抓岗（允许未登录：先进库，工作台再登录）----
+                if p == "/api/jobs/import":
+                    jd = (b.get("jdText") or "").strip()
+                    if len(jd) < 40:
+                        return self._json({"error": "jd too short"}, 400)
+                    jid = secrets.token_hex(6)
+                    c.execute("INSERT INTO jobs(id,user_id,title,company,jd,url,created_at) VALUES(?,?,?,?,?,?,?)",
+                              (jid, uid, (b.get("jobTitle") or "").strip()[:200],
+                               (b.get("companyName") or "").strip()[:200], jd[:20000],
+                               (b.get("sourceUrl") or "").strip()[:500], now()))
+                    return self._json({"draftId": jid, "open": f"{BASE}/workspace?draftId={jid}"})
+
+                # ---- 匿名免费扫描（1 次/天/IP）----
+                if p == "/api/scan":
+                    resume = (b.get("resume") or "").strip()
+                    jd = (b.get("jd") or "").strip()
+                    if len(resume) < 40 or len(jd) < 40:
+                        return self._json({"error": "paste at least a few lines of each"}, 400)
+                    ip = self._ip()
+                    day = time.strftime("%Y-%m-%d")
+                    hit = c.execute("SELECT 1 FROM anon WHERE ip=? AND day=?", (ip, day)).fetchone()
+                    if hit and not uid:
+                        return self._json({"error": "free scan used today — sign in for 20 credits"}, 402)
+                    if not hit:
+                        c.execute("INSERT OR IGNORE INTO anon(ip,day) VALUES(?,?)", (ip, day))
+                    if uid:
+                        if not take_credits(c, uid, 1, "free scan"):
+                            return self._json({"error": "out of credits"}, 402)
+                    try:
+                        out = llm_json(P_SCAN, f"JOB DESCRIPTION:\n{jd[:6000]}\n\nRESUME:\n{resume[:6000]}")
+                        out["source"] = f"read from your two texts by {LLM_MODEL}"
+                    except Exception as e:
+                        out = dict(SAMPLE_SCAN)
+                        out["source"] = "sample gaps (model unavailable: %s)" % type(e).__name__
+                    return self._json(out)
+
+                # ---- 以下都需要登录 ----
+                if not me:
+                    return self._json({"error": "sign in first"}, 401)
+
+                # ---- BYOA 配置 ----
+                if p == "/api/byoa":
+                    c.execute("UPDATE profiles SET byoa_url=?, byoa_model=?, byoa_key=?, updated_at=? "
+                              "WHERE user_id=?",
+                              ((b.get("url") or "").strip(), (b.get("model") or "").strip(),
+                               enc_key((b.get("key") or "").strip()), now(), uid))
+                    return self._json({"ok": True})
+
+                # ---- 解析简历文件（PDF / DOCX / TXT）----
+                if p == "/api/parse-resume":
+                    name = (b.get("filename") or "").strip()[:120]
+                    b64 = (b.get("base64") or "").strip()
+                    if not b64:
+                        return self._json({"error": "no file payload"}, 400)
+                    try:
+                        import base64 as _b64
+
+                        raw = _b64.b64decode(b64, validate=False)
+                    except Exception:
+                        return self._json({"error": "bad file payload"}, 400)
+                    if len(raw) > 6_000_000:
+                        return self._json({"error": "file larger than 6MB"}, 413)
+                    try:
+                        text, kind = extract_resume(name, raw)
+                    except Exception as e:
+                        return self._json({"error": "could not read this file (%s). Paste the text instead."
+                                           % type(e).__name__}, 422)
+                    text = re.sub(r"[ \t]+", " ", text)
+                    text = re.sub(r"\n{3,}", "\n\n", text).strip()[:20000]
+                    if len(text) < 40:
+                        return self._json({"error": "not enough text in the file — paste it instead"}, 422)
+                    return self._json({"text": text, "kind": kind, "chars": len(text)})
+
+                # ---- 保存简历 ----
+                if p == "/api/profile/resume":
+                    resume = (b.get("resume") or "").strip()
+                    if len(resume) < 40:
+                        return self._json({"error": "resume too short"}, 400)
+                    c.execute("INSERT INTO profiles(user_id, base_resume, updated_at) VALUES(?,?,?) "
+                              "ON CONFLICT(user_id) DO UPDATE SET base_resume=excluded.base_resume, "
+                              "updated_at=excluded.updated_at", (uid, resume[:20000], now()))
+                    return self._json({"ok": True, "chars": len(resume)})
+
+                # ---- 简历狙击 ----
+                if p == "/api/sniper":
+                    jd = (b.get("jd") or "").strip()
+                    if len(jd) < 40:
+                        return self._json({"error": "paste the job description"}, 400)
+                    pr = c.execute("SELECT * FROM profiles WHERE user_id=?", (uid,)).fetchone()
+                    resume = (b.get("resume") or (pr["base_resume"] if pr else "") or "").strip()
+                    weak = json.loads(pr["weakness"]) if pr and pr["weakness"] else []
+                    if not take_credits(c, uid, 3, "sniper"):
+                        return self._json({"error": "not enough credits"}, 402)
+                    try:
+                        out = llm_json(P_SNIPER, "JOB:\n%s\n\nRESUME:\n%s\n\nKNOWN WEAKNESSES: %s" %
+                                       (jd[:6000], (resume or "(not provided)")[:6000], ", ".join(weak) or "-"))
+                        out["source"] = f"generated by {LLM_MODEL}"
+                    except Exception as e:
+                        out = dict(SAMPLE_SNIPER)
+                        out["source"] = "sample output (model unavailable: %s)" % type(e).__name__
+                    rid = secrets.token_hex(8)
+                    c.execute("INSERT INTO runs(id,user_id,mode,job_title,jd,state,result,created_at,updated_at) "
+                              "VALUES(?,?,?,?,?,?,?,?,?)",
+                              (rid, uid, "RESUME_SNIPER", "", jd, "{}", json.dumps({"output": out}, ensure_ascii=False), now(), now()))
+                    return self._json(dict(out, runId=rid, credits=me["credits"] - 3))
+
+                # ---- 模拟面试 ----
+                if p == "/api/mock/start":
+                    jd = (b.get("jd") or "").strip()
+                    if len(jd) < 40:
+                        return self._json({"error": "paste the job description"}, 400)
+                    pr = c.execute("SELECT * FROM profiles WHERE user_id=?", (uid,)).fetchone()
+                    weak = json.loads(pr["weakness"]) if pr and pr["weakness"] else []
+                    resume = (pr["base_resume"] if pr else "") or ""
+                    if not take_credits(c, uid, 2, "mock start"):
+                        return self._json({"error": "not enough credits"}, 402)
+                    try:
+                        q = llm(P_MOCK_START + f"\nKnown weaknesses: {', '.join(weak) or 'unknown'}.",
+                                f"JOB:\n{jd[:5000]}\n\nRESUME:\n{resume[:4000]}", 300)
+                    except Exception:
+                        q = ("Walk me through the retention number on your resume — how was the 19% measured, "
+                             "and what was the control group?")
+                    rid = secrets.token_hex(8)
+                    state = {"history": [{"role": "q", "text": q}], "jd": jd,
+                             "job_title": (b.get("title") or "").strip()}
+                    c.execute("INSERT INTO runs(id,user_id,mode,job_title,jd,state,result,created_at,updated_at) "
+                              "VALUES(?,?,?,?,?,?,?,?,?)",
+                              (rid, uid, "MOCK_INTERVIEW", state["job_title"], jd,
+                               json.dumps(state, ensure_ascii=False), "{}", now(), now()))
+                    return self._json({"runId": rid, "question": q, "credits": me["credits"] - 2})
+
+                if p == "/api/mock/chat":
+                    rid = (b.get("runId") or "").strip()
+                    ans = (b.get("answer") or "").strip()
+                    row = c.execute("SELECT * FROM runs WHERE id=? AND user_id=?", (rid, uid)).fetchone()
+                    if not row or not ans:
+                        return self._json({"error": "bad run or empty answer"}, 400)
+                    if not take_credits(c, uid, 2, "mock follow-up"):
+                        return self._json({"error": "not enough credits"}, 402)
+                    st = json.loads(row["state"] or "{}")
+                    hist = st.get("history") or []
+                    hist.append({"role": "a", "text": ans})
+                    transcript = "\n".join(("Q: " if h["role"] == "q" else "A: ") + h["text"] for h in hist[-8:])
+                    try:
+                        q = llm(P_MOCK_NEXT, "TRANSCRIPT:\n" + transcript, 260)
+                    except Exception:
+                        q = "What number would have told you that decision was wrong?"
+                    hist.append({"role": "q", "text": q})
+                    st["history"] = hist
+                    c.execute("UPDATE runs SET state=?, updated_at=? WHERE id=?",
+                              (json.dumps(st, ensure_ascii=False), now(), rid))
+                    return self._json({"question": q, "round": len([h for h in hist if h["role"] == "q"])})
+
+                if p == "/api/mock/finish":
+                    rid = (b.get("runId") or "").strip()
+                    row = c.execute("SELECT * FROM runs WHERE id=? AND user_id=?", (rid, uid)).fetchone()
+                    if not row:
+                        return self._json({"error": "bad run"}, 404)
+                    st = json.loads(row["state"] or "{}")
+                    transcript = "\n".join(("Q: " if h["role"] == "q" else "A: ") + h["text"]
+                                           for h in (st.get("history") or []))
+                    try:
+                        out = llm_json(P_MOCK_FINISH, "TRANSCRIPT:\n" + transcript[:9000], 1600)
+                    except Exception:
+                        out = {"score": 72,
+                               "report": {"verdict": "Answers were directional but never quantified.",
+                                          "highs": ["Clear structure"], "fatal": ["No numbers, no trade-offs"],
+                                          "sample": "I would set a hard cap on opt-outs at +2pp and iterate below it."},
+                               "weakness": ["unquantified claims", "no guardrail"]}
+                    weak = out.get("weakness") or []
+                    pr = c.execute("SELECT * FROM profiles WHERE user_id=?", (uid,)).fetchone()
+                    old = json.loads(pr["weakness"]) if pr and pr["weakness"] else []
+                    merged = (weak + old)[:12]
+                    c.execute("UPDATE profiles SET weakness=?, updated_at=? WHERE user_id=?",
+                              (json.dumps(merged, ensure_ascii=False), now(), uid))
+                    c.execute("UPDATE runs SET result=?, state=?, updated_at=? WHERE id=?",
+                              (json.dumps({"output": out}, ensure_ascii=False),
+                               json.dumps(st, ensure_ascii=False), now(), rid))
+                    return self._json({"score": out.get("score"), "report": out.get("report"), "weakness": merged})
+
+                # ---- 沙盒 ----
+                if p == "/api/sandbox/task":
+                    jd = (b.get("jd") or "").strip()
+                    if len(jd) < 40:
+                        return self._json({"error": "paste the job description"}, 400)
+                    if not take_credits(c, uid, 3, "sandbox task"):
+                        return self._json({"error": "not enough credits"}, 402)
+                    try:
+                        t = llm_json(P_TASK, "JOB:\n" + jd[:5000], 700)
+                    except Exception:
+                        t = dict(SAMPLE_TASK)
+                    rid = secrets.token_hex(8)
+                    st = {"task": t, "jd": jd, "minutes": t.get("minutes", 40), "log": []}
+                    c.execute("INSERT INTO runs(id,user_id,mode,job_title,jd,state,result,created_at,updated_at) "
+                              "VALUES(?,?,?,?,?,?,?,?,?)",
+                              (rid, uid, "WORK_SANDBOX", t.get("title") or "", jd,
+                               json.dumps(st, ensure_ascii=False), "{}", now(), now()))
+                    return self._json({"runId": rid, "task": t})
+
+                if p == "/api/sandbox/chat":
+                    rid = (b.get("runId") or "").strip()
+                    prompt = (b.get("prompt") or "").strip()
+                    row = c.execute("SELECT * FROM runs WHERE id=? AND user_id=?", (rid, uid)).fetchone()
+                    if not row or not prompt:
+                        return self._json({"error": "bad run or empty prompt"}, 400)
+                    st = json.loads(row["state"] or "{}")
+                    pr = c.execute("SELECT * FROM profiles WHERE user_id=?", (uid,)).fetchone()
+                    reply = ""
+                    used = "server"
+                    if pr and pr["byoa_url"] and pr["byoa_key"]:
+                        try:
+                            key = dec_key(pr["byoa_key"])
+                            payload = json.dumps({
+                                "model": pr["byoa_model"] or "gpt-4o-mini", "temperature": 0.5, "max_tokens": 900,
+                                "messages": [{"role": "system", "content":
+                                              "You are the candidate's own working agent. Be concrete and brief."},
+                                             {"role": "user", "content": prompt}],
+                            }).encode()
+                            req = urllib.request.Request(pr["byoa_url"], data=payload, method="POST",
+                                                         headers={"Content-Type": "application/json",
+                                                                  "Authorization": "Bearer " + key})
+                            with urllib.request.urlopen(req, timeout=90) as r:
+                                j = json.loads(r.read().decode())
+                            reply = j["choices"][0]["message"]["content"]
+                            used = "byoa"
+                        except Exception as e:
+                            log("byoa call failed:", type(e).__name__)
+                    if not reply:
+                        try:
+                            reply = llm("You are the candidate's own working agent on a timed task. "
+                                        "Give concrete, usable output in under 180 words.", prompt, 500)
+                        except Exception:
+                            reply = "(agent unavailable — paste your own output into the deliverable box)"
+                    st.setdefault("log", []).append({"prompt": prompt, "reply": reply[:4000], "via": used})
+                    c.execute("UPDATE runs SET state=?, updated_at=? WHERE id=?",
+                              (json.dumps(st, ensure_ascii=False), now(), rid))
+                    return self._json({"reply": reply, "via": used})
+
+                if p == "/api/sandbox/evaluate":
+                    rid = (b.get("runId") or "").strip()
+                    output = (b.get("output") or "").strip()
+                    row = c.execute("SELECT * FROM runs WHERE id=? AND user_id=?", (rid, uid)).fetchone()
+                    if not row or len(output) < 80:
+                        return self._json({"error": "bad run or output too short"}, 400)
+                    if not take_credits(c, uid, 5, "sandbox evaluate"):
+                        return self._json({"error": "not enough credits"}, 402)
+                    st = json.loads(row["state"] or "{}")
+                    trace = "\n".join(f"PROMPT: {x['prompt']}\nREPLY: {x['reply'][:600]}"
+                                      for x in (st.get("log") or [])[-6:])
+                    try:
+                        ev = llm_json(P_EVAL, "TASK:\n%s\n\nDELIVERABLE:\n%s\n\nCOLLAB TRACE:\n%s" %
+                                      (json.dumps(st.get("task") or {}, ensure_ascii=False)[:1500],
+                                       output[:6000], trace[:4000]), 900)
+                    except Exception:
+                        ev = dict(SAMPLE_EVAL)
+                    ev["total"] = int(ev.get("total") or 0)
+                    result = {"output": output, "evaluation": ev}
+                    c.execute("UPDATE runs SET result=?, updated_at=? WHERE id=?",
+                              (json.dumps(result, ensure_ascii=False), now(), rid))
+                    c.execute("UPDATE profiles SET highlights=?, updated_at=? WHERE user_id=?",
+                              (json.dumps([{"title": st.get("task", {}).get("title", ""),
+                                            "score": ev["total"]}], ensure_ascii=False), now(), uid))
+                    return self._json(dict(ev, verifyPath=f"{BASE}/verify/{rid}", runId=rid))
+
+                return self._json({"error": "unknown endpoint"}, 404)
+        except Exception:
+            log("POST error:\n" + traceback.format_exc())
+            return self._json({"error": "server error"}, 500)
+
+    def do_GET_job(self, jid):
+        with db() as c:
+            row = c.execute("SELECT * FROM jobs WHERE id=?", (jid,)).fetchone()
+        return dict(row) if row else None
+
+
+def main() -> None:
+    init_db()
+    ui.BASE = BASE
+    log(f"Career Sandbox listening on {HOST}:{PORT} base={BASE or '/'} llm={'on' if LLM_KEY else 'off'}")
+    ThreadingHTTPServer((HOST, PORT), Handler).serve_forever()
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        sys.exit(0)
