@@ -542,18 +542,18 @@ SAMPLE_SNIPER = dict(SAMPLE_SCAN)
 SAMPLE_SNIPER.update({
     "rewrites": [{
         "before": "Helped build a student event app and worked with teammates on user feedback and marketing posts.",
-        "after": "**Led** onboarding for a campus event app (1,800 monthly users): 24 interviews located the drop at "
+        "after": "**Led** onboarding work on a campus event app with teammates: interviews located the drop at "
                  "category selection, **shipped** smart defaults, **tested** push timing against a held-out control — "
-                 "retention **+19%**, opt-outs **+1.1pp** accepted as the guardrail.",
+                 "retention [+X%], with an opt-out guardrail [+X pp].",
     }],
     "keywords": {"missing": ["A/B testing", "activation", "SQL"]},
 })
 SAMPLE_TASK = {
-    "title": "Merchant onboarding drop-off: one-page memo",
-    "brief": "Merchant activation drops 38% during document verification. Structure root causes, propose a lightweight "
-             "AI pre-check flow, and define the metrics that would prove it worked.",
-    "deliverable": "One-page memo: where it breaks, the flow you would ship, how you would know it worked.",
-    "minutes": 40,
+    "title": "Merchant onboarding drop-off: short memo",
+    "brief": "Merchant activation drops during document verification. Structure likely causes, propose a lightweight "
+             "pre-check flow, and name the metric that would show it worked.",
+    "deliverable": "A short memo: where it breaks, the flow to ship, how you would know it worked.",
+    "minutes": 15,
 }
 SAMPLE_EVAL = {
     "total": 84, "usability": 86, "orchestration": 81, "grade": "A",
@@ -567,11 +567,13 @@ P_SCAN = ("You are a hiring manager for the role in the job description. Compare
           "\"gaps\":[{\"gap\":\"specific, names what the posting wants and what the resume fails to show\","
           "\"weight\":\"high|mid\"}]} with exactly 4 gaps. Never invent facts about the candidate; quote their own wording.")
 
-P_SNIPER = ("You are a product hiring manager rewriting a candidate's resume bullets for the target job. "
-            "Return JSON: {\"score\":0-100,\"verdict\":\"one sentence\",\"gaps\":[{\"gap\":\"...\",\"weight\":\"high|mid\"}],"
-            "\"rewrites\":[{\"before\":\"original bullet\",\"after\":\"STAR rewrite, keep every fact, use **bold** for the verbs\"}],"
+P_SNIPER = ("You are a hiring manager evaluating the candidate's existing resume against the job, then improving it. "
+            "Return JSON: {\"score\":0-100,\"verdict\":\"one sentence on the current resume\","
+            "\"gaps\":[{\"gap\":\"what the posting wants and the resume fails to show\",\"weight\":\"high|mid\"}],"
+            "\"rewrites\":[{\"before\":\"original bullet, quoted\",\"after\":\"actionable STAR revision of that bullet; keep every fact; use **bold** for the verbs\"}],"
             "\"keywords\":{\"missing\":[\"jd keywords the resume never evidences\"]}}. "
-            "Never invent numbers: if a metric is missing, write a bracketed placeholder like [+X%]. Exactly 3 rewrites.")
+            "Never invent numbers, employers, titles, or other facts. If a metric is missing, write a bracketed placeholder like [+X%]. "
+            "Exactly 3 rewrites, each tied to an existing bullet.")
 
 P_MOCK_START = ("You are a demanding hiring manager querying the candidate's Personal Agent, not interviewing the human. "
                 "Ask the first question, one question only, max 40 words, aimed at the weakest evidence in the archive. "
@@ -673,14 +675,57 @@ def call_byoa(pr, system: str, user: str, max_tokens: int = 400) -> str:
         data = json.loads(r.read().decode())
     return (data["choices"][0]["message"]["content"] or "").strip()
 
-P_TASK = ("You are the hiring manager assigning a timed work sample for this role. Return JSON: "
-          "{\"title\":\"short title\",\"brief\":\"business context and what breaks, 2-3 sentences\","
-          "\"deliverable\":\"exactly what to hand back\",\"minutes\":30-45}. Realistic, one page of output.")
 
-P_EVAL = ("You are the evaluation panel. Score the work sample. Return JSON: "
+def byoa_configured(pr) -> bool:
+    return bool(pr and pr["byoa_url"] and pr["byoa_key"])
+
+
+def run_personal_agent(pr, system: str, user: str, max_tokens: int = 900) -> tuple[str, str]:
+    """Answer as the user's Personal Agent. BYOA only when configured; do not fall back on failure."""
+    if byoa_configured(pr):
+        text = call_byoa(pr, system, user, max_tokens)
+        if not (text or "").strip():
+            raise ValueError("empty agent answer")
+        return text.strip(), "byoa"
+    text = llm(system, user, max_tokens)
+    if not (text or "").strip():
+        raise ValueError("empty agent answer")
+    return text.strip(), "server"
+
+
+def sandbox_agent_payload(st, pr, extra: str = "") -> str:
+    task = st.get("task") or {}
+    resume = ((pr["base_resume"] if pr else "") or "").strip() if pr else ""
+    parts = [
+        "JOB:\n%s" % (st.get("jd") or "")[:5000],
+        "TASK:\n%s" % json.dumps(task, ensure_ascii=False)[:2000],
+        "RESUME:\n%s" % (resume[:4000] or "(not provided)"),
+        "HIGHLIGHTS:\n%s" % (profile_highlights(pr) or "(none)"),
+    ]
+    if extra:
+        parts.append("ADDITIONAL DIRECTION:\n%s" % extra[:4000])
+    parts.append("Produce the deliverable now.")
+    return "\n\n".join(parts)
+
+P_TASK = ("You are a hiring manager assigning a short work-completeness test for this role, "
+          "to be completed by the candidate's Personal Agent. Return JSON: "
+          "{\"title\":\"short title\",\"brief\":\"business context and what to finish, 2 sentences\","
+          "\"deliverable\":\"exactly what to hand back, concise\",\"minutes\":10-15}. "
+          "A short, realistic task. Do not invent facts about the candidate.")
+
+P_EVAL = ("You are scoring a short work-completeness test completed by the candidate's Personal Agent, "
+          "not a human interview and not a measure of how a person prompted a model. Return JSON: "
           "{\"total\":0-100,\"usability\":0-100,\"orchestration\":0-100,\"grade\":\"S|A|B|C\","
-          "\"comment\":\"one sentence: what worked, what is missing\"}. "
-          "usability weights 60%, orchestration (how well they directed the AI, judged from the trace) 40%.")
+          "\"comment\":\"one sentence: what was completed, what is missing\"}. "
+          "usability (60%) is how complete and usable the deliverable is against the brief. "
+          "orchestration (40%) is how fully the agent executed the brief (constraints, structure, gaps named). "
+          "Do not reward invented facts.")
+
+P_SANDBOX_COMPLETE = ("You are the candidate's Personal Agent completing a short work-completeness test. "
+                      "You are not the candidate sitting in an interview. Produce only the requested deliverable. "
+                      "Be concrete and complete. If an archive is provided, you may use it, but never invent numbers, "
+                      "employers, titles, or other facts. If something required is not in the brief or archive, say so plainly. "
+                      "Match the language of the brief.")
 
 
 # ---------------------------------------------------------------- handler
@@ -1429,6 +1474,8 @@ class Handler(BaseHTTPRequestHandler):
                         return self._json({"error": "paste the job description"}, 400)
                     pr = c.execute("SELECT * FROM profiles WHERE user_id=?", (uid,)).fetchone()
                     resume = (b.get("resume") or (pr["base_resume"] if pr else "") or "").strip()
+                    if len(resume) < 40:
+                        return self._json({"error": "need resume"}, 400)
                     weak = json.loads(pr["weakness"]) if pr and pr["weakness"] else []
                     if not take_credits(c, uid, 3, "sniper"):
                         return self._json({"error": "not enough credits"}, 402)
@@ -1610,13 +1657,43 @@ class Handler(BaseHTTPRequestHandler):
                         t = llm_json(P_TASK, "JOB:\n" + jd[:5000], 700)
                     except Exception:
                         t = dict(SAMPLE_TASK)
+                    try:
+                        mins = int(t.get("minutes") or 15)
+                    except (TypeError, ValueError):
+                        mins = 15
+                    t["minutes"] = max(10, min(mins, 20))
                     rid = secrets.token_hex(8)
-                    st = {"task": t, "jd": jd, "minutes": t.get("minutes", 40), "log": []}
+                    st = {"task": t, "jd": jd, "minutes": t["minutes"], "log": []}
                     c.execute("INSERT INTO runs(id,user_id,mode,job_title,jd,state,result,created_at,updated_at) "
                               "VALUES(?,?,?,?,?,?,?,?,?)",
                               (rid, uid, "WORK_SANDBOX", t.get("title") or "", jd,
                                json.dumps(st, ensure_ascii=False), "{}", now(), now()))
                     return self._json({"runId": rid, "task": t})
+
+                if p == "/api/sandbox/complete":
+                    # Main path: the user's Personal Agent completes the short task in one shot.
+                    # No extra credit. BYOA failure is not written and not charged (there is no charge).
+                    rid = (b.get("runId") or "").strip()
+                    row = c.execute("SELECT * FROM runs WHERE id=? AND user_id=?", (rid, uid)).fetchone()
+                    if not row:
+                        return self._json({"error": "bad run"}, 400)
+                    st = json.loads(row["state"] or "{}")
+                    if not (st.get("task") or {}):
+                        return self._json({"error": "bad run"}, 400)
+                    pr = c.execute("SELECT * FROM profiles WHERE user_id=?", (uid,)).fetchone()
+                    try:
+                        reply, used = run_personal_agent(
+                            pr, P_SANDBOX_COMPLETE, sandbox_agent_payload(st, pr), 900)
+                    except Exception as e:
+                        log("sandbox complete failed:", type(e).__name__)
+                        err = "agent_endpoint_failed" if byoa_configured(pr) else "agent_unavailable"
+                        return self._json({"error": err}, 502)
+                    st.setdefault("log", []).append(
+                        {"prompt": "(complete task)", "reply": reply[:4000], "via": used})
+                    st["draft"] = reply[:8000]
+                    c.execute("UPDATE runs SET state=?, updated_at=? WHERE id=?",
+                              (json.dumps(st, ensure_ascii=False), now(), rid))
+                    return self._json({"reply": reply, "via": used})
 
                 if p == "/api/sandbox/chat":
                     rid = (b.get("runId") or "").strip()
@@ -1626,33 +1703,15 @@ class Handler(BaseHTTPRequestHandler):
                         return self._json({"error": "bad run or empty prompt"}, 400)
                     st = json.loads(row["state"] or "{}")
                     pr = c.execute("SELECT * FROM profiles WHERE user_id=?", (uid,)).fetchone()
-                    reply = ""
-                    used = "server"
-                    if pr and pr["byoa_url"] and pr["byoa_key"]:
-                        try:
-                            key = dec_key(pr["byoa_key"])
-                            payload = json.dumps({
-                                "model": pr["byoa_model"] or "gpt-4o-mini", "temperature": 0.5, "max_tokens": 900,
-                                "messages": [{"role": "system", "content":
-                                              "You are the candidate's own working agent. Be concrete and brief."},
-                                             {"role": "user", "content": prompt}],
-                            }).encode()
-                            req = urllib.request.Request(pr["byoa_url"], data=payload, method="POST",
-                                                         headers={"Content-Type": "application/json",
-                                                                  "Authorization": "Bearer " + key})
-                            with urllib.request.urlopen(req, timeout=90) as r:
-                                j = json.loads(r.read().decode())
-                            reply = j["choices"][0]["message"]["content"]
-                            used = "byoa"
-                        except Exception as e:
-                            log("byoa call failed:", type(e).__name__)
-                    if not reply:
-                        try:
-                            reply = llm("You are the candidate's own working agent on a timed task. "
-                                        "Give concrete, usable output in under 180 words.", prompt, 500)
-                        except Exception:
-                            reply = "(agent unavailable — paste your own output into the deliverable box)"
+                    try:
+                        reply, used = run_personal_agent(
+                            pr, P_SANDBOX_COMPLETE, sandbox_agent_payload(st, pr, prompt), 900)
+                    except Exception as e:
+                        log("sandbox chat failed:", type(e).__name__)
+                        err = "agent_endpoint_failed" if byoa_configured(pr) else "agent_unavailable"
+                        return self._json({"error": err}, 502)
                     st.setdefault("log", []).append({"prompt": prompt, "reply": reply[:4000], "via": used})
+                    st["draft"] = reply[:8000]
                     c.execute("UPDATE runs SET state=?, updated_at=? WHERE id=?",
                               (json.dumps(st, ensure_ascii=False), now(), rid))
                     return self._json({"reply": reply, "via": used})
@@ -1663,13 +1722,15 @@ class Handler(BaseHTTPRequestHandler):
                     row = c.execute("SELECT * FROM runs WHERE id=? AND user_id=?", (rid, uid)).fetchone()
                     if not row or len(output) < 80:
                         return self._json({"error": "bad run or output too short"}, 400)
+                    st = json.loads(row["state"] or "{}")
+                    if not (st.get("log") or []):
+                        return self._json({"error": "agent_output_required"}, 400)
                     if not take_credits(c, uid, 5, "sandbox evaluate"):
                         return self._json({"error": "not enough credits"}, 402)
-                    st = json.loads(row["state"] or "{}")
                     trace = "\n".join(f"PROMPT: {x['prompt']}\nREPLY: {x['reply'][:600]}"
                                       for x in (st.get("log") or [])[-6:])
                     try:
-                        ev = llm_json(P_EVAL, "TASK:\n%s\n\nDELIVERABLE:\n%s\n\nCOLLAB TRACE:\n%s" %
+                        ev = llm_json(P_EVAL, "TASK:\n%s\n\nDELIVERABLE:\n%s\n\nAGENT TRACE:\n%s" %
                                       (json.dumps(st.get("task") or {}, ensure_ascii=False)[:1500],
                                        output[:6000], trace[:4000]), 900)
                     except Exception:

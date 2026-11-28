@@ -282,7 +282,7 @@ html.js-i18n:not(.i18n-on) [data-i18n],html.js-i18n:not(.i18n-on) [data-i18n-htm
 .stagehead .status{font:600 14px/1.6 var(--mono);color:var(--ink);border-left:3px solid var(--red);padding:4px 0 4px 14px;text-align:left}
 .resume-compact{display:flex;align-items:baseline;gap:0;padding:10px 0 12px;margin:0 0 18px;
   border-bottom:3px solid var(--ink);font:400 14px/1.6 var(--mono);color:var(--dim)}
-.resume-compact[hidden],.resume-editor[hidden],.empty-geo[hidden],.payoff-body[hidden],.sb-work[hidden]{display:none}
+.resume-compact[hidden],.resume-editor[hidden],.jd-editor[hidden],.jd-compact[hidden],.empty-geo[hidden],.payoff-body[hidden],.sb-work[hidden]{display:none}
 .resume-compact button{background:none;border:0;padding:0;margin:0;color:var(--ink);font:inherit;cursor:pointer}
 .resume-compact button:hover{color:var(--red)}
 .resume-block.is-compact #ws-jd{min-height:280px}
@@ -300,9 +300,15 @@ html.js-i18n:not(.i18n-on) [data-i18n],html.js-i18n:not(.i18n-on) [data-i18n-htm
 .payoff-head h3{margin:0 0 8px}
 .mock-log{max-height:360px;overflow:auto}
 .mock-src{display:block;margin-top:6px}
-#mock-goto-byoa{background:none;border:0;padding:0;margin:4px 0 0;color:var(--ink);font:400 14px/1.7 var(--mono);cursor:pointer;text-decoration:underline}
-#mock-goto-byoa:hover{color:var(--red)}
-#mock-goto-byoa[hidden]{display:none}
+#mock-goto-byoa,[data-agent-connect]{background:none;border:0;padding:0;margin:4px 0 0;color:var(--ink);font:400 14px/1.7 var(--mono);cursor:pointer;text-decoration:underline}
+#mock-goto-byoa:hover,[data-agent-connect]:hover{color:var(--red)}
+#mock-goto-byoa[hidden],[data-agent-connect][hidden]{display:none}
+.job-strip{margin:4px 0 8px}
+.job-strip #ws-jd{min-height:140px}
+.agent-connect,.agent-follow{margin-top:22px;border-top:3px solid var(--ink);padding-top:14px}
+.agent-connect summary,.agent-follow summary{cursor:pointer;font:600 14px/1.7 var(--mono);color:var(--dim);list-style:none}
+.agent-connect summary::-webkit-details-marker,.agent-follow summary::-webkit-details-marker{display:none}
+.agent-connect summary:hover,.agent-follow summary:hover{color:var(--ink)}
 """
 
 BASE_JS = r"""
@@ -387,7 +393,7 @@ function applyI18n(){
   if(memo){
     const cur=memo.value;
     const defaults=CS_LANGS.map(l=>I18N[l]&&I18N[l].memo_default).filter(Boolean);
-    if(!cur.trim()||defaults.indexOf(cur)>=0)memo.value=t('memo_default');
+    if(defaults.indexOf(cur)>=0)memo.value='';
   }
   syncLangChrome();
   if(window.CS_onLang)try{window.CS_onLang(lang);}catch(e){}
@@ -662,26 +668,26 @@ LANDING_BODY = """
     <p class="note" id="src" style="margin-top:14px"></p>
     <div class="row" style="margin-top:26px">
       <button class="big" onclick="go('/workspace')" data-i18n="open_ws">Open the workspace</button>
-      <span class="note" data-i18n="rounds_trail">rewrite · pressure round · timed sample</span>
+      <span class="note" data-i18n="rounds_trail">evaluate &amp; improve · pressure round · timed sample</span>
     </div>
   </section>
 </div>
 <hr class="rule">
 <div class="frame">
-  <div class="stagehead"><h2 data-i18n="how_h">How the three rounds work.</h2>
-    <span class="k" data-i18n-html="how_k">about 65 minutes<br>one credential at the end</span></div>
+  <div class="stagehead"><h2 data-i18n="how_h">How the three tools work.</h2>
+    <span class="k" data-i18n-html="how_k">three tools<br>one credential at the end</span></div>
   <div class="twocol" style="padding-bottom:56px">
     <div>
-      <h3 data-i18n="rewrite_h">Rewrite one bullet</h3>
-      <p data-i18n="rewrite_p">We show what the reader cannot see — no owner, no scale, no decision, no result — then you rewrite it and keep the version that survives.</p>
+      <h3 data-i18n="rewrite_h">Evaluate and improve the resume</h3>
+      <p data-i18n="rewrite_p">Evaluate the existing resume against the job, mark the gaps, and give actionable rewrites. No invented facts.</p>
       <h3 style="margin-top:26px" data-i18n="pressure_h">Pressure round</h3>
-      <p data-i18n="pressure_p">Five or six follow-ups that attack your weakest line. The next question starts from what you said last time, not from a script.</p>
+      <p data-i18n="pressure_p">A mock interview of your personal agent. It answers from the archive, names gaps, and does not sit the interview as you.</p>
     </div>
     <div>
       <h3 data-i18n="timed_h">Timed sample</h3>
-      <p data-i18n="timed_p">Thirty to forty-five minutes on a real business task with your own AI stack. What gets scored is the artifact plus the trace of how you drove the model.</p>
+      <p data-i18n="timed_p">Give your personal agent a short timed task, let it complete the work, then score completeness.</p>
       <h3 style="margin-top:26px" data-i18n="cred_explain_h">The credential</h3>
-      <p data-i18n="cred_explain_p">Two published weights: deliverable usability 60%, AI orchestration 40%. A public page you can put in a profile — no login needed to open it.</p>
+      <p data-i18n="cred_explain_p">Two published weights: completeness 60%, task execution 40%. A public page you can put in a profile — no login needed to open it.</p>
     </div>
   </div>
 </div>
@@ -692,14 +698,14 @@ LANDING_BODY = """
       <h3 data-i18n="plan_start">Start</h3>
       <div class="amount" data-i18n="plan_start_amt">free</div>
       <p class="note" data-i18n="plan_start_note">20 credits when you sign up</p>
-      <ul><li data-i18n="plan_start_1">1 free scan / day, no account</li><li data-i18n="plan_start_2">About 6 sniper runs</li><li data-i18n="plan_start_3">Public credential page</li></ul>
+      <ul><li data-i18n="plan_start_1">1 free scan / day, no account</li><li data-i18n="plan_start_2">About 6 resume evaluations</li><li data-i18n="plan_start_3">Public credential page</li></ul>
       <button class="big" onclick="go('/register')" data-i18n="create_account">Create account</button>
     </div>
     <div>
       <h3 data-i18n="plan_pack">Credit pack</h3>
       <div class="amount" data-i18n-html="plan_pack_amt">60<small> credits</small></div>
       <p class="note" data-i18n="plan_pack_note">one-off, no subscription</p>
-      <ul><li data-i18n="plan_pack_1">About 20 sniper runs</li><li data-i18n="plan_pack_2">Or 10 pressure rounds</li><li data-i18n="plan_pack_3">Never expires</li></ul>
+      <ul><li data-i18n="plan_pack_1">About 20 resume evaluations</li><li data-i18n="plan_pack_2">Or 10 pressure rounds</li><li data-i18n="plan_pack_3">Never expires</li></ul>
       <button class="big" data-plan="pack" id="buy-pack" data-i18n="buy_pack">Buy pack</button>
     </div>
     <div>
@@ -798,24 +804,39 @@ WORKSPACE_BODY = """
     <h2 data-i18n="workspace">Workspace</h2>
     <span class="status" id="credits" data-i18n="credits_n" data-i18n-vars='{"n":20}'>20 credits</span>
   </div>
+  <div class="job-strip" id="job-strip">
+    <div class="resume-compact" id="jd-compact" hidden>
+      <span data-i18n="jd_compact">job description pasted</span>
+      <span aria-hidden="true">&nbsp;·&nbsp;</span>
+      <button type="button" id="jd-change" data-i18n="resume_change">change</button>
+    </div>
+    <div class="jd-editor" id="jd-editor">
+      <label for="ws-jd" data-i18n="label_ws_jd">Job description</label>
+      <textarea class="mono" id="ws-jd" rows="5" placeholder="Paste the posting" data-i18n-placeholder="ph_ws_jd"></textarea>
+      <p class="note" id="jd-note" style="margin-top:8px"></p>
+      <div class="row" style="margin-top:10px">
+        <button class="line" id="sniper-sample" data-i18n="load_sample">Load sample</button>
+      </div>
+    </div>
+  </div>
   <div class="shapes">
     <button type="button" data-tab="sniper" aria-selected="true">
       <span class="step">01</span>
-      <span><b data-i18n="tab_sniper">Resume sniper</b><small data-i18n="tab_sniper_s">3 credits · score, gaps, STAR rewrite</small></span></button>
+      <span><b data-i18n="tab_sniper">Resume sniper</b><small data-i18n="tab_sniper_s">3 credits · evaluation, gaps, revisions</small></span></button>
     <button type="button" data-tab="mock" aria-selected="false">
       <span class="step">02</span>
-      <span><b data-i18n="tab_mock">Pressure round</b><small data-i18n="tab_mock_s">2 credits · 5–6 follow-ups</small></span></button>
+      <span><b data-i18n="tab_mock">Pressure round</b><small data-i18n="tab_mock_s">2 credits · mock interview of your agent</small></span></button>
     <button type="button" data-tab="sample" aria-selected="false">
       <span class="step">03</span>
-      <span><b data-i18n="tab_sample">Timed sample</b><small data-i18n="tab_sample_s">3 + 5 credits · task, BYOA, credential</small></span></button>
+      <span><b data-i18n="tab_sample">Timed sample</b><small data-i18n="tab_sample_s">3 + 5 credits · short task, completeness</small></span></button>
   </div>
 
   <!-- sniper: left input, right payoff -->
   <div class="panel on" id="p-sniper">
     <div class="twocol">
       <div>
-        <h3 data-i18n="target_job">Target job</h3>
-        <p data-i18n="target_job_p">Paste the posting. Your saved resume is used as the other side of the comparison.</p>
+        <h3 data-i18n="sniper_h">Evaluate and improve</h3>
+        <p data-i18n="sniper_p">Evaluate the existing resume against the job and give actionable revisions. No invented facts.</p>
         <div class="resume-block" id="resume-block">
           <div class="resume-compact" id="resume-compact" hidden>
             <span data-i18n="resume_compact">resume saved</span>
@@ -834,29 +855,27 @@ WORKSPACE_BODY = """
             </div>
           </div>
         </div>
-        <label for="ws-jd" style="margin-top:18px" data-i18n="label_ws_jd">Job description</label>
-        <textarea class="mono" id="ws-jd" rows="7" placeholder="Paste the posting" data-i18n-placeholder="ph_ws_jd"></textarea>
         <div class="row" style="margin-top:16px">
-          <button class="big" id="sniper-run" data-i18n="sniper_run">Run sniper · 3 credits</button>
-          <button class="line" id="sniper-sample" data-i18n="load_sample">Load sample</button>
+          <button class="big" id="sniper-run" data-i18n="sniper_run">Evaluate and improve · 3 credits</button>
         </div>
         <p class="note" id="sniper-note" style="margin-top:12px"></p>
       </div>
       <div>
         <div class="empty-geo" id="sn-empty">
           <div class="dormant" aria-hidden="true"><div class="c"></div><div class="bite"></div><b>—</b></div>
-          <p class="note" data-i18n="sniper_empty">Run the sniper to see rewrites.</p>
+          <p class="note" data-i18n="sniper_empty">After the evaluation, gaps and revisions appear here.</p>
         </div>
         <div class="payoff-body" id="sn-result" hidden>
           <div class="payoff-head">
             <div class="score-geo" aria-hidden="true"><div class="c"></div><div class="bite"></div><b id="sn-score">—</b></div>
             <div>
-              <h3 data-i18n="result">Result</h3>
+              <h3 data-i18n="evaluation_h">Evaluation</h3>
               <p class="note" id="sn-verdict"></p>
             </div>
           </div>
+          <h3 style="margin-top:8px" data-i18n="gaps_ws_h">Gaps</h3>
           <div id="sn-gaps"></div>
-          <h3 style="margin-top:24px" data-i18n="star_rewrite">Star rewrite</h3>
+          <h3 style="margin-top:24px" data-i18n="star_rewrite">Revisions</h3>
           <div class="after" id="sn-rewrite"></div>
           <p class="note" id="sn-kw" style="margin-top:12px"></p>
         </div>
@@ -869,21 +888,21 @@ WORKSPACE_BODY = """
     <div class="twocol">
       <div>
         <h3 data-i18n="mock_h">Pressure round</h3>
-        <p data-i18n="mock_p">This is an employer-side query of your personal agent. Answers must come from your archive and show their source. Your agent does not sit the interview as you.</p>
+        <p data-i18n="mock_p">A mock interview of your personal agent. It answers from the archive, cites its source, and names gaps. It does not sit the interview as you.</p>
         <div class="row" style="margin-top:8px">
-          <button class="big" id="mock-start" data-i18n="start_round">Start round</button>
+          <button class="big" id="mock-start" data-i18n="start_round">Start mock interview</button>
           <button class="line" id="mock-finish" data-i18n="end_debrief">End &amp; generate debrief</button>
         </div>
-        <p class="note" id="mock-agent" style="margin-top:12px" data-i18n="your_agent">Your agent</p>
-        <p class="note" id="mock-byoa" style="margin-top:4px" data-i18n="byoa_not_connected">Your own endpoint is not connected. Save it on the Timed sample tab.</p>
-        <button type="button" id="mock-goto-byoa" data-i18n="byoa_connect">Connect your own endpoint</button>
+        <p class="note" data-agent-label style="margin-top:12px" data-i18n="your_agent">Your agent</p>
+        <p class="note" data-agent-byoa style="margin-top:4px" data-i18n="byoa_not_connected">Your own endpoint is not connected</p>
+        <button type="button" data-agent-connect data-i18n="byoa_connect">Connect your own endpoint</button>
         <p class="note" id="mock-note" style="margin-top:12px"></p>
         <p class="note" id="mock-round" style="margin-top:12px"></p>
       </div>
       <div>
         <div class="empty-geo" id="mock-empty">
           <div class="dormant" aria-hidden="true"><div class="c"></div><div class="bite"></div><b>—</b></div>
-          <p class="note" data-i18n="mock_empty">Paste a job description in the sniper tab first, then start the round.</p>
+          <p class="note" data-i18n="mock_empty">Once you start, the mock interview appears here.</p>
         </div>
         <div class="payoff-body" id="mock-result" hidden>
           <div class="qa mock-log" id="mock-log"></div>
@@ -898,47 +917,54 @@ WORKSPACE_BODY = """
   <div class="panel" id="p-sample">
     <div class="twocol">
       <div>
-        <h3 data-i18n="timed_task">Timed task</h3>
-        <p id="task-brief" data-i18n="task_start_hint">Start the round to generate a task from your target job.</p>
+        <h3 data-i18n="timed_task">Timed sample</h3>
+        <p id="task-brief" data-i18n="task_start_hint">Start the test to generate a short task for your agent to complete.</p>
         <div class="weights">
-          <div><b>60%</b><span data-i18n="w_usable">deliverable usability</span></div>
-          <div><b>40%</b><span data-i18n="w_orch">AI orchestration</span></div>
+          <div><b>60%</b><span data-i18n="w_usable">completeness</span></div>
+          <div><b>40%</b><span data-i18n="w_orch">task execution</span></div>
         </div>
         <div class="clockrow" style="margin-top:18px"><span data-i18n="time_limit">time limit</span><b id="clock">--:--</b></div>
         <div class="row">
-          <button class="big" id="task-start" data-i18n="start_session">Start session · 3 credits</button>
+          <button class="big" id="task-start" data-i18n="start_session">Start test · 3 credits</button>
         </div>
+        <p class="note" data-agent-label style="margin-top:12px" data-i18n="your_agent">Your agent</p>
+        <p class="note" data-agent-byoa style="margin-top:4px" data-i18n="byoa_not_connected">Your own endpoint is not connected</p>
+        <button type="button" data-agent-connect data-i18n="byoa_connect">Connect your own endpoint</button>
         <p class="note" id="task-note" style="margin-top:12px"></p>
-        <label for="byoa-url" style="margin-top:22px" data-i18n="label_byoa_url">Your own agent (optional)</label>
-        <input type="text" id="byoa-url" placeholder="https://api.openai.com/v1/chat/completions">
-        <label for="byoa-model" style="margin-top:12px" data-i18n="label_model">Model</label>
-        <input type="text" id="byoa-model" placeholder="gpt-4o-mini">
-        <label for="byoa-key" style="margin-top:12px" data-i18n="label_byoa_key">Key (stored encrypted on the server, never shown back)</label>
-        <input type="password" id="byoa-key" placeholder="sk-…">
-        <div class="row" style="margin-top:12px"><button class="line" id="byoa-save" data-i18n="save_agent">Save agent config</button></div>
+        <details class="agent-connect" id="agent-connect">
+          <summary data-i18n="byoa_connect_h">Connect your agent</summary>
+          <label for="byoa-url" style="margin-top:14px" data-i18n="label_byoa_url">Endpoint URL</label>
+          <input type="text" id="byoa-url" placeholder="https://api.openai.com/v1/chat/completions">
+          <label for="byoa-model" style="margin-top:12px" data-i18n="label_model">Model</label>
+          <input type="text" id="byoa-model" placeholder="gpt-4o-mini">
+          <label for="byoa-key" style="margin-top:12px" data-i18n="label_byoa_key">Key (stored encrypted on the server, never shown back)</label>
+          <input type="password" id="byoa-key" placeholder="sk-…">
+          <div class="row" style="margin-top:12px"><button class="line" id="byoa-save" data-i18n="save_agent">Save connection</button></div>
+        </details>
       </div>
       <div>
         <div class="empty-geo" id="sb-empty">
           <div class="dormant" aria-hidden="true"><div class="c"></div><div class="bite"></div><b>—</b></div>
-          <p class="note" data-i18n="log_hint">Prompts you send and replies you get are recorded for scoring.</p>
+          <p class="note" data-i18n="sample_empty">Once you start, your agent completes the task here.</p>
         </div>
         <div class="payoff-body sb-work" id="sb-work" hidden>
-          <h3 data-i18n="collab_trace">Collab trace</h3>
-          <div class="qa" id="byoa-log"></div>
+          <h3 data-i18n="agent_deliverable">Your agent's deliverable</h3>
+          <label for="deliverable" data-i18n="label_memo">Deliverable text</label>
+          <textarea class="mono" id="deliverable" rows="9" placeholder="Your agent's work will appear here" data-i18n-placeholder="ph_deliverable"></textarea>
+          <p class="note" id="task-agent-note" style="margin-top:8px"></p>
           <div class="row" style="margin-top:14px">
-            <input type="text" id="byoa-prompt" placeholder="Direct your agent…" data-i18n-placeholder="ph_agent">
-            <button class="big" id="byoa-send" data-i18n="run">Run</button>
-          </div>
-          <h3 style="margin-top:24px" data-i18n="deliverable">Deliverable</h3>
-          <label for="deliverable" data-i18n="label_memo">One-page memo</label>
-          <textarea class="mono" id="deliverable" rows="9">Root cause memo
-1. Where it breaks:
-2. The flow I would ship:
-3. How I would know it worked:</textarea>
-          <div class="row" style="margin-top:14px">
-            <button class="big" id="submit-memo" data-i18n="submit_score">Submit for scoring · 5 credits</button>
+            <button class="big" id="agent-complete" data-i18n="let_agent_run">Let your agent complete it</button>
+            <button class="big" id="submit-memo" data-i18n="submit_score">Score completeness · 5 credits</button>
           </div>
           <p class="note" id="memo-note" style="margin-top:12px"></p>
+          <details class="agent-follow" id="agent-follow">
+            <summary data-i18n="more_direction">Further direction</summary>
+            <div class="qa" id="byoa-log"></div>
+            <div class="row" style="margin-top:14px">
+              <input type="text" id="byoa-prompt" placeholder="Add a further direction…" data-i18n-placeholder="ph_agent">
+              <button class="line" id="byoa-send" data-i18n="run">Run</button>
+            </div>
+          </details>
         </div>
       </div>
     </div>
@@ -952,8 +978,8 @@ WORKSPACE_BODY = """
       <h3 data-i18n="cred_ws_h">Work sample credential</h3>
       <p id="cred-text"></p>
       <div class="split">
-        <div><b id="cred-u">—</b><span data-i18n="usable_60">deliverable usability · 60%</span></div>
-        <div><b id="cred-o">—</b><span data-i18n="orch_40">AI orchestration · 40%</span></div>
+        <div><b id="cred-u">—</b><span data-i18n="usable_60">completeness · 60%</span></div>
+        <div><b id="cred-o">—</b><span data-i18n="orch_40">task execution · 40%</span></div>
       </div>
       <button class="light" id="copy-link" data-i18n="copy_link">Copy the public link</button>
       <p class="caption" id="cred-caption"></p>
@@ -988,6 +1014,18 @@ function setResumeMode(mode){
   if(compact)compact.hidden=mode!=='compact';
   if(editor)editor.hidden=mode==='compact';
 }
+function setJdMode(mode){
+  const strip=$('#job-strip'), compact=$('#jd-compact'), editor=$('#jd-editor');
+  if(!strip)return;
+  window.__jdMode=mode;
+  strip.classList.toggle('is-compact', mode==='compact');
+  if(compact)compact.hidden=mode!=='compact';
+  if(editor)editor.hidden=mode==='compact';
+}
+function maybeCompactJd(){
+  const el=$('#ws-jd');
+  if(el&&el.value.trim().length>=40)setJdMode('compact');
+}
 
 /* 简历文件 → 文本 */
 $('#resume-file').onchange=async(e)=>{
@@ -1010,24 +1048,25 @@ $('#resume-file').onchange=async(e)=>{
   }
 };
 
-function renderMockAgent(){
+function renderAgentStatus(){
   const model=(state.byoaModel||'').trim();
-  if(state.byoaConnected && model) setT($('#mock-agent'),'your_agent_model',{model:model});
-  else setT($('#mock-agent'),'your_agent');
-  const st=$('#mock-byoa');
-  const btn=$('#mock-goto-byoa');
-  if(state.byoaConnected){
-    setT(st,'byoa_connected');
-    if(btn)btn.hidden=true;
-  }else{
-    setT(st,'byoa_not_connected');
-    if(btn)btn.hidden=false;
-  }
+  document.querySelectorAll('[data-agent-label]').forEach(el=>{
+    if(state.byoaConnected && model) setT(el,'your_agent_model',{model:model});
+    else setT(el,'your_agent');
+  });
+  document.querySelectorAll('[data-agent-byoa]').forEach(el=>{
+    setT(el, state.byoaConnected ? 'byoa_connected' : 'byoa_not_connected');
+  });
+  document.querySelectorAll('[data-agent-connect]').forEach(el=>{
+    el.hidden=!!state.byoaConnected;
+  });
 }
 function errText(err){
   const m=(err&&err.message)||'';
   if(m==='need resume'||m==='need_resume')return t('mock_need_resume');
   if(m==='agent_endpoint_failed')return t('agent_endpoint_failed');
+  if(m==='agent_unavailable')return t('agent_unavailable');
+  if(m==='agent_output_required')return t('agent_output_required');
   return m;
 }
 async function loadMe(){
@@ -1038,7 +1077,7 @@ async function loadMe(){
     state.byoaUrl=j.byoaUrl||'';
     state.byoaModel=j.byoaModel||'';
     state.byoaConnected=!!j.byoaConnected;
-    renderMockAgent();
+    renderAgentStatus();
     state.hasResume=!!(j.hasResume||(j.resume&&String(j.resume).trim()));
     if(j.resume){
       if(!resumeLoaded)$('#ws-resume').value=j.resume;
@@ -1053,6 +1092,7 @@ async function loadMe(){
 loadMe();
 
 $('#resume-change').onclick=()=>setResumeMode('edit');
+if($('#jd-change'))$('#jd-change').onclick=()=>setJdMode('edit');
 
 $('#save-resume').onclick=async()=>{
   const r=$('#ws-resume').value.trim();
@@ -1070,8 +1110,8 @@ $('#save-resume').onclick=async()=>{
   if(!d)return;
   try{
     const j=await (await fetch(CS_BASE+'/api/jobs/'+encodeURIComponent(d))).json();
-    if(j&&j.jd){$('#ws-jd').value=j.jd;
-      if(j.title)setT($('#sniper-note'),'captured',{title:(j.title||'')+(j.company?' · '+j.company:'')});
+    if(j&&j.jd){$('#ws-jd').value=j.jd;maybeCompactJd();
+      if(j.title)setT($('#jd-note'),'captured',{title:(j.title||'')+(j.company?' · '+j.company:'')});
       toast(t('toast_job_captured'));}
   }catch(e){}
 })();
@@ -1086,12 +1126,15 @@ $$('.shapes button').forEach(b=>b.onclick=()=>{
 function needJd(){ if(!$('#ws-jd').value.trim()){toast(t('toast_need_jd'));return false;} return true; }
 
 /* ---------- sniper ---------- */
-$('#sniper-sample').onclick=()=>{$('#ws-jd').value=SAMPLE_JD;toast(t('toast_sample_jd'));};
+$('#sniper-sample').onclick=()=>{$('#ws-jd').value=SAMPLE_JD;toast(t('toast_sample_jd'));setJdMode('edit');};
 $('#sniper-run').onclick=async()=>{
+  const resume=$('#ws-resume').value.trim();
+  if(resume.length<40){toast(t('toast_resume_short'));return;}
   if(!needJd())return;
   const btn=$('#sniper-run');btn.disabled=true;setT(btn,'sniper_working');
   try{
-    const j=await api('/api/sniper',{jd:$('#ws-jd').value.trim()});
+    const j=await api('/api/sniper',{jd:$('#ws-jd').value.trim(),resume:resume});
+    maybeCompactJd();
     state.jd=$('#ws-jd').value.trim();
     $('#sn-score').textContent=j.score;
     $('#sn-verdict').textContent=j.verdict||'';
@@ -1167,6 +1210,7 @@ $('#mock-start').onclick=async()=>{
   clearT($('#mock-note')).textContent='';
   try{
     const j=await api('/api/mock/start',{jd:$('#ws-jd').value.trim()});
+    maybeCompactJd();
     if(gen!==mockGen)return;
     state.runId=j.runId;state.round=1;state.answers=0;
     $('#mock-log').innerHTML='';
@@ -1217,25 +1261,47 @@ $('#mock-finish').onclick=async()=>{
 
 /* ---------- sandbox ---------- */
 let timer=null;
+async function runAgentComplete(){
+  if(!state.runId){toast(t('toast_start_session'));return;}
+  const btn=$('#agent-complete');
+  if(btn){btn.disabled=true;}
+  setT($('#task-agent-note'),'agent_completing');
+  try{
+    const j=await api('/api/sandbox/complete',{runId:state.runId});
+    if(j.reply)$('#deliverable').value=j.reply;
+    if($('#byoa-log')&&j.reply){
+      $('#byoa-log').insertAdjacentHTML('beforeend',
+        `<div><b data-i18n="your_agent">${esc(t('your_agent'))}</b>${esc(j.reply)}</div>`);
+    }
+    setT($('#task-agent-note'),'agent_done');
+  }catch(e){clearT($('#task-agent-note')).textContent=errText(e);}
+  finally{if(btn){btn.disabled=false;setT(btn,'let_agent_run');}}
+}
 $('#task-start').onclick=async()=>{
   if(!$('#ws-jd').value.trim())$('#ws-jd').value=SAMPLE_JD;
   const btn=$('#task-start');btn.disabled=true;setT(btn,'generating_task');
   try{
     const j=await api('/api/sandbox/task',{jd:$('#ws-jd').value.trim()});
+    maybeCompactJd();
     state.runId=j.runId;
     const task=j.task||{};
     clearT($('#task-brief')).innerHTML=`<b>${esc(task.title||t('timed_task'))}</b><br>${esc(task.brief||'')}
       <br><br><span class="note">${esc(t('deliverable'))}: ${esc(task.deliverable||'')}</span>`;
-    let left=(task.minutes||40)*60;
+    let left=(task.minutes||15)*60;
     clearInterval(timer);
     timer=setInterval(()=>{left--;if(left<=0){clearInterval(timer);$('#clock').textContent='00:00';return;}
       $('#clock').textContent=String(Math.floor(left/60)).padStart(2,'0')+':'+String(left%60).padStart(2,'0');},1000);
-    setT($('#task-note'),'session_started',{id:j.runId});
+    setT($('#task-note'),'session_started');
+    if($('#deliverable'))$('#deliverable').value='';
+    if($('#byoa-log'))$('#byoa-log').innerHTML='';
+    clearT($('#memo-note')).textContent='';
     showPayoff('#sb-empty','#sb-work',true);
     await loadMe();
-  }catch(e){clearT($('#task-note')).textContent=e.message;}
+    await runAgentComplete();
+  }catch(e){clearT($('#task-note')).textContent=errText(e);}
   finally{btn.disabled=false;setT(btn,'start_session');}
 };
+if($('#agent-complete'))$('#agent-complete').onclick=()=>runAgentComplete();
 
 $('#byoa-save').onclick=async()=>{
   try{
@@ -1244,12 +1310,16 @@ $('#byoa-save').onclick=async()=>{
     await loadMe();
   }catch(e){toast(e.message);}
 };
-if($('#mock-goto-byoa'))$('#mock-goto-byoa').onclick=()=>{
-  const b=document.querySelector('.shapes button[data-tab="sample"]');
-  if(b)b.click();
-  const el=$('#byoa-url');
-  if(el)el.focus();
-};
+document.querySelectorAll('[data-agent-connect]').forEach(btn=>{
+  btn.onclick=()=>{
+    const tab=document.querySelector('.shapes button[data-tab="sample"]');
+    if(tab)tab.click();
+    const box=$('#agent-connect');
+    if(box){box.open=true;box.scrollIntoView({block:'nearest'});}
+    const el=$('#byoa-url');
+    if(el)el.focus();
+  };
+});
 
 $('#byoa-send').onclick=async()=>{
   const p=$('#byoa-prompt').value.trim();
@@ -1259,9 +1329,10 @@ $('#byoa-send').onclick=async()=>{
   try{
     const j=await api('/api/sandbox/chat',{runId:state.runId,prompt:p});
     $('#byoa-log').insertAdjacentHTML('beforeend',
-      `<div><b data-i18n="you">${esc(t('you'))}</b>${esc(p)}</div><div><b data-i18n="agent">${esc(t('agent'))}</b>${esc(j.reply)}</div>`);
+      `<div><b data-i18n="you">${esc(t('you'))}</b>${esc(p)}</div><div><b data-i18n="your_agent">${esc(t('your_agent'))}</b>${esc(j.reply)}</div>`);
+    if(j.reply)$('#deliverable').value=j.reply;
     $('#byoa-prompt').value='';
-  }catch(e){toast(e.message);}
+  }catch(e){toast(errText(e));}
   finally{btn.disabled=false;setT(btn,'run');}
 };
 
@@ -1286,7 +1357,7 @@ $('#submit-memo').onclick=async()=>{
     setT($('#memo-note'),'grade_created',{grade:j.grade});
     $('#credential').scrollIntoView({block:'start'});
     await loadMe();
-  }catch(e){clearT($('#memo-note')).textContent=e.message;}
+  }catch(e){clearT($('#memo-note')).textContent=errText(e);}
   finally{btn.disabled=false;setT(btn,'submit_score');}
 };
 """
@@ -1497,8 +1568,8 @@ def verify_body(r: dict) -> str:
       {h3}
       <p class="note">{co} · {who}</p>
       <div class="quote" style="margin-top:18px">
-        <b class="mono" data-i18n="deliv_quality">deliverable quality</b><br>{esc_attr(str(u))} / 100
-        <br><br><b class="mono" data-i18n="ai_orch">AI orchestration</b><br>{esc_attr(str(o))} / 100
+        <b class="mono" data-i18n="deliv_quality">deliverable completeness</b><br>{esc_attr(str(u))} / 100
+        <br><br><b class="mono" data-i18n="ai_orch">task execution</b><br>{esc_attr(str(o))} / 100
       </div>
       <p class="note" style="margin-top:16px" data-i18n="time_sampled" data-i18n-vars="{vars_ts}">Time limit {mins} min ·
         sampled on {date}</p>
@@ -1516,8 +1587,8 @@ def verify_body(r: dict) -> str:
     <div class="score"><div class="c"></div><div class="bite"></div><b>{esc_attr(str(total))}</b></div>
     <div>
       <h3 data-i18n="grade_n" data-i18n-vars="{vars_gr}">Grade {esc_attr(str(grade))}</h3>
-      <p data-i18n="verify_weights">Published weights: deliverable usability 60%, AI orchestration 40%. This page is the evidence —
-         the artifact above and the collaboration trace behind it.</p>
+      <p data-i18n="verify_weights">Published weights: completeness 60%, task execution 40%. This page is the evidence —
+         the artifact above and the agent trace behind it.</p>
       <p class="caption" data-i18n="verify_caption">Career Sandbox · work sample credential · verify.sandbox</p>
       <button class="light" onclick="window.print()" data-i18n="print_pdf">Print / Save as PDF</button>
     </div>
