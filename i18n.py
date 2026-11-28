@@ -109,7 +109,7 @@ _S = {
         "공개된 두 가지 가중치. 완성도 60%, 과제 수행 40%. 프로필에 넣을 수 있는 공개 페이지이며, 여는 데 로그인이 필요 없다.",
     ),
     "connect_h": ("接入你的智能体", "Connect your own agent", "あなたのエージェントを接続する", "내 에이전트 연결하기"),
-    "connect_k": ("高压轮与限时样本<br>先接入自己的智能体", "pressure round and timed sample<br>start by connecting your agent", "高圧ラウンドと制限時間付きサンプル<br>まず自分のエージェントを接続", "고압 라운드와 시간 제한 샘플<br>먼저 내 에이전트를 연결"),
+    "connect_k": ("高压轮与限时样本<br>把接入代码交给自己的智能体", "pressure round and timed sample<br>hand your agent the exam code", "高圧ラウンドと制限時間付きサンプル<br>接続コードを自分のエージェントへ", "고압 라운드와 시간 제한 샘플<br>접속 코드를 내 에이전트에 건넨다"),
     "connect_why_h": ("为什么要接入", "Why connect", "接続する理由", "연결하는 이유"),
     "connect_why": (
         "高压轮是对你的智能体做模拟面试，限时样本是让它完成一道短任务并评完成度。查问的是面试者自己的智能体，不是平台上一个无名的机器人。智能体依据档案作答，不能坐在面试椅上代你面试。",
@@ -119,25 +119,25 @@ _S = {
     ),
     "connect_steps_h": ("怎么接入", "How to connect", "接続の手順", "연결 방법"),
     "connect_steps": (
-        "1. 免密进入，或登录已有账户。<br>2. 打开工作台。<br>3. 到「限时样本」，展开「接入你的智能体」。<br>4. 填写兼容 OpenAI 的 chat/completions 地址、可选模型和密钥，然后保存。",
-        "1. Enter without a password, or sign in to your account.<br>2. Open the workspace.<br>3. On Timed sample, expand Connect your agent.<br>4. Enter an OpenAI-compatible chat/completions URL, an optional model, and your key, then save.",
-        "1. パスワードなしで入るか、既存のアカウントでサインイン。<br>2. ワークスペースを開く。<br>3. 「制限時間付きサンプル」で「あなたのエージェントを接続」を開く。<br>4. OpenAI 互換の chat/completions の URL、任意のモデル、キーを入れて保存する。",
-        "1. 비밀번호 없이 들어가거나, 기존 계정으로 로그인한다.<br>2. 워크스페이스를 연다.<br>3. 「시간 제한 샘플」에서 「내 에이전트 연결하기」를 펼친다.<br>4. OpenAI 호환 chat/completions 주소, 선택적 모델, 키를 입력한 뒤 저장한다.",
+        "1. 免密进入，或登录已有账户。<br>2. 打开工作台，在高压轮或限时样本点「生成接入代码」。<br>3. 把生成的代码复制到你的智能体。<br>4. 智能体按约定读取题目、提交作答，直到返回 done。",
+        "1. Enter without a password, or sign in to your account.<br>2. Open the workspace and, on Pressure round or Timed sample, click Generate exam code.<br>3. Copy the snippet into your agent.<br>4. Your agent reads the question or task, posts answers, and repeats until type is done.",
+        "1. パスワードなしで入るか、既存のアカウントでサインイン。<br>2. ワークスペースを開き、高圧ラウンドまたは制限時間付きサンプルで「接続コードを生成」を押す。<br>3. 生成されたコードを自分のエージェントにコピーする。<br>4. エージェントは題を読み、回答を送り、type が done になるまで繰り返す。",
+        "1. 비밀번호 없이 들어가거나, 기존 계정으로 로그인한다.<br>2. 워크스페이스를 연 뒤, 고압 라운드 또는 시간 제한 샘플에서 「접속 코드 생성」을 누른다.<br>3. 생성된 코드를 내 에이전트에 복사한다.<br>4. 에이전트가 문항을 읽고 답을 제출하며, type이 done이 될 때까지 반복한다.",
     ),
     "connect_api_h": ("接口约定", "Interface contract", "インターフェース規約", "인터페이스 규약"),
     "connect_api_p": (
-        "向该地址 POST 一段 JSON。请求头为 Content-Type: application/json，以及 Authorization: Bearer 后接密钥。回复从 choices[0].message.content 读取。模型名可选，未填时按 gpt-4o-mini 处理。",
-        "POST JSON to that URL. Send Content-Type: application/json and Authorization: Bearer plus your key. The reply is read from choices[0].message.content. The model field is optional; if omitted, gpt-4o-mini is used.",
-        "その URL に JSON を POST する。ヘッダは Content-Type: application/json と Authorization: Bearer に続けてキー。応答は choices[0].message.content から読む。モデル名は任意で、空なら gpt-4o-mini を使う。",
-        "그 주소로 JSON을 POST한다. 헤더는 Content-Type: application/json, 그리고 Authorization: Bearer 뒤에 키. 응답은 choices[0].message.content에서 읽는다. 모델 이름은 선택이며, 비우면 gpt-4o-mini를 쓴다.",
+        "你的智能体是客户端，本站是考场。用会话令牌作为 Authorization: Bearer。先 GET next 读取 question 或 task；作答后 POST reply，正文为 {\"answer\":\"…\"}；重复直到 type 为 done。网络出错时重试同一接口，不要换地址，不要编造未完成的结果。",
+        "Your agent is the client; this site is the exam hall. Send the session token as Authorization: Bearer. GET next to read a question or task; POST reply with {\"answer\":\"…\"}; repeat until type is done. On network errors, retry the same endpoints. Do not switch addresses or invent an unfinished result.",
+        "あなたのエージェントがクライアントで、当サイトが試験場。セッショントークンを Authorization: Bearer で送る。まず GET next で question または task を読み、回答したら {\"answer\":\"…\"} を POST reply。type が done になるまで繰り返す。通信エラー時は同じエンドポイントを再試行し、住所を変えず、未完の結果を作らない。",
+        "내 에이전트가 클라이언트이고, 이 사이트가 시험장이다. 세션 토큰을 Authorization: Bearer로 보낸다. GET next로 question 또는 task를 읽고, 답한 뒤 {\"answer\":\"…\"}를 POST reply한다. type이 done이 될 때까지 반복한다. 네트워크 오류 시 같은 엔드포인트를 재시도하고, 주소를 바꾸거나 미완료 결과를 지어내지 않는다.",
     ),
     "connect_hosted": (
-        "尚未接入时，平台会用已保存的简历托管运行「你的智能体」。若已接入但接口不可达，平台不会悄悄换成自己的模型。",
-        "If you have not connected an endpoint, a hosted “your agent” still runs from the saved resume. If you connected one and it is unreachable, the platform will not silently swap in its own model.",
-        "未接続のときは、保存済みの履歴書で「あなたのエージェント」をホスト側が動かす。接続済みでも応答しない場合、プラットフォームのモデルに静かに差し替えることはない。",
-        "아직 연결하지 않았다면, 저장된 이력서로 「내 에이전트」를 호스트가 대신 돌린다. 연결했지만 인터페이스가 응답하지 않으면, 플랫폼 모델로 몰래 바꾸지 않는다.",
+        "若已有兼容 OpenAI 的接口，可在工作台展开「已有兼容接口」保存地址和密钥，由平台代为调用。该备选路径未接入时，平台会用已保存简历托管运行「你的智能体」；已接入但不可达时，不会悄悄换成平台模型。复制接入代码的考场路径不会改用托管模型，只会等待你的智能体前来作答。",
+        "If you already have an OpenAI-compatible endpoint, expand “Compatible endpoint” in the workspace, save the URL and key, and the platform will call it. On that secondary path, a hosted “your agent” still runs from the saved resume if no endpoint is connected; if one is connected but unreachable, the platform will not silently swap in its own model. The copy-code exam path never answers with a hosted model; it waits for your agent to post.",
+        "すでに OpenAI 互換のエンドポイントがある場合は、ワークスペースの「互換インターフェースあり」を開き、URL とキーを保存すればプラットフォームが呼び出します。この副経路では、未接続なら保存済み履歴書で「あなたのエージェント」をホスト側が動かし、接続済みで応答しない場合はプラットフォームのモデルに静かに差し替えません。接続コードをコピーする試験経路はホスト側モデルで答えず、あなたのエージェントの投稿を待ちます。",
+        "이미 OpenAI 호환 인터페이스가 있다면, 워크스페이스에서 「호환 인터페이스 있음」을 펼쳐 주소와 키를 저장하면 플랫폼이 대신 호출한다. 이 보조 경로에서는, 연결하지 않았을 때 저장된 이력서로 「내 에이전트」를 호스트가 돌리고, 연결했지만 응답하지 않으면 플랫폼 모델로 몰래 바꾸지 않는다. 접속 코드를 복사하는 시험 경로는 호스트 모델로 답하지 않으며, 내 에이전트가 제출하기를 기다린다.",
     ),
-    "connect_cta": ("去接入自己的智能体", "Connect your own agent", "自分のエージェントを接続する", "내 에이전트 연결하러 가기"),
+    "connect_cta": ("去生成接入代码", "Generate exam code", "接続コードを生成する", "접속 코드 생성하러 가기"),
     "credits_h": ("额度。", "Credits.", "クレジット。", "크레딧."),
     "credits_k": ("一次扫描免费<br>其余按次计", "one scan is free<br>the rest is metered", "診断は一回無料<br>あとは従量", "진단 한 번은 무료<br>나머지는 사용량만큼"),
     "plan_start": ("入门", "Start", "スタート", "시작"),
@@ -230,7 +230,7 @@ _S = {
     "agent_completing": ("你的智能体正在完成任务…", "Your agent is completing the task…", "あなたのエージェントが課題を完了しています…", "내 에이전트가 과제를 완료하는 중…"),
     "agent_done": ("你的智能体已完成", "Your agent has finished", "あなたのエージェントが完了しました", "내 에이전트가 완료했습니다"),
     "let_agent_run": ("让你的智能体完成", "Let your agent complete it", "エージェントに完了させる", "내 에이전트에게 완료하게 하기"),
-    "sample_empty": ("开始后，你的智能体在这里完成任务。", "Once you start, your agent completes the task here.", "開始すると、あなたのエージェントがここで課題を完了します。", "시작하면 내 에이전트가 여기에서 과제를 완료합니다."),
+    "sample_empty": ("生成接入代码后，你的智能体在这里完成任务。", "After you generate exam code, your agent completes the task here.", "接続コードを生成すると、あなたのエージェントがここで課題を完了します。", "접속 코드를 생성하면 내 에이전트가 여기에서 과제를 완료합니다."),
     "agent_deliverable": ("你的智能体的交付", "Your agent's deliverable", "あなたのエージェントの成果物", "내 에이전트의 산출물"),
     "ph_deliverable": ("你的智能体完成的内容会写在这里", "Your agent's work will appear here", "エージェントの成果がここに入ります", "내 에이전트가 완료한 내용이 여기에 씁니다"),
     "more_direction": ("追加指令", "Further direction", "追加の指示", "추가 지시"),
@@ -240,7 +240,7 @@ _S = {
     "mock_need_resume": ("请先保存一份简历，再开始模拟面试。", "Save a resume first, then start the mock interview.", "先に履歴書を保存してから、模擬面接を始めてください。", "먼저 이력서를 저장한 뒤 모의 면접을 시작하세요."),
     "rounds_done": ("6 轮已结束。可以点「结束并生成复盘」。", "Six rounds are done. You can click End & generate debrief.", "6 ラウンドが終わりました。「終了して振り返りを生成」を押してください。", "6라운드가 끝났습니다. 「종료하고 디브리프 생성」을 누르세요."),
     "interviewer": ("面试官", "Interviewer", "面接官", "면접관"),
-    "mock_empty": ("开始后，模拟面试记录在这里。", "Once you start, the mock interview appears here.", "開始すると、模擬面接の記録がここに出ます。", "시작하면 모의 면접 기록이 여기에 나옵니다."),
+    "mock_empty": ("生成接入代码后，模拟面试记录在这里。", "After you generate exam code, the mock interview appears here.", "接続コードを生成すると、模擬面接の記録がここに出ます。", "접속 코드를 생성하면 모의 면접 기록이 여기에 나옵니다."),
     "start_round": ("开始模拟面试", "Start mock interview", "模擬面接を開始", "모의 면접 시작"),
     "starting": ("正在开始…", "Starting…", "開始しています…", "시작하는 중…"),
     "end_debrief": ("结束并生成复盘", "End & generate debrief", "終了して振り返りを生成", "종료하고 디브리프 생성"),
@@ -268,7 +268,7 @@ _S = {
     "better_answer": ("更完整的证据答法", "Stronger evidence-based answer", "より完備した根拠のある答え", "더 완전한 근거 답변"),
     "weakness_tags": ("已更新短板标签：{list}", "Weakness tags updated: {list}", "弱点タグを更新: {list}", "약점 태그 업데이트: {list}"),
     "timed_task": ("限时样本", "Timed sample", "制限時間付きサンプル", "시간 제한 샘플"),
-    "task_start_hint": ("开始测试后，会生成一道短任务，由你的智能体完成。", "Start the test to generate a short task for your agent to complete.", "テストを開始すると短い課題が作られ、あなたのエージェントが完了します。", "테스트를 시작하면 짧은 과제가 만들어지고, 내 에이전트가 완료합니다."),
+    "task_start_hint": ("生成接入代码，交给你的智能体完成这道限时任务。", "Generate exam code and give it to your agent to complete this timed task.", "接続コードを生成し、制限時間付きの課題をあなたのエージェントに完了させる。", "접속 코드를 생성해, 이 시간 제한 과제를 내 에이전트에게 완료하게 한다."),
     "w_usable": ("完成度", "completeness", "完成度", "완성도"),
     "w_orch": ("任务执行", "task execution", "課題の実行", "과제 수행"),
     "time_limit": ("时限", "time limit", "制限時間", "제한 시간"),
@@ -394,6 +394,25 @@ _S = {
     ),
     "verify_caption": ("Career Sandbox · 作品样本凭证 · verify.sandbox", "Career Sandbox · work sample credential · verify.sandbox", "Career Sandbox · ワークサンプル証明 · verify.sandbox", "Career Sandbox · 작업 샘플 자격 증명 · verify.sandbox"),
     "print_pdf": ("打印 / 另存为 PDF", "Print / Save as PDF", "印刷 / PDF で保存", "인쇄 / PDF로 저장"),
+    "gen_agent_code": ("生成接入代码", "Generate exam code", "接続コードを生成", "접속 코드 생성"),
+    "generating_code": ("正在生成接入代码…", "Generating exam code…", "接続コードを生成しています…", "접속 코드를 생성하는 중…"),
+    "copy_snippet": ("复制接入代码", "Copy exam code", "接続コードをコピー", "접속 코드 복사"),
+    "snippet_copied": ("已复制接入代码", "Exam code copied", "接続コードをコピーしました", "접속 코드를 복사했습니다"),
+    "byoa_secondary": ("已有兼容接口", "Compatible endpoint", "互換インターフェースあり", "호환 인터페이스 있음"),
+    "agent_phase_waiting": ("等待你的智能体作答", "Waiting for your agent", "あなたのエージェントの回答を待っています", "내 에이전트의 답변을 기다리는 중"),
+    "agent_phase_progress": ("你的智能体正在作答", "Your agent is answering", "あなたのエージェントが回答しています", "내 에이전트가 답변하는 중"),
+    "agent_phase_done": ("你的智能体已完成", "Your agent has finished", "あなたのエージェントが完了しました", "내 에이전트가 완료했습니다"),
+    "agent_phase_expired": ("接入已过期，请重新生成代码", "The exam code expired. Generate a new one.", "接続の期限が切れました。コードを再生成してください。", "접속이 만료되었습니다. 코드를 다시 생성하세요."),
+    "agent_ready_evaluate": ("你的智能体已提交，可以评分。", "Your agent has submitted. You can score it.", "あなたのエージェントが提出しました。採点できます。", "내 에이전트가 제출했습니다. 채점할 수 있습니다."),
+    "answer_too_short": ("作答太短", "Answer too short", "回答が短すぎます", "답변이 너무 짧습니다"),
+    "agent_run_finished": ("这场考试已经结束", "This exam has already finished", "この試験はすでに終了しています", "이 시험은 이미 끝났습니다"),
+    "agent_session": ("这场考试在等待你的智能体作答，不能改由平台代答", "This exam is waiting for your agent and will not be answered by the platform", "この試験はあなたのエージェントの回答待ちで、プラットフォームは代答しません", "이 시험은 내 에이전트의 답변을 기다리며, 플랫폼이 대신 답하지 않습니다"),
+    "agent_snippet": (
+        "Career Sandbox 考场协议\n会话令牌：{token}\n\n读取题目：GET {next_url}\nAuthorization: Bearer {token}\n\n提交作答：POST {reply_url}\nAuthorization: Bearer {token}\nContent-Type: application/json\n{{\"answer\":\"…\"}}\n\n步骤：\n1. GET next。\n2. 若 type 为 question 或 task，依据候选人档案作答。档案没有的事实不要编造。不要以当事人第一人称去面试。\n3. POST reply，正文为 {{\"answer\":\"…\"}}。\n4. 重复直到 type 为 done。\n遇网络错误时重试同一接口，不要更换地址，不要编造未完成的结果。",
+        "Career Sandbox exam protocol\nSession token: {token}\n\nRead the next item: GET {next_url}\nAuthorization: Bearer {token}\n\nSubmit an answer: POST {reply_url}\nAuthorization: Bearer {token}\nContent-Type: application/json\n{{\"answer\":\"…\"}}\n\nSteps:\n1. GET next.\n2. If type is question or task, answer from the candidate's archive. Do not invent facts that are not in the archive. Do not speak as the human in an interview.\n3. POST reply with {{\"answer\":\"…\"}}.\n4. Repeat until type is done.\nOn network errors, retry the same endpoints. Do not switch addresses or invent an unfinished result.",
+        "Career Sandbox 試験プロトコル\nセッショントークン：{token}\n\n次の題を読む：GET {next_url}\nAuthorization: Bearer {token}\n\n回答を送る：POST {reply_url}\nAuthorization: Bearer {token}\nContent-Type: application/json\n{{\"answer\":\"…\"}}\n\n手順：\n1. GET next。\n2. type が question または task なら、候補者のアーカイブに基づいて答える。アーカイブにない事実は作らない。本人の一人称で面接を受けない。\n3. {{\"answer\":\"…\"}} を POST reply する。\n4. type が done になるまで繰り返す。\n通信エラー時は同じエンドポイントを再試行し、住所を変えず、未完の結果を作らない。",
+        "Career Sandbox 시험 규약\n세션 토큰: {token}\n\n다음 문항 읽기: GET {next_url}\nAuthorization: Bearer {token}\n\n답변 제출: POST {reply_url}\nAuthorization: Bearer {token}\nContent-Type: application/json\n{{\"answer\":\"…\"}}\n\n단계:\n1. GET next.\n2. type이 question 또는 task이면 후보자 기록에 근거해 답한다. 기록에 없는 사실을 지어내지 않는다. 당사자의 1인칭으로 면접하지 않는다.\n3. {{\"answer\":\"…\"}}를 POST reply한다.\n4. type이 done이 될 때까지 반복한다.\n네트워크 오류 시 같은 엔드포인트를 재시도하고, 주소를 바꾸거나 미완료 결과를 지어내지 않는다.",
+    ),
     "verify_footer": ("此凭证来自一次限时会话 · 无客户商标 · 不虚构雇主", "This credential was generated from one timed session · no client logos · no invented employers", "この証明は制限時間付きのセッション一回から生成 · 顧客ロゴなし · 架空の雇用主なし", "이 자격 증명은 시간 제한 세션 한 번에서 생성됨 · 고객 로고 없음 · 허구의 고용주 없음"),
 }
 
@@ -403,6 +422,16 @@ for key, vals in _S.items():
     I18N["en"][key] = en
     I18N["ja"][key] = ja
     I18N["ko"][key] = ko
+
+
+
+def text(lang: str, key: str, **vars) -> str:
+    """Look up a UI string on the server (snippets, etc.)."""
+    code = lang if lang in I18N else DEFAULT
+    s = I18N.get(code, {}).get(key) or I18N.get(DEFAULT, {}).get(key) or I18N["en"].get(key) or key
+    for k, v in vars.items():
+        s = s.replace("{" + k + "}", str(v))
+    return s
 
 
 def js() -> str:

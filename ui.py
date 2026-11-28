@@ -310,6 +310,13 @@ html.js-i18n:not(.i18n-on) [data-i18n],html.js-i18n:not(.i18n-on) [data-i18n-htm
 .agent-connect summary,.agent-follow summary{cursor:pointer;font:600 14px/1.7 var(--mono);color:var(--dim);list-style:none}
 .agent-connect summary::-webkit-details-marker,.agent-follow summary::-webkit-details-marker{display:none}
 .agent-connect summary:hover,.agent-follow summary:hover{color:var(--ink)}
+.snippet-box{margin-top:16px}
+.snippet-box[hidden]{display:none}
+.snippet-box .contract{margin:0 0 10px;max-height:240px;overflow:auto}
+.phase{margin-top:10px;font:600 14px/1.6 var(--mono);color:var(--ink);border-left:3px solid var(--teal);padding:4px 0 4px 14px}
+.phase.is-done{border-left-color:var(--ink)}
+.phase.is-expired{border-left-color:var(--red)}
+#mock-finish[hidden],#submit-memo[hidden]{display:none}
 """
 
 BASE_JS = r"""
@@ -706,15 +713,17 @@ LANDING_BODY = """
     <div>
       <h3 data-i18n="connect_api_h">Interface contract</h3>
       <p class="note" data-i18n="connect_api_p">POST JSON to that URL. Send Content-Type: application/json and Authorization: Bearer plus your key. The reply is read from choices[0].message.content. The model field is optional; if omitted, gpt-4o-mini is used.</p>
-      <div class="quote contract" aria-label="OpenAI-compatible request">POST /v1/chat/completions
+      <div class="quote contract" aria-label="Exam protocol">GET /api/agent/next
+Authorization: Bearer cs_ag_…
+
+→ {type:"question"|"task"|"done", …}
+
+POST /api/agent/reply
+Authorization: Bearer cs_ag_…
 Content-Type: application/json
-Authorization: Bearer &lt;key&gt;
+{"answer":"…"}
 
-{"model":"gpt-4o-mini","temperature":0.4,"max_tokens":900,
- "messages":[{"role":"system","content":"…"},
-             {"role":"user","content":"…"}]}
-
-→ choices[0].message.content</div>
+→ {type:"question"|"done", …}</div>
       <p class="note" data-i18n="connect_hosted">If you have not connected an endpoint, a hosted “your agent” still runs from the saved resume. If you connected one and it is unreachable, the platform will not silently swap in its own model.</p>
       <div class="row" style="margin-top:22px">
         <button class="big" type="button" onclick="go('/workspace?connect=1')" data-i18n="connect_cta">Connect your own agent</button>
@@ -921,14 +930,24 @@ WORKSPACE_BODY = """
         <h3 data-i18n="mock_h">Pressure round</h3>
         <p data-i18n="mock_p">A mock interview of your personal agent. It answers from the archive, cites its source, and names gaps. It does not sit the interview as you.</p>
         <div class="row" style="margin-top:8px">
-          <button class="big" id="mock-start" data-i18n="start_round">Start mock interview</button>
-          <button class="line" id="mock-finish" data-i18n="end_debrief">End &amp; generate debrief</button>
+          <button class="big" id="mock-gen" data-i18n="gen_agent_code">Generate exam code</button>
+          <button class="line" id="mock-finish" hidden data-i18n="end_debrief">End &amp; generate debrief</button>
         </div>
+        <div class="snippet-box" id="mock-snippet-box" hidden>
+          <pre class="quote contract" id="mock-snippet"></pre>
+          <div class="row"><button class="line" type="button" id="mock-copy" data-i18n="copy_snippet">Copy exam code</button></div>
+        </div>
+        <p class="phase" id="mock-phase" hidden></p>
         <p class="note" data-agent-label style="margin-top:12px" data-i18n="your_agent">Your agent</p>
-        <p class="note" data-agent-byoa style="margin-top:4px" data-i18n="byoa_not_connected">Your own endpoint is not connected</p>
-        <button type="button" data-agent-connect data-i18n="byoa_connect">Connect your own endpoint</button>
         <p class="note" id="mock-note" style="margin-top:12px"></p>
         <p class="note" id="mock-round" style="margin-top:12px"></p>
+        <details class="agent-connect" id="mock-byoa">
+          <summary data-i18n="byoa_secondary">Compatible endpoint</summary>
+          <p class="note" data-agent-byoa style="margin-top:14px" data-i18n="byoa_not_connected">Your own endpoint is not connected</p>
+          <div class="row" style="margin-top:8px">
+            <button class="line" id="mock-start" data-i18n="start_round">Start mock interview</button>
+          </div>
+        </details>
       </div>
       <div>
         <div class="empty-geo" id="mock-empty">
@@ -956,21 +975,29 @@ WORKSPACE_BODY = """
         </div>
         <div class="clockrow" style="margin-top:18px"><span data-i18n="time_limit">time limit</span><b id="clock">--:--</b></div>
         <div class="row">
-          <button class="big" id="task-start" data-i18n="start_session">Start test · 3 credits</button>
+          <button class="big" id="sample-gen" data-i18n="gen_agent_code">Generate exam code</button>
         </div>
+        <div class="snippet-box" id="sample-snippet-box" hidden>
+          <pre class="quote contract" id="sample-snippet"></pre>
+          <div class="row"><button class="line" type="button" id="sample-copy" data-i18n="copy_snippet">Copy exam code</button></div>
+        </div>
+        <p class="phase" id="sample-phase" hidden></p>
         <p class="note" data-agent-label style="margin-top:12px" data-i18n="your_agent">Your agent</p>
-        <p class="note" data-agent-byoa style="margin-top:4px" data-i18n="byoa_not_connected">Your own endpoint is not connected</p>
-        <button type="button" data-agent-connect data-i18n="byoa_connect">Connect your own endpoint</button>
         <p class="note" id="task-note" style="margin-top:12px"></p>
         <details class="agent-connect" id="agent-connect">
-          <summary data-i18n="byoa_connect_h">Connect your agent</summary>
+          <summary data-i18n="byoa_secondary">Compatible endpoint</summary>
+          <p class="note" data-agent-byoa style="margin-top:14px" data-i18n="byoa_not_connected">Your own endpoint is not connected</p>
           <label for="byoa-url" style="margin-top:14px" data-i18n="label_byoa_url">Endpoint URL</label>
           <input type="text" id="byoa-url" placeholder="https://api.openai.com/v1/chat/completions">
           <label for="byoa-model" style="margin-top:12px" data-i18n="label_model">Model</label>
           <input type="text" id="byoa-model" placeholder="gpt-4o-mini">
           <label for="byoa-key" style="margin-top:12px" data-i18n="label_byoa_key">Key (stored encrypted on the server, never shown back)</label>
           <input type="password" id="byoa-key" placeholder="sk-…">
-          <div class="row" style="margin-top:12px"><button class="line" id="byoa-save" data-i18n="save_agent">Save connection</button></div>
+          <div class="row" style="margin-top:12px">
+            <button class="line" id="byoa-save" data-i18n="save_agent">Save connection</button>
+            <button class="line" id="task-start" data-i18n="start_session">Start test · 3 credits</button>
+            <button class="line" id="agent-complete" data-i18n="let_agent_run">Let your agent complete it</button>
+          </div>
         </details>
       </div>
       <div>
@@ -984,8 +1011,7 @@ WORKSPACE_BODY = """
           <textarea class="mono" id="deliverable" rows="9" placeholder="Your agent's work will appear here" data-i18n-placeholder="ph_deliverable"></textarea>
           <p class="note" id="task-agent-note" style="margin-top:8px"></p>
           <div class="row" style="margin-top:14px">
-            <button class="big" id="agent-complete" data-i18n="let_agent_run">Let your agent complete it</button>
-            <button class="big" id="submit-memo" data-i18n="submit_score">Score completeness · 5 credits</button>
+            <button class="big" id="submit-memo" hidden data-i18n="submit_score">Score completeness · 5 credits</button>
           </div>
           <p class="note" id="memo-note" style="margin-top:12px"></p>
           <details class="agent-follow" id="agent-follow">
@@ -1098,7 +1124,149 @@ function errText(err){
   if(m==='agent_endpoint_failed')return t('agent_endpoint_failed');
   if(m==='agent_unavailable')return t('agent_unavailable');
   if(m==='agent_output_required')return t('agent_output_required');
+  if(m==='answer too short')return t('answer_too_short');
+  if(m==='run finished')return t('agent_run_finished');
+  if(m==='agent_session')return t('agent_session');
+  if(m==='paste the job description')return t('toast_need_jd');
   return m;
+}
+async function apiGet(path){
+  const r=await fetch(CS_BASE+path,{method:'GET'});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok){const e=new Error(j.error||('HTTP '+r.status));e.status=r.status;throw e;}
+  return j;
+}
+const agentPoll={mock:null,sandbox:null};
+function stopAgentPoll(kind){
+  if(agentPoll[kind]){clearInterval(agentPoll[kind]);agentPoll[kind]=null;}
+}
+function phaseKey(phase){
+  return ({waiting_agent:'agent_phase_waiting',in_progress:'agent_phase_progress',
+           done:'agent_phase_done',expired:'agent_phase_expired'})[phase]||'';
+}
+function setPhase(kind,phase){
+  const el=$(kind==='mock'?'#mock-phase':'#sample-phase');
+  if(!el)return;
+  const key=phaseKey(phase);
+  if(!key){el.hidden=true;return;}
+  setT(el,key);
+  el.hidden=false;
+  el.className='phase'+(phase==='expired'?' is-expired':phase==='done'?' is-done':' is-wait');
+}
+function showSnippet(kind,snippet){
+  const box=$(kind==='mock'?'#mock-snippet-box':'#sample-snippet-box');
+  const pre=$(kind==='mock'?'#mock-snippet':'#sample-snippet');
+  if(pre)pre.textContent=snippet||'';
+  if(box)box.hidden=!snippet;
+}
+function copySnippet(kind){
+  const pre=$(kind==='mock'?'#mock-snippet':'#sample-snippet');
+  const text=pre?pre.textContent:'';
+  if(!text)return;
+  navigator.clipboard.writeText(text).then(()=>toast(t('snippet_copied'))).catch(()=>toast(text));
+}
+function applyAgentStatus(kind,j){
+  if(!j)return;
+  setPhase(kind,j.phase);
+  if(kind==='mock'){
+    const hist=j.history||[];
+    const log=$('#mock-log');
+    if(log){
+      const sig=JSON.stringify(hist.map(h=>[h.role,h.text,h.source||'']));
+      if(log.dataset.sig!==sig){
+        log.dataset.sig=sig;
+        log.innerHTML='';
+        hist.forEach(h=>{
+          if(h.role==='q')appendMock('interviewer',h.text);
+          else appendMock('your_agent',h.text,h.source||'');
+        });
+      }
+    }
+    showPayoff('#mock-empty','#mock-result',true);
+    if($('#mock-finish'))$('#mock-finish').hidden=false;
+    if(j.phase==='done')setT($('#mock-round'),'rounds_done');
+    else if(j.round)setT($('#mock-round'),'round_n',{n:j.round});
+  }else{
+    const task=j.task||{};
+    if((task.title||task.brief) && $('#task-brief') && !$('#task-brief').dataset.locked){
+      clearT($('#task-brief')).innerHTML=`<b>${esc(task.title||t('timed_task'))}</b><br>${esc(task.brief||'')}
+        <br><br><span class="note">${esc(t('deliverable'))}: ${esc(task.deliverable||'')}</span>`;
+      $('#task-brief').dataset.locked='1';
+    }
+    if(j.deliverable && $('#deliverable') && $('#deliverable').value.trim()!==j.deliverable){
+      $('#deliverable').value=j.deliverable;
+    }
+    showPayoff('#sb-empty','#sb-work',true);
+    const ready=j.phase==='done' && String(j.deliverable||$('#deliverable')&&$('#deliverable').value||'').trim().length>=80;
+    if($('#submit-memo'))$('#submit-memo').hidden=!ready;
+    if(j.phase==='done')setT($('#task-note'),'agent_ready_evaluate');
+  }
+}
+function startAgentPoll(kind,runId){
+  stopAgentPoll(kind);
+  const tick=async()=>{
+    if(!runId)return;
+    try{
+      const j=await apiGet('/api/agent/status?runId='+encodeURIComponent(runId));
+      applyAgentStatus(kind,j);
+      if(j.phase==='done'||j.phase==='expired'){
+        stopAgentPoll(kind);
+        loadMe().catch(()=>{});
+      }
+    }catch(e){}
+  };
+  tick();
+  agentPoll[kind]=setInterval(tick,2000);
+}
+async function generateAgentCode(kind){
+  if(kind==='mock'){
+    try{await loadMe();}catch(e){}
+    if(!state.hasResume){setT($('#mock-note'),'mock_need_resume');return;}
+  }
+  const jd=$('#ws-jd').value.trim();
+  if(jd.length<40){toast(t('toast_need_jd'));return;}
+  const btn=$(kind==='mock'?'#mock-gen':'#sample-gen');
+  const note=$(kind==='mock'?'#mock-note':'#task-note');
+  if(btn){btn.disabled=true;setT(btn,'generating_code');}
+  try{
+    const j=await api('/api/agent/start',{kind,jd,lang:csLang()});
+    maybeCompactJd();
+    state.runId=j.runId;
+    if(kind==='mock')state.mockRunId=j.runId; else state.sbRunId=j.runId;
+    showSnippet(kind,j.snippet||'');
+    if(kind==='mock'){
+      mockGen++;
+      const log=$('#mock-log');if(log){log.innerHTML='';log.dataset.sig='';}
+      if(j.question)appendMock('interviewer',j.question);
+      if($('#mock-debrief'))$('#mock-debrief').innerHTML=`<p class="note" data-i18n="no_debrief">${esc(t('no_debrief'))}</p>`;
+      showPayoff('#mock-empty','#mock-result',true);
+      if($('#mock-finish'))$('#mock-finish').hidden=false;
+      setT($('#mock-round'),'round_n',{n:1});
+    }else{
+      const task=j.task||{};
+      clearT($('#task-brief')).innerHTML=`<b>${esc(task.title||t('timed_task'))}</b><br>${esc(task.brief||'')}
+        <br><br><span class="note">${esc(t('deliverable'))}: ${esc(task.deliverable||'')}</span>`;
+      $('#task-brief').dataset.locked='1';
+      let left=(task.minutes||15)*60;
+      clearInterval(timer);
+      timer=setInterval(()=>{left--;if(left<=0){clearInterval(timer);$('#clock').textContent='00:00';return;}
+        $('#clock').textContent=String(Math.floor(left/60)).padStart(2,'0')+':'+String(left%60).padStart(2,'0');},1000);
+      if($('#deliverable'))$('#deliverable').value='';
+      if($('#byoa-log'))$('#byoa-log').innerHTML='';
+      clearT($('#memo-note')).textContent='';
+      if($('#submit-memo'))$('#submit-memo').hidden=true;
+      showPayoff('#sb-empty','#sb-work',true);
+    }
+    setPhase(kind,'waiting_agent');
+    await loadMe();
+    startAgentPoll(kind,j.runId);
+  }catch(e){
+    if(kind==='mock' && isNeedResume(e))setT(note,'mock_need_resume');
+    else if(note)clearT(note).textContent=errText(e);
+    else toast(errText(e));
+  }finally{
+    if(btn){btn.disabled=false;setT(btn,'gen_agent_code');}
+  }
 }
 async function loadMe(){
   try{const j=await api('/api/me',{});state.credits=j.credits;
@@ -1157,10 +1325,8 @@ $$('.shapes button').forEach(b=>b.onclick=()=>{
 function openAgentConnect(){
   const tab=document.querySelector('.shapes button[data-tab="sample"]');
   if(tab)tab.click();
-  const box=$('#agent-connect');
-  if(box){box.open=true;box.scrollIntoView({block:'nearest'});}
-  const el=$('#byoa-url');
-  if(el)el.focus();
+  const btn=$('#sample-gen');
+  if(btn){btn.scrollIntoView({block:'nearest'});btn.focus();}
 }
 if(new URLSearchParams(location.search).get('connect')==='1')openAgentConnect();
 
@@ -1241,10 +1407,16 @@ async function runMockLoop(gen){
   }
   if(gen===mockGen)setT($('#mock-round'),'rounds_done');
 }
+if($('#mock-gen'))$('#mock-gen').onclick=()=>generateAgentCode('mock');
+if($('#mock-copy'))$('#mock-copy').onclick=()=>copySnippet('mock');
 $('#mock-start').onclick=async()=>{
   try{await loadMe();}catch(e){}
   if(!state.hasResume){setT($('#mock-note'),'mock_need_resume');return;}
   if(!$('#ws-jd').value.trim()){$('#ws-jd').value=SAMPLE_JD;}
+  stopAgentPoll('mock');
+  showSnippet('mock','');
+  if($('#mock-phase'))$('#mock-phase').hidden=true;
+  if($('#mock-finish'))$('#mock-finish').hidden=false;
   mockGen++;
   const gen=mockGen;
   const btn=$('#mock-start');btn.disabled=true;setT(btn,'starting');
@@ -1269,6 +1441,7 @@ $('#mock-start').onclick=async()=>{
 
 $('#mock-finish').onclick=async()=>{
   if(!state.runId){toast(t('toast_start_round'));return;}
+  stopAgentPoll('mock');
   mockGen++;
   const pending=mockInFlight;
   if(pending){
@@ -1315,11 +1488,18 @@ async function runAgentComplete(){
         `<div><b data-i18n="your_agent">${esc(t('your_agent'))}</b>${esc(j.reply)}</div>`);
     }
     setT($('#task-agent-note'),'agent_done');
+    if($('#submit-memo') && $('#deliverable') && $('#deliverable').value.trim().length>=80)$('#submit-memo').hidden=false;
   }catch(e){clearT($('#task-agent-note')).textContent=errText(e);}
   finally{if(btn){btn.disabled=false;setT(btn,'let_agent_run');}}
 }
+if($('#sample-gen'))$('#sample-gen').onclick=()=>generateAgentCode('sandbox');
+if($('#sample-copy'))$('#sample-copy').onclick=()=>copySnippet('sandbox');
 $('#task-start').onclick=async()=>{
   if(!$('#ws-jd').value.trim())$('#ws-jd').value=SAMPLE_JD;
+  stopAgentPoll('sandbox');
+  showSnippet('sandbox','');
+  if($('#sample-phase'))$('#sample-phase').hidden=true;
+  if($('#task-brief'))$('#task-brief').dataset.locked='';
   const btn=$('#task-start');btn.disabled=true;setT(btn,'generating_task');
   try{
     const j=await api('/api/sandbox/task',{jd:$('#ws-jd').value.trim()});
@@ -1377,6 +1557,7 @@ $('#submit-memo').onclick=async()=>{
   const btn=$('#submit-memo');btn.disabled=true;setT(btn,'scoring');
   try{
     const j=await api('/api/sandbox/evaluate',{runId:state.runId,output:out});
+    stopAgentPoll('sandbox');
     $('#credential').style.display='block';
     $('#cred-score').textContent=j.total;
     $('#cred-u').textContent=j.usability;

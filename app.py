@@ -28,6 +28,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
+import i18n
 import ui
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -236,6 +237,15 @@ CREATE TABLE IF NOT EXISTS auth_limits(
   PRIMARY KEY(kind, key, window)
 );
 CREATE INDEX IF NOT EXISTS idx_login_codes_email ON login_codes(email, created_at);
+CREATE TABLE IF NOT EXISTS agent_tokens(
+  token_hash TEXT PRIMARY KEY,
+  run_id TEXT NOT NULL,
+  user_id INTEGER NOT NULL,
+  expires TEXT NOT NULL,
+  revoked INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_agent_tokens_run ON agent_tokens(run_id);
 """)
 
 
@@ -761,6 +771,417 @@ P_SANDBOX_COMPLETE = ("You are the candidate's Personal Agent completing a short
                       "Match the language of the brief.")
 
 
+# ---------------------------------------------------------------- agent exam protocol
+AGENT_TOKEN_PREFIX = "cs_ag_"
+AGENT_TOKEN_TTL = 2 * 3600
+AGENT_MIN_ANSWER_MOCK = 20
+AGENT_MIN_ANSWER_SANDBOX = 80
+AGENT_BEARER_PATHS = ("/api/agent/next", "/api/agent/reply")
+
+
+def hash_agent_token(raw: str) -> str:
+    return hashlib.sha256((raw or "").encode("utf-8")).hexdigest()
+
+
+def mint_agent_token() -> str:
+    return AGENT_TOKEN_PREFIX + secrets.token_urlsafe(32)
+
+
+def agent_expiry(ttl: int = AGENT_TOKEN_TTL) -> str:
+    return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(time.time() + ttl))
+
+
+def issue_agent_token(c: sqlite3.Connection, run_id: str, user_id: int) -> tuple[str, str]:
+    raw = mint_agent_token()
+    exp = agent_expiry()
+    c.execute(
+        "INSERT INTO agent_tokens(token_hash,run_id,user_id,expires,revoked,created_at) "
+        "VALUES(?,?,?,?,0,?)",
+        (hash_agent_token(raw), run_id, user_id, exp, now()),
+    )
+    return raw, exp
+
+
+def revoke_tokens_for_run(c: sqlite3.Connection, run_id: str) -> None:
+    if not run_id:
+        return
+    c.execute("UPDATE agent_tokens SET revoked=1 WHERE run_id=? AND revoked=0", (run_id,))
+
+
+def lookup_agent_token(c: sqlite3.Connection, raw: str):
+    """Return the token row if it is valid; otherwise (None, 401-reason). Never logs the raw token."""
+    tok = (raw or "").strip()
+    if not tok.startswith(AGENT_TOKEN_PREFIX):
+        return None, "unauthorized"
+    row = c.execute(
+        "SELECT * FROM agent_tokens WHERE token_hash=?", (hash_agent_token(tok),)
+    ).fetchone()
+    if not row:
+        return None, "unauthorized"
+    if int(row["revoked"] or 0):
+        return None, "unauthorized"
+    if (row["expires"] or "") <= now():
+        return None, "unauthorized"
+    return row, None
+
+
+def agent_rate_ok(token_hash: str, limit: int = 60, window: int = 60) -> bool:
+    return rate_ok("ag:" + token_hash, limit, window)
+
+
+def _parse_ts(ts: str) -> float:
+    try:
+        return time.mktime(time.strptime(ts, "%Y-%m-%d %H:%M:%S"))
+    except Exception:
+        return 0.0
+
+
+def load_run_state(row) -> dict:
+    try:
+        st = json.loads(row["state"] or "{}")
+    except Exception:
+        st = {}
+    return st if isinstance(st, dict) else {}
+
+
+def load_run_result(row) -> dict:
+    try:
+        result = json.loads(row["result"] or "{}")
+    except Exception:
+        result = {}
+    return result if isinstance(result, dict) else {}
+
+
+def run_finished(row) -> bool:
+    result = load_run_result(row)
+    mode = row["mode"]
+    if mode == "MOCK_INTERVIEW":
+        return bool(result.get("output") or result.get("report") or result.get("score"))
+    if mode == "WORK_SANDBOX":
+        return bool(result.get("evaluation"))
+    return bool(result)
+
+
+def sandbox_submitted(st: dict) -> bool:
+    log = st.get("log") or []
+    if not log:
+        return False
+    for item in log:
+        if isinstance(item, dict) and (item.get("reply") or item.get("answer") or "").strip():
+            return True
+    return False
+
+
+def run_expired(c: sqlite3.Connection, row) -> bool:
+    if run_finished(row):
+        return False
+    active = c.execute(
+        "SELECT 1 FROM agent_tokens WHERE run_id=? AND revoked=0 AND expires>?",
+        (row["id"], now()),
+    ).fetchone()
+    if active:
+        return False
+    # Agent-channel runs with no live token are expired. Older hosted/BYOA
+    # runs without tokens stay open only within the 2-hour window.
+    st = load_run_state(row)
+    ts = row["updated_at"] or row["created_at"] or ""
+    aged = (time.time() - _parse_ts(ts)) > AGENT_TOKEN_TTL if ts else True
+    if st.get("channel") == "agent":
+        return True
+    return aged
+
+
+def latest_open_run(c: sqlite3.Connection, uid: int, mode: str):
+    rows = c.execute(
+        "SELECT * FROM runs WHERE user_id=? AND mode=? ORDER BY created_at DESC LIMIT 8",
+        (uid, mode),
+    ).fetchall()
+    for row in rows:
+        if not run_finished(row) and not run_expired(c, row):
+            return row
+    return None
+
+
+def hist_counts(hist) -> tuple[int, int]:
+    hist = list(hist or [])
+    n_q = len([h for h in hist if (h or {}).get("role") == "q"])
+    n_a = len([h for h in hist if (h or {}).get("role") == "a"])
+    return n_q, n_a
+
+
+def agent_public_urls() -> tuple[str, str]:
+    root = f"{PUBLIC_ORIGIN}{BASE}"
+    return root + "/api/agent/next", root + "/api/agent/reply"
+
+
+def build_agent_snippet(token: str, lang: str = "zh") -> str:
+    next_url, reply_url = agent_public_urls()
+    return i18n.text(lang, "agent_snippet", token=token, next_url=next_url, reply_url=reply_url)
+
+
+def normalize_lang(lang: str) -> str:
+    code = (lang or "").strip().lower()
+    if code.startswith("zh"):
+        return "zh"
+    if code.startswith("ja"):
+        return "ja"
+    if code.startswith("ko"):
+        return "ko"
+    if code.startswith("en"):
+        return "en"
+    return i18n.DEFAULT
+
+
+def mock_phase(row, st: dict | None = None) -> str:
+    if run_finished(row):
+        return "done"
+    st = st if st is not None else load_run_state(row)
+    hist = list(st.get("history") or [])
+    n_q, n_a = hist_counts(hist)
+    if n_a >= MOCK_MAX_Q:
+        return "done"
+    if n_a > 0:
+        return "in_progress"
+    return "waiting_agent"
+
+
+def sandbox_phase(row, st: dict | None = None) -> str:
+    if run_finished(row):
+        return "done"
+    st = st if st is not None else load_run_state(row)
+    if sandbox_submitted(st):
+        return "done"
+    return "waiting_agent"
+
+
+def agent_next_payload(row) -> dict:
+    st = load_run_state(row)
+    if row["mode"] == "MOCK_INTERVIEW":
+        if run_finished(row):
+            return {"type": "done"}
+        hist = list(st.get("history") or [])
+        n_q, n_a = hist_counts(hist)
+        if n_a >= MOCK_MAX_Q:
+            return {"type": "done"}
+        if hist and (hist[-1] or {}).get("role") == "q":
+            return {
+                "type": "question",
+                "question": hist[-1].get("text") or "",
+                "round": n_q,
+                "remaining": max(0, MOCK_MAX_Q - n_a),
+            }
+        # Mid-generation (last item is an answer, next question not yet written).
+        return {"type": "wait"}
+    if row["mode"] == "WORK_SANDBOX":
+        if run_finished(row) or sandbox_submitted(st):
+            return {"type": "done"}
+        return {"type": "task", "task": st.get("task") or {}}
+    return {"type": "done"}
+
+
+def default_ask_question(system: str, user: str, max_tokens: int = 260) -> str:
+    return llm(system, user, max_tokens)
+
+
+def default_make_task(jd: str) -> dict:
+    return llm_json(P_TASK, "JOB:\n" + jd[:5000], 700)
+
+
+def start_agent_session(c, me, kind: str, jd: str, title: str = "", lang: str = "zh",
+                        ask_question=None, make_task=None):
+    """Create or rotate an agent-protocol exam session. Returns (payload, error, code)."""
+    kind = (kind or "").strip()
+    if kind not in ("mock", "sandbox"):
+        return None, "kind must be mock or sandbox", 400
+    jd = (jd or "").strip()
+    if len(jd) < 40:
+        return None, "paste the job description", 400
+    uid = int(me["id"])
+    lang = normalize_lang(lang)
+    mode = "MOCK_INTERVIEW" if kind == "mock" else "WORK_SANDBOX"
+    open_run = latest_open_run(c, uid, mode)
+    if open_run:
+        st = load_run_state(open_run)
+        st["channel"] = "agent"
+        c.execute("UPDATE runs SET state=?, updated_at=? WHERE id=?",
+                  (json.dumps(st, ensure_ascii=False), now(), open_run["id"]))
+        revoke_tokens_for_run(c, open_run["id"])
+        raw, exp = issue_agent_token(c, open_run["id"], uid)
+        credits = int(c.execute("SELECT credits FROM users WHERE id=?", (uid,)).fetchone()["credits"])
+        out = {
+            "ok": True, "runId": open_run["id"], "token": raw, "snippet": build_agent_snippet(raw, lang),
+            "expires": exp, "kind": kind, "rotated": True, "credits": credits,
+        }
+        if kind == "mock":
+            hist = list(st.get("history") or [])
+            q = ""
+            for h in reversed(hist):
+                if (h or {}).get("role") == "q":
+                    q = h.get("text") or ""
+                    break
+            out["question"] = q
+        else:
+            out["task"] = st.get("task") or {}
+        return out, None, 200
+
+    if kind == "mock":
+        pr = c.execute("SELECT * FROM profiles WHERE user_id=?", (uid,)).fetchone()
+        weak = json.loads(pr["weakness"]) if pr and pr["weakness"] else []
+        resume = ((pr["base_resume"] if pr else "") or "").strip()
+        if not resume:
+            return None, "need resume", 400
+        if not take_credits(c, uid, 2, "mock start"):
+            return None, "not enough credits", 402
+        highlights = profile_highlights(pr)
+        ask = ask_question or default_ask_question
+        try:
+            q = ask(P_MOCK_START + f"\nKnown weaknesses: {', '.join(weak) or 'unknown'}.",
+                    f"JOB:\n{jd[:5000]}\n\nRESUME:\n{resume[:4000]}"
+                    f"\n\nHIGHLIGHTS:\n{highlights or '(none)'}", 300)
+        except Exception:
+            q = ("Walk me through the strongest result on the saved resume — how was it measured, "
+                 "and what was the control or baseline?")
+        rid = secrets.token_hex(8)
+        state = {"history": [{"role": "q", "text": q}], "jd": jd,
+                 "job_title": (title or "").strip(), "channel": "agent"}
+        c.execute("INSERT INTO runs(id,user_id,mode,job_title,jd,state,result,created_at,updated_at) "
+                  "VALUES(?,?,?,?,?,?,?,?,?)",
+                  (rid, uid, "MOCK_INTERVIEW", state["job_title"], jd,
+                   json.dumps(state, ensure_ascii=False), "{}", now(), now()))
+        raw, exp = issue_agent_token(c, rid, uid)
+        credits = int(c.execute("SELECT credits FROM users WHERE id=?", (uid,)).fetchone()["credits"])
+        return {
+            "ok": True, "runId": rid, "token": raw, "snippet": build_agent_snippet(raw, lang),
+            "expires": exp, "kind": kind, "question": q, "credits": credits,
+        }, None, 200
+
+    if not take_credits(c, uid, 3, "sandbox task"):
+        return None, "not enough credits", 402
+    maker = make_task or default_make_task
+    try:
+        t = maker(jd)
+    except Exception:
+        t = dict(SAMPLE_TASK)
+    if not isinstance(t, dict):
+        t = dict(SAMPLE_TASK)
+    try:
+        mins = int(t.get("minutes") or 15)
+    except (TypeError, ValueError):
+        mins = 15
+    t["minutes"] = max(10, min(mins, 20))
+    rid = secrets.token_hex(8)
+    st = {"task": t, "jd": jd, "minutes": t["minutes"], "log": [], "channel": "agent"}
+    c.execute("INSERT INTO runs(id,user_id,mode,job_title,jd,state,result,created_at,updated_at) "
+              "VALUES(?,?,?,?,?,?,?,?,?)",
+              (rid, uid, "WORK_SANDBOX", t.get("title") or "", jd,
+               json.dumps(st, ensure_ascii=False), "{}", now(), now()))
+    raw, exp = issue_agent_token(c, rid, uid)
+    credits = int(c.execute("SELECT credits FROM users WHERE id=?", (uid,)).fetchone()["credits"])
+    return {
+        "ok": True, "runId": rid, "token": raw, "snippet": build_agent_snippet(raw, lang),
+        "expires": exp, "kind": kind, "task": t, "credits": credits,
+    }, None, 200
+
+
+def apply_agent_reply(c, row, answer: str, ask_question=None):
+    """Accept an agent answer. Returns (payload, error, code). Does not invent answers."""
+    if run_finished(row):
+        return None, "run finished", 409
+    st = load_run_state(row)
+    answer = (answer or "").strip()
+    uid = int(row["user_id"])
+    if row["mode"] == "MOCK_INTERVIEW":
+        if len(answer) < AGENT_MIN_ANSWER_MOCK:
+            return None, "answer too short", 400
+        hist = list(st.get("history") or [])
+        n_q, n_a = hist_counts(hist)
+        if n_a >= MOCK_MAX_Q:
+            return None, "run finished", 409
+        if not hist or (hist[-1] or {}).get("role") != "q":
+            return None, "bad run", 400
+        hist.append({"role": "a", "text": answer})
+        n_a += 1
+        nxt = None
+        if n_a < MOCK_MAX_Q:
+            transcript = "\n".join(("Q: " if h["role"] == "q" else "A: ") + h["text"] for h in hist[-8:])
+            ask = ask_question or default_ask_question
+            try:
+                nxt = ask(P_MOCK_NEXT, "TRANSCRIPT:\n" + transcript, 260)
+            except Exception:
+                nxt = MOCK_FALLBACK_Q
+            hist.append({"role": "q", "text": nxt})
+        if not take_credits(c, uid, 2, "mock follow-up"):
+            return None, "not enough credits", 402
+        st["history"] = hist
+        st["channel"] = "agent"
+        c.execute("UPDATE runs SET state=?, updated_at=? WHERE id=?",
+                  (json.dumps(st, ensure_ascii=False), now(), row["id"]))
+        if n_a >= MOCK_MAX_Q:
+            return {"type": "done"}, None, 200
+        n_q, _ = hist_counts(hist)
+        return {
+            "type": "question",
+            "question": nxt,
+            "round": n_q,
+            "remaining": max(0, MOCK_MAX_Q - n_a),
+        }, None, 200
+
+    if row["mode"] == "WORK_SANDBOX":
+        if sandbox_submitted(st):
+            return None, "run finished", 409
+        if len(answer) < AGENT_MIN_ANSWER_SANDBOX:
+            return None, "answer too short", 400
+        st.setdefault("log", []).append({
+            "prompt": "(agent protocol)",
+            "reply": answer[:8000],
+            "via": "agent",
+        })
+        st["draft"] = answer[:8000]
+        st["channel"] = "agent"
+        c.execute("UPDATE runs SET state=?, updated_at=? WHERE id=?",
+                  (json.dumps(st, ensure_ascii=False), now(), row["id"]))
+        return {"type": "done"}, None, 200
+    return None, "bad run", 400
+
+
+def agent_status_payload(c, row, me) -> dict:
+    st = load_run_state(row)
+    credits = int(c.execute("SELECT credits FROM users WHERE id=?", (row["user_id"],)).fetchone()["credits"])
+    expired = (not run_finished(row)) and run_expired(c, row)
+    if row["mode"] == "MOCK_INTERVIEW":
+        phase = "expired" if expired else mock_phase(row, st)
+        hist = list(st.get("history") or [])
+        n_q, n_a = hist_counts(hist)
+        return {
+            "ok": True,
+            "runId": row["id"],
+            "kind": "mock",
+            "phase": phase,
+            "history": [{"role": h.get("role"), "text": h.get("text") or "",
+                         **({"source": h["source"]} if h.get("source") else {})}
+                        for h in hist if isinstance(h, dict)],
+            "round": n_q,
+            "answers": n_a,
+            "credits": credits,
+        }
+    phase = "expired" if expired else sandbox_phase(row, st)
+    draft = (st.get("draft") or "")
+    if not draft:
+        log = st.get("log") or []
+        if log and isinstance(log[-1], dict):
+            draft = log[-1].get("reply") or ""
+    return {
+        "ok": True,
+        "runId": row["id"],
+        "kind": "sandbox",
+        "phase": phase,
+        "task": st.get("task") or {},
+        "deliverable": draft,
+        "submitted": sandbox_submitted(st),
+        "minutes": st.get("minutes"),
+        "credits": credits,
+    }
+
 # ---------------------------------------------------------------- handler
 class Handler(BaseHTTPRequestHandler):
     server_version = "CareerSandbox/1.0"
@@ -799,12 +1220,19 @@ class Handler(BaseHTTPRequestHandler):
         cookies = cookie if isinstance(cookie, (list, tuple)) else ([cookie] if cookie else [])
         self._send(code, body.encode(), "text/html; charset=utf-8", cookies=cookies)
 
-    def _json(self, obj, code: int = 200, cookie: str | None = None) -> None:
-        extra = {
-            "Access-Control-Allow-Origin": "*",
-            "Access-Control-Allow-Headers": "Content-Type",
-            "Access-Control-Allow-Methods": "POST, GET, OPTIONS",
-        }
+    def _json(self, obj, code: int = 200, cookie: str | None = None, *, cors: str | None = None) -> None:
+        if cors == "agent":
+            extra = {
+                "Access-Control-Allow-Origin": "*",
+                "Access-Control-Allow-Headers": "Authorization, Content-Type",
+                "Access-Control-Allow-Methods": "POST, GET, OPTIONS",
+            }
+        else:
+            extra = {
+                "Access-Control-Allow-Origin": "*",
+                "Access-Control-Allow-Headers": "Content-Type",
+                "Access-Control-Allow-Methods": "POST, GET, OPTIONS",
+            }
         cookies = cookie if isinstance(cookie, (list, tuple)) else ([cookie] if cookie else [])
         self._send(code, json.dumps(obj, ensure_ascii=False).encode(),
                    "application/json; charset=utf-8", extra, cookies)
@@ -825,6 +1253,12 @@ class Handler(BaseHTTPRequestHandler):
             return c[name].value if name in c else ""
         except Exception:
             return ""
+
+    def _bearer(self) -> str:
+        raw = (self.headers.get("Authorization") or "").strip()
+        if raw.lower().startswith("bearer "):
+            return raw[7:].strip()
+        return ""
 
     def _me(self, c: sqlite3.Connection):
         tok = self._cookie("cs_session")
@@ -850,7 +1284,10 @@ class Handler(BaseHTTPRequestHandler):
 
     # ---------- verbs ----------
     def do_OPTIONS(self):
-        self._json({}, 204)
+        p = self._path()
+        if p in AGENT_BEARER_PATHS:
+            return self._json({}, 204, cors="agent")
+        return self._json({}, 204)
 
     def do_HEAD(self):
         self.do_GET()
@@ -953,6 +1390,31 @@ class Handler(BaseHTTPRequestHandler):
                 return self._wechat_callback()
             if p == "/healthz":
                 return self._json({"ok": True, "llm": bool(LLM_KEY), "base": BASE})
+            if p == "/api/agent/next":
+                with db() as c:
+                    tok_row, err = lookup_agent_token(c, self._bearer())
+                    if err or not tok_row:
+                        return self._json({"error": "unauthorized"}, 401, cors="agent")
+                    if not agent_rate_ok(tok_row["token_hash"]):
+                        return self._json({"error": "too many requests, wait a minute"}, 429, cors="agent")
+                    row = c.execute("SELECT * FROM runs WHERE id=?", (tok_row["run_id"],)).fetchone()
+                    if not row:
+                        return self._json({"error": "unauthorized"}, 401, cors="agent")
+                    return self._json(agent_next_payload(row), cors="agent")
+            if p == "/api/agent/status":
+                qs = parse_qs(urlparse(self.path).query)
+                rid = (qs.get("runId") or [""])[0].strip()
+                with db() as c:
+                    me = self._me(c)
+                    if not me:
+                        return self._json({"error": "sign in first"}, 401)
+                    if not rid:
+                        return self._json({"error": "bad run"}, 400)
+                    row = c.execute("SELECT * FROM runs WHERE id=? AND user_id=?",
+                                    (rid, me["id"])).fetchone()
+                    if not row:
+                        return self._json({"error": "bad run"}, 404)
+                    return self._json(agent_status_payload(c, row, me))
             return self._html(ui.page("Not found", ui.notice_body(
                                       "not_found_h", "404", "not_found_p", "Nothing at this address."),
                                       title_key="title_404"), 404)
@@ -1451,9 +1913,31 @@ class Handler(BaseHTTPRequestHandler):
                         out["source"] = "sample gaps (model unavailable: %s)" % type(e).__name__
                     return self._json(out)
 
+                if p == "/api/agent/reply":
+                    tok_row, err = lookup_agent_token(c, self._bearer())
+                    if err or not tok_row:
+                        return self._json({"error": "unauthorized"}, 401, cors="agent")
+                    if not agent_rate_ok(tok_row["token_hash"]):
+                        return self._json({"error": "too many requests, wait a minute"}, 429, cors="agent")
+                    row = c.execute("SELECT * FROM runs WHERE id=?", (tok_row["run_id"],)).fetchone()
+                    if not row or int(row["user_id"]) != int(tok_row["user_id"]):
+                        return self._json({"error": "unauthorized"}, 401, cors="agent")
+                    payload, error, code = apply_agent_reply(c, row, b.get("answer") or "")
+                    if error:
+                        return self._json({"error": error}, code, cors="agent")
+                    return self._json(payload, cors="agent")
+
                 # ---- 以下都需要登录 ----
                 if not me:
                     return self._json({"error": "sign in first"}, 401)
+
+                if p == "/api/agent/start":
+                    payload, error, code = start_agent_session(
+                        c, me, b.get("kind") or "", b.get("jd") or "",
+                        title=(b.get("title") or ""), lang=b.get("lang") or "")
+                    if error:
+                        return self._json({"error": error}, code)
+                    return self._json(payload)
 
                 # ---- BYOA 配置 ----
                 if p == "/api/byoa":
@@ -1574,6 +2058,8 @@ class Handler(BaseHTTPRequestHandler):
                     if not row:
                         return self._json({"error": "bad run"}, 400)
                     st = json.loads(row["state"] or "{}")
+                    if st.get("channel") == "agent":
+                        return self._json({"error": "agent_session"}, 409)
                     hist = list(st.get("history") or [])
                     n_q = len([h for h in hist if h["role"] == "q"])
                     n_a = len([h for h in hist if h["role"] == "a"])
@@ -1683,6 +2169,7 @@ class Handler(BaseHTTPRequestHandler):
                     c.execute("UPDATE runs SET result=?, state=?, updated_at=? WHERE id=?",
                               (json.dumps({"output": out}, ensure_ascii=False),
                                json.dumps(st, ensure_ascii=False), now(), rid))
+                    revoke_tokens_for_run(c, rid)
                     return self._json({"score": out.get("score"), "report": out.get("report"), "weakness": merged})
 
                 # ---- 沙盒 ----
@@ -1717,6 +2204,8 @@ class Handler(BaseHTTPRequestHandler):
                     if not row:
                         return self._json({"error": "bad run"}, 400)
                     st = json.loads(row["state"] or "{}")
+                    if st.get("channel") == "agent":
+                        return self._json({"error": "agent_session"}, 409)
                     if not (st.get("task") or {}):
                         return self._json({"error": "bad run"}, 400)
                     pr = c.execute("SELECT * FROM profiles WHERE user_id=?", (uid,)).fetchone()
@@ -1741,6 +2230,8 @@ class Handler(BaseHTTPRequestHandler):
                     if not row or not prompt:
                         return self._json({"error": "bad run or empty prompt"}, 400)
                     st = json.loads(row["state"] or "{}")
+                    if st.get("channel") == "agent":
+                        return self._json({"error": "agent_session"}, 409)
                     pr = c.execute("SELECT * FROM profiles WHERE user_id=?", (uid,)).fetchone()
                     try:
                         reply, used = run_personal_agent(
@@ -1781,6 +2272,7 @@ class Handler(BaseHTTPRequestHandler):
                     c.execute("UPDATE profiles SET highlights=?, updated_at=? WHERE user_id=?",
                               (json.dumps([{"title": st.get("task", {}).get("title", ""),
                                             "score": ev["total"]}], ensure_ascii=False), now(), uid))
+                    revoke_tokens_for_run(c, rid)
                     return self._json(dict(ev, verifyPath=f"{BASE}/verify/{rid}", runId=rid))
 
                 return self._json({"error": "unknown endpoint"}, 404)
