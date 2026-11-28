@@ -299,6 +299,10 @@ html.js-i18n:not(.i18n-on) [data-i18n],html.js-i18n:not(.i18n-on) [data-i18n-htm
 .payoff-head{display:grid;grid-template-columns:200px 1fr;gap:24px;align-items:end;margin:0 0 22px}
 .payoff-head h3{margin:0 0 8px}
 .mock-log{max-height:360px;overflow:auto}
+.mock-src{display:block;margin-top:6px}
+#mock-goto-byoa{background:none;border:0;padding:0;margin:4px 0 0;color:var(--ink);font:400 14px/1.7 var(--mono);cursor:pointer;text-decoration:underline}
+#mock-goto-byoa:hover{color:var(--red)}
+#mock-goto-byoa[hidden]{display:none}
 """
 
 BASE_JS = r"""
@@ -865,11 +869,14 @@ WORKSPACE_BODY = """
     <div class="twocol">
       <div>
         <h3 data-i18n="mock_h">Pressure round</h3>
-        <p data-i18n="mock_p">The interviewer asks from your target job and saved weaknesses. The Agent answers from your saved resume.</p>
+        <p data-i18n="mock_p">This is an employer-side query of your personal agent. Answers must come from your archive and show their source. Your agent does not sit the interview as you.</p>
         <div class="row" style="margin-top:8px">
           <button class="big" id="mock-start" data-i18n="start_round">Start round</button>
           <button class="line" id="mock-finish" data-i18n="end_debrief">End &amp; generate debrief</button>
         </div>
+        <p class="note" id="mock-agent" style="margin-top:12px" data-i18n="your_agent">Your agent</p>
+        <p class="note" id="mock-byoa" style="margin-top:4px" data-i18n="byoa_not_connected">Your own endpoint is not connected. Save it on the Timed sample tab.</p>
+        <button type="button" id="mock-goto-byoa" data-i18n="byoa_connect">Connect your own endpoint</button>
         <p class="note" id="mock-note" style="margin-top:12px"></p>
         <p class="note" id="mock-round" style="margin-top:12px"></p>
       </div>
@@ -957,7 +964,7 @@ WORKSPACE_BODY = """
 """
 
 WORKSPACE_JS = r"""
-let state={jd:'',runId:null,round:0,credits:0,hasResume:false,answers:0};
+let state={jd:'',runId:null,round:0,credits:0,hasResume:false,answers:0,byoaUrl:'',byoaModel:'',byoaConnected:false};
 let mockGen=0,mockInFlight=null;
 const SAMPLE_JD=`Associate Product Manager (Growth & Onboarding)
 - Partner with engineering and design to reduce onboarding friction
@@ -1003,11 +1010,35 @@ $('#resume-file').onchange=async(e)=>{
   }
 };
 
+function renderMockAgent(){
+  const model=(state.byoaModel||'').trim();
+  if(state.byoaConnected && model) setT($('#mock-agent'),'your_agent_model',{model:model});
+  else setT($('#mock-agent'),'your_agent');
+  const st=$('#mock-byoa');
+  const btn=$('#mock-goto-byoa');
+  if(state.byoaConnected){
+    setT(st,'byoa_connected');
+    if(btn)btn.hidden=true;
+  }else{
+    setT(st,'byoa_not_connected');
+    if(btn)btn.hidden=false;
+  }
+}
+function errText(err){
+  const m=(err&&err.message)||'';
+  if(m==='need resume'||m==='need_resume')return t('mock_need_resume');
+  if(m==='agent_endpoint_failed')return t('agent_endpoint_failed');
+  return m;
+}
 async function loadMe(){
   try{const j=await api('/api/me',{});state.credits=j.credits;
     setT($('#credits'),'credits_n',{n:j.credits});
     if(j.byoaUrl)$('#byoa-url').value=j.byoaUrl;
     if(j.byoaModel)$('#byoa-model').value=j.byoaModel;
+    state.byoaUrl=j.byoaUrl||'';
+    state.byoaModel=j.byoaModel||'';
+    state.byoaConnected=!!j.byoaConnected;
+    renderMockAgent();
     state.hasResume=!!(j.hasResume||(j.resume&&String(j.resume).trim()));
     if(j.resume){
       if(!resumeLoaded)$('#ws-resume').value=j.resume;
@@ -1081,12 +1112,15 @@ $('#sniper-run').onclick=async()=>{
 };
 
 /* ---------- mock ---------- */
-/* Stop rule: 6 interviewer questions + 6 Agent answers. start shows Q1; each
-   /api/mock/chat returns the Agent answer and the next question, or question=null
+/* Stop rule: 6 employer questions + 6 answers from 你的智能体. start shows Q1; each
+   /api/mock/chat returns the personal-agent answer and the next question, or question=null
    after the 6th answer. The loop never calls /api/mock/finish. */
-function appendMock(roleKey,text){
+function appendMock(roleKey,text,source){
+  const src=(source&&String(source).trim())
+    ?`<span class="note mock-src" data-i18n="answer_source" data-i18n-vars="${esc(JSON.stringify({src:source}))}">${esc(t('answer_source',{src:source}))}</span>`
+    :'';
   $('#mock-log').insertAdjacentHTML('beforeend',
-    `<div><b data-i18n="${roleKey}">${esc(t(roleKey))}</b>${esc(text)}</div>`);
+    `<div><b data-i18n="${roleKey}">${esc(t(roleKey))}</b>${esc(text)}${src}</div>`);
   $('#mock-log').scrollTop=$('#mock-log').scrollHeight;
 }
 function isNeedResume(err){
@@ -1104,12 +1138,12 @@ async function runMockLoop(gen){
     catch(e){
       if(gen!==mockGen)return;
       if(isNeedResume(e))setT($('#mock-note'),'mock_need_resume');
-      else clearT($('#mock-note')).textContent=e.message;
+      else clearT($('#mock-note')).textContent=errText(e);
       return;
     }finally{if(mockInFlight===p)mockInFlight=null;}
     if(gen!==mockGen)return;
     state.answers=(state.answers||0)+1;
-    appendMock('agent',j.answer||'');
+    appendMock('your_agent',j.answer||'',j.source||'');
     if(j.round)state.round=j.round;
     if(j.question){
       appendMock('interviewer',j.question);
@@ -1144,7 +1178,7 @@ $('#mock-start').onclick=async()=>{
     await runMockLoop(gen);
   }catch(e){
     if(isNeedResume(e))setT($('#mock-note'),'mock_need_resume');
-    else clearT($('#mock-note')).textContent=e.message;
+    else clearT($('#mock-note')).textContent=errText(e);
   }finally{btn.disabled=false;setT(btn,'start_round');}
 };
 
@@ -1156,11 +1190,11 @@ $('#mock-finish').onclick=async()=>{
     try{
       const j=await pending;
       if(j&&j.answer){
-        appendMock('agent',j.answer);
+        appendMock('your_agent',j.answer,j.source||'');
         if(j.question)appendMock('interviewer',j.question);
         if(j.round)state.round=j.round;
       }
-    }catch(e){}
+    }catch(e){if(e&&e.message)clearT($('#mock-note')).textContent=errText(e);}
   }
   const btn=$('#mock-finish');btn.disabled=true;setT(btn,'writing_debrief');
   try{
@@ -1207,7 +1241,14 @@ $('#byoa-save').onclick=async()=>{
   try{
     await api('/api/byoa',{url:$('#byoa-url').value.trim(),model:$('#byoa-model').value.trim(),key:$('#byoa-key').value});
     $('#byoa-key').value='';toast(t('toast_agent_saved'));
+    await loadMe();
   }catch(e){toast(e.message);}
+};
+if($('#mock-goto-byoa'))$('#mock-goto-byoa').onclick=()=>{
+  const b=document.querySelector('.shapes button[data-tab="sample"]');
+  if(b)b.click();
+  const el=$('#byoa-url');
+  if(el)el.focus();
 };
 
 $('#byoa-send').onclick=async()=>{

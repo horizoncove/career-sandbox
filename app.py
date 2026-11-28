@@ -573,22 +573,32 @@ P_SNIPER = ("You are a product hiring manager rewriting a candidate's resume bul
             "\"keywords\":{\"missing\":[\"jd keywords the resume never evidences\"]}}. "
             "Never invent numbers: if a metric is missing, write a bracketed placeholder like [+X%]. Exactly 3 rewrites.")
 
-P_MOCK_START = ("You are a demanding hiring manager for the target role. Ask the first interview question, one question only, "
-                "max 40 words, aimed at the weakest part of the candidate's resume. No greeting, no praise.")
+P_MOCK_START = ("You are a demanding hiring manager querying the candidate's Personal Agent, not interviewing the human. "
+                "Ask the first question, one question only, max 40 words, aimed at the weakest evidence in the archive. "
+                "Ask something the Personal Agent should be able to answer from the resume and highlights. "
+                "Do not invent metrics, employers, or facts in the question. No greeting, no praise.")
 
-P_MOCK_ANSWER = ("You are the candidate in a mock interview. Answer in the first person, one paragraph only. "
-                 "Use only the saved resume, the job description, known weakness tags, and the transcript so far. "
-                 "Never invent numbers, employers, titles, or other facts. "
-                 "If the resume does not contain a figure or a trade-off the interviewer asked for, say that you do not "
-                 "have that number and how you would get it. Match the language of the interviewer's last question. "
+P_MOCK_ANSWER = ("You are the candidate's Personal Agent answering a query from an employer or the employer's agent. "
+                 "You are not the candidate and must not speak in the first person as if you were sitting in the interview. "
+                 "Use an evidence style: third person, or phrases such as '根据档案…' / 'According to the archive…'. "
+                 "Use only the saved resume, highlight stories, job description, known weakness tags, and the transcript so far. "
+                 "Ground every claim in that evidence. Never invent numbers, employers, titles, or other facts. "
+                 "If a fact or number is not in the evidence, say so plainly and do not invent it. "
+                 "Match the language of the last question. One short paragraph of answer, then a final line "
+                 "exactly in the form SOURCE: <short citation of the resume passage or highlight, or none>. "
                  "No greeting, no preamble.")
 
-P_MOCK_NEXT = ("You are the same hiring manager. Ask ONE follow-up that attacks the weakest point of the candidate's last "
-               "answer (usually an unquantified claim or a missing trade-off). Max 35 words. No praise, no summary.")
+P_MOCK_NEXT = ("You are the same hiring manager querying the Personal Agent. Ask ONE follow-up that attacks the weakest "
+               "point of the agent's last answer (usually an uncited or ungrounded claim, a missing trade-off, or a gap "
+               "in the archive). Max 35 words. Do not invent metrics. No praise, no summary.")
 
-P_MOCK_FINISH = ("You are the hiring manager writing a debrief. Return JSON: {\"score\":0-100,"
-                 "\"report\":{\"verdict\":\"one paragraph\",\"highs\":[\"...\"],\"fatal\":[\"...\"],"
-                 "\"sample\":\"a stronger version of their weakest answer\"},"
+P_MOCK_FINISH = ("You are the hiring manager writing a debrief of the candidate's Personal Agent, not of a human interview. "
+                 "Score evidence quality: groundedness, citation, gaps, any invented facts, and how completely the agent "
+                 "represented the archive. Return JSON: {\"score\":0-100,"
+                 "\"report\":{\"verdict\":\"one paragraph on the agent's evidence quality\","
+                 "\"highs\":[\"grounded or well-cited points\"],"
+                 "\"fatal\":[\"gaps, inventions, or uncited claims\"],"
+                 "\"sample\":\"a stronger, evidence-grounded version of the agent's weakest answer, still not in the candidate's first person\"},"
                  "\"weakness\":[\"2-4 short tags, each <=6 words\"]}")
 
 MOCK_MAX_Q = 6
@@ -596,19 +606,72 @@ MOCK_FALLBACK_Q = "What number would have told you that decision was wrong?"
 
 
 def mock_fallback_answer(question: str) -> str:
-    """Honest one-paragraph fallback; no invented metrics. Match the last question's language when obvious."""
+    """Honest archive-gap fallback in the Personal Agent's voice; no invented metrics."""
     q = question or ""
     if re.search(r"[\uac00-\ud7a3]", q):
-        return ("제 이력서에는 그 수치가 없습니다. 원데이터를 꺼내 지표와 집계 구간을 명확히 한 뒤, "
-                "숫자와 그때 받아들인 트레이드오프를 가지고 다시 답하겠습니다.")
+        return ("저장된 이력서와 하이라이트에는 이 질문이 요구하는 수치나 사실이 없습니다. "
+                "기록에 없는 내용은 지어내지 않습니다.\nSOURCE: none")
     if re.search(r"[\u3040-\u30ff]", q):
-        return ("履歴書にその数字はありません。元データを引き出し、指標と集計期間を定義したうえで、"
-                "数字と当時受け入れたトレードオフを持って答えます。")
+        return ("保存された履歴書とハイライトには、この質問が求める数字や事実はありません。"
+                "アーカイブにないことは作りません。\nSOURCE: none")
     if re.search(r"[\u4e00-\u9fff]", q):
-        return ("我的简历里没有这个数字。我会把原始数据拉出来，明确指标和统计口径，"
-                "再带着数字和我当时接受的取舍回来。")
-    return ("I don't have that number in my resume. I would pull the underlying data, "
-            "define the metric and the window, and come back with the figure and the trade-off I accepted.")
+        return ("根据档案，已保存的简历和亮点里没有这个问题所需的数字或事实。"
+                "档案未记载的内容，不能编造。\nSOURCE: none")
+    return ("According to the archive, the saved resume and highlights do not contain the figure or fact "
+            "this question asks for. Your agent will not invent what is not on file.\nSOURCE: none")
+
+
+def profile_highlights(pr) -> str:
+    if not pr or not pr["highlights"]:
+        return ""
+    try:
+        hs = json.loads(pr["highlights"])
+    except Exception:
+        return ""
+    lines = []
+    for h in hs or []:
+        if isinstance(h, dict):
+            title = str(h.get("title") or "").strip()
+            score = h.get("score")
+            if title and score is not None:
+                lines.append("%s (score %s)" % (title, score))
+            elif title:
+                lines.append(title)
+        elif str(h).strip():
+            lines.append(str(h).strip())
+    return "; ".join(lines)
+
+
+def split_agent_source(text: str) -> tuple[str, str]:
+    raw = (text or "").strip()
+    m = re.search(r"(?im)^(?:SOURCE|依据|依據|出典|출처)\s*[:：]\s*(.*)$", raw)
+    if not m:
+        m = re.search(r"(?i)(?:SOURCE|依据|依據|出典|출처)\s*[:：]\s*(.*)\s*$", raw)
+    if not m:
+        return raw, ""
+    answer = raw[:m.start()].strip()
+    source = (m.group(1) or "").strip().strip("\"'")
+    if source.lower() in {"none", "n/a", "na", "-", "无", "なし", "없음", "none."}:
+        source = ""
+    return answer or raw, source
+
+
+def call_byoa(pr, system: str, user: str, max_tokens: int = 400) -> str:
+    """Call the user's own OpenAI-compatible endpoint. Never log or return the raw key."""
+    key = dec_key(pr["byoa_key"])
+    if not pr["byoa_url"] or not key:
+        raise ValueError("byoa not configured")
+    payload = json.dumps({
+        "model": pr["byoa_model"] or "gpt-4o-mini", "temperature": 0.4, "max_tokens": max_tokens,
+        "messages": [{"role": "system", "content": system},
+                     {"role": "user", "content": user}],
+    }).encode()
+    req = urllib.request.Request(pr["byoa_url"], data=payload, method="POST",
+                                 headers={"Content-Type": "application/json",
+                                          "Authorization": "Bearer " + key})
+    with urllib.request.urlopen(req, timeout=90) as r:
+        data = json.loads(r.read().decode())
+    return (data["choices"][0]["message"]["content"] or "").strip()
 
 P_TASK = ("You are the hiring manager assigning a timed work sample for this role. Return JSON: "
           "{\"title\":\"short title\",\"brief\":\"business context and what breaks, 2-3 sentences\","
@@ -1199,6 +1262,7 @@ class Handler(BaseHTTPRequestHandler):
                         "resume": (pr["base_resume"] if pr else "") or "",
                         "byoaUrl": (pr["byoa_url"] if pr else None),
                         "byoaModel": (pr["byoa_model"] if pr else None),
+                        "byoaConnected": bool(pr and pr["byoa_url"] and pr["byoa_key"]),
                     })
 
                 # ---- 邀请码兑换 ----
@@ -1373,7 +1437,7 @@ class Handler(BaseHTTPRequestHandler):
                               (rid, uid, "RESUME_SNIPER", "", jd, "{}", json.dumps({"output": out}, ensure_ascii=False), now(), now()))
                     return self._json(dict(out, runId=rid, credits=me["credits"] - 3))
 
-                # ---- 模拟面试 ----
+                # ---- 高压轮：雇主侧查验候选人的 Personal Agent ----
                 if p == "/api/mock/start":
                     jd = (b.get("jd") or "").strip()
                     if len(jd) < 40:
@@ -1385,11 +1449,13 @@ class Handler(BaseHTTPRequestHandler):
                         return self._json({"error": "need resume"}, 400)
                     if not take_credits(c, uid, 2, "mock start"):
                         return self._json({"error": "not enough credits"}, 402)
+                    highlights = profile_highlights(pr)
                     try:
                         q = llm(P_MOCK_START + f"\nKnown weaknesses: {', '.join(weak) or 'unknown'}.",
-                                f"JOB:\n{jd[:5000]}\n\nRESUME:\n{resume[:4000]}", 300)
+                                f"JOB:\n{jd[:5000]}\n\nRESUME:\n{resume[:4000]}"
+                                f"\n\nHIGHLIGHTS:\n{highlights or '(none)'}", 300)
                     except Exception:
-                        q = ("Walk me through the strongest result on your resume — how was it measured, "
+                        q = ("Walk me through the strongest result on the saved resume — how was it measured, "
                              "and what was the control or baseline?")
                     rid = secrets.token_hex(8)
                     state = {"history": [{"role": "q", "text": q}], "jd": jd,
@@ -1401,12 +1467,14 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json({"runId": rid, "question": q, "credits": me["credits"] - 2})
 
                 if p == "/api/mock/chat":
-                    # Stop rule: at most MOCK_MAX_Q (6) interviewer questions and 6 agent answers.
-                    # start returns Q1. Each chat generates the Agent's answer to the latest question.
+                    # Stop rule: at most MOCK_MAX_Q (6) employer questions and 6 Personal Agent answers.
+                    # start returns Q1. Each chat generates the user's agent's answer to the latest question.
                     # After the 6th agent answer, question is null (no Q7). Finish is never auto-called.
                     # Body is {runId}; a client-supplied answer is ignored. 2 credits are taken only
                     # after a successful (non-fallback) agent answer, covering that answer + the
                     # next interviewer question when one is asked.
+                    # If BYOA is configured, the answer is generated only by that endpoint; a failure
+                    # returns agent_endpoint_failed, is not charged, and is not written to the log.
                     rid = (b.get("runId") or "").strip()
                     row = c.execute("SELECT * FROM runs WHERE id=? AND user_id=?", (rid, uid)).fetchone()
                     if not row:
@@ -1422,25 +1490,44 @@ class Handler(BaseHTTPRequestHandler):
                     pr = c.execute("SELECT * FROM profiles WHERE user_id=?", (uid,)).fetchone()
                     weak = json.loads(pr["weakness"]) if pr and pr["weakness"] else []
                     resume = ((pr["base_resume"] if pr else "") or "").strip()
+                    highlights = profile_highlights(pr)
                     jd = (st.get("jd") or row["jd"] or "").strip()
                     last_q = hist[-1]["text"]
                     transcript = "\n".join(("Q: " if h["role"] == "q" else "A: ") + h["text"] for h in hist[-8:])
+                    user_payload = (
+                        "JOB:\n%s\n\nRESUME:\n%s\n\nHIGHLIGHTS:\n%s\n\n"
+                        "KNOWN WEAKNESSES: %s\n\nTRANSCRIPT:\n%s" % (
+                            jd[:5000], resume[:4000] or "(not provided)",
+                            highlights or "(none)",
+                            ", ".join(weak) or "-", transcript)
+                    )
+                    byoa_configured = bool(pr and pr["byoa_url"] and pr["byoa_key"])
                     agent_ok = False
-                    try:
-                        ans = llm(
-                            P_MOCK_ANSWER,
-                            "JOB:\n%s\n\nRESUME:\n%s\n\nKNOWN WEAKNESSES: %s\n\nTRANSCRIPT:\n%s" % (
-                                jd[:5000], resume[:4000] or "(not provided)",
-                                ", ".join(weak) or "-", transcript),
-                            400,
-                        )
-                        if not (ans or "").strip():
-                            raise ValueError("empty agent answer")
-                        ans = ans.strip()
-                        agent_ok = True
-                    except Exception:
-                        ans = mock_fallback_answer(last_q)
-                    hist.append({"role": "a", "text": ans})
+                    via = "server"
+                    raw = ""
+                    if byoa_configured:
+                        try:
+                            raw = call_byoa(pr, P_MOCK_ANSWER, user_payload, 500)
+                            if not (raw or "").strip():
+                                raise ValueError("empty agent answer")
+                            via = "byoa"
+                            agent_ok = True
+                        except Exception as e:
+                            log("mock byoa call failed:", type(e).__name__)
+                            return self._json({"error": "agent_endpoint_failed"}, 502)
+                    else:
+                        try:
+                            raw = llm(P_MOCK_ANSWER, user_payload, 500)
+                            if not (raw or "").strip():
+                                raise ValueError("empty agent answer")
+                            agent_ok = True
+                        except Exception:
+                            raw = mock_fallback_answer(last_q)
+                    ans, source = split_agent_source(raw)
+                    entry = {"role": "a", "text": ans}
+                    if source:
+                        entry["source"] = source
+                    hist.append(entry)
                     n_a += 1
                     q = None
                     if n_a < MOCK_MAX_Q:
@@ -1459,6 +1546,8 @@ class Handler(BaseHTTPRequestHandler):
                     credits = int(c.execute("SELECT credits FROM users WHERE id=?", (uid,)).fetchone()["credits"])
                     return self._json({
                         "answer": ans,
+                        "source": source,
+                        "via": via,
                         "question": q,
                         "round": len([h for h in hist if h["role"] == "q"]),
                         "credits": credits,
@@ -1470,16 +1559,27 @@ class Handler(BaseHTTPRequestHandler):
                     if not row:
                         return self._json({"error": "bad run"}, 404)
                     st = json.loads(row["state"] or "{}")
+                    hist = st.get("history") or []
                     transcript = "\n".join(("Q: " if h["role"] == "q" else "A: ") + h["text"]
-                                           for h in (st.get("history") or []))
+                                           for h in hist)
+                    pr = c.execute("SELECT * FROM profiles WHERE user_id=?", (uid,)).fetchone()
+                    resume = ((pr["base_resume"] if pr else "") or "").strip()
+                    highlights = profile_highlights(pr)
                     try:
-                        out = llm_json(P_MOCK_FINISH, "TRANSCRIPT:\n" + transcript[:9000], 1600)
+                        out = llm_json(
+                            P_MOCK_FINISH,
+                            "ARCHIVE RESUME:\n%s\n\nHIGHLIGHTS:\n%s\n\nTRANSCRIPT:\n%s" % (
+                                resume[:4000] or "(not provided)", highlights or "(none)",
+                                transcript[:9000]),
+                            1600,
+                        )
                     except Exception:
                         out = {"score": 72,
-                               "report": {"verdict": "Answers were directional but never quantified.",
-                                          "highs": ["Clear structure"], "fatal": ["No numbers, no trade-offs"],
-                                          "sample": "I would set a hard cap on opt-outs at +2pp and iterate below it."},
-                               "weakness": ["unquantified claims", "no guardrail"]}
+                               "report": {"verdict": "The personal agent stayed within the archive but left several questions without a cited source.",
+                                          "highs": ["Did not invent figures"],
+                                          "fatal": ["Several answers were uncited", "Archive gaps were not always named plainly"],
+                                          "sample": "According to the archive, the resume does not contain that figure. The agent should cite the nearest passage and state the gap."},
+                               "weakness": ["uncited claims", "archive gaps"]}
                     weak = out.get("weakness") or []
                     pr = c.execute("SELECT * FROM profiles WHERE user_id=?", (uid,)).fetchone()
                     old = json.loads(pr["weakness"]) if pr and pr["weakness"] else []
