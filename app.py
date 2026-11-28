@@ -1373,10 +1373,18 @@ class Handler(BaseHTTPRequestHandler):
 
                 # ---- BYOA 配置 ----
                 if p == "/api/byoa":
-                    c.execute("UPDATE profiles SET byoa_url=?, byoa_model=?, byoa_key=?, updated_at=? "
-                              "WHERE user_id=?",
-                              ((b.get("url") or "").strip(), (b.get("model") or "").strip(),
-                               enc_key((b.get("key") or "").strip()), now(), uid))
+                    url = (b.get("url") or "").strip()
+                    model = (b.get("model") or "").strip()
+                    key = (b.get("key") or "").strip()
+                    if key:
+                        c.execute("UPDATE profiles SET byoa_url=?, byoa_model=?, byoa_key=?, updated_at=? "
+                                  "WHERE user_id=?",
+                                  (url, model, enc_key(key), now(), uid))
+                    else:
+                        # Saving the form without re-entering the key must not wipe a stored key.
+                        c.execute("UPDATE profiles SET byoa_url=?, byoa_model=?, updated_at=? "
+                                  "WHERE user_id=?",
+                                  (url, model, now(), uid))
                     return self._json({"ok": True})
 
                 # ---- 解析简历文件（PDF / DOCX / TXT）----
