@@ -464,25 +464,34 @@ def stripe_sig_ok(payload: bytes, header: str, secret: str) -> bool:
     return hmac.compare_digest(mac, v1)
 
 
-def is_admin_user(me) -> bool:
-    """True only when the row has a truthy is_admin column."""
+def _user_flag(me, name: str) -> bool:
     if not me:
         return False
     try:
         keys = me.keys()
     except Exception:
         keys = None
-    if keys is not None and "is_admin" not in keys:
+    if keys is not None and name not in keys:
         return False
     try:
-        return bool(me["is_admin"])
+        return bool(me[name])
     except (KeyError, IndexError, TypeError):
         return False
 
 
+def is_admin_user(me) -> bool:
+    """True only when the row has a truthy is_admin column."""
+    return _user_flag(me, "is_admin")
+
+
+def is_unlimited_user(me) -> bool:
+    """Admins and passwordless preview users are not charged credits."""
+    return _user_flag(me, "is_admin") or _user_flag(me, "is_preview")
+
+
 def take_credits(c: sqlite3.Connection, uid: int, amount: int, reason: str) -> bool:
     row = c.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()
-    if row and is_admin_user(row):
+    if row and is_unlimited_user(row):
         c.execute("INSERT INTO ledger(user_id,delta,reason,created_at) VALUES(?,?,?,?)",
                   (uid, 0, "unlimited:" + reason, now()))
         return True
@@ -1331,7 +1340,7 @@ class Handler(BaseHTTPRequestHandler):
                         "credits": me["credits"], "name": me["name"], "email": me["email"],
                         "isPreview": is_preview,
                         "isAdmin": admin,
-                        "unlimited": admin,
+                        "unlimited": is_unlimited_user(me),
                         "weakness": json.loads(pr["weakness"]) if pr and pr["weakness"] else [],
                         "hasResume": bool(pr and pr["base_resume"]),
                         "resume": (pr["base_resume"] if pr else "") or "",
