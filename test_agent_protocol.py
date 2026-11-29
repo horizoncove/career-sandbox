@@ -1,5 +1,8 @@
 # -*- coding: utf-8 -*-
-"""Stdlib tests for the Career Sandbox agent exam protocol."""
+"""Stdlib tests for the Career Sandbox agent exam protocol.
+
+The v0.1 redeem/next/answer/finish API is covered in test_exam_protocol.py.
+"""
 from __future__ import annotations
 
 import json

@@ -28,6 +28,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
+import exam_protocol
 import i18n
 import jobs_samples
 import ui
@@ -248,6 +249,7 @@ CREATE TABLE IF NOT EXISTS agent_tokens(
 );
 CREATE INDEX IF NOT EXISTS idx_agent_tokens_run ON agent_tokens(run_id);
 """)
+        exam_protocol.init_schema(c)
 
 
 def now() -> str:
@@ -1519,9 +1521,16 @@ class Handler(BaseHTTPRequestHandler):
     # ---------- verbs ----------
     def do_OPTIONS(self):
         p = self._path()
+        if exam_protocol.handle_http(self):
+            return
         if p in AGENT_BEARER_PATHS:
             return self._json({}, 204, cors="agent")
         return self._json({}, 204)
+
+    def do_PUT(self):
+        if exam_protocol.handle_http(self):
+            return
+        return self._json({"error": "method not allowed"}, 405)
 
     def _logo_svg(self, p: str) -> None:
         name = p.rsplit("/", 1)[-1]
@@ -1563,6 +1572,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         p = self._path()
         try:
+            if p == "/api/v1" or p.startswith("/api/v1/"):
+                if exam_protocol.handle_http(self):
+                    return
             if p in ("/", "/index.html"):
                 return self._html(ui.page("Career Sandbox — let an agent help you find a job", ui.landing_body(),
                                           extra_js=ui.LANDING_JS, title_key="title_landing"))
@@ -1878,6 +1890,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         p = self._path()
+        if p == "/api/v1" or p.startswith("/api/v1/"):
+            if exam_protocol.handle_http(self):
+                return
         if not rate_ok(self._ip()):
             return self._json({"error": "too many requests, wait a minute"}, 429)
         if p == "/auth/apple/callback":
