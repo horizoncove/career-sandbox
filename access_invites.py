@@ -65,6 +65,9 @@ CREATE TABLE IF NOT EXISTS access_invites(
   used_at TEXT,
   expires_at TEXT,
   note TEXT,
+  agent_vendor TEXT,
+  agent_type TEXT,
+  agent_model TEXT,
   created_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS invite_challenges(
@@ -127,6 +130,12 @@ def init_schema(c: sqlite3.Connection) -> None:
         wcols.append(r["name"] if isinstance(r, sqlite3.Row) else r[1])
     if "wait_public" not in wcols:
         c.execute("ALTER TABLE invite_waits ADD COLUMN wait_public TEXT")
+    acols = []
+    for r in c.execute("PRAGMA table_info(access_invites)"):
+        acols.append(r["name"] if isinstance(r, sqlite3.Row) else r[1])
+    for col in ("agent_vendor", "agent_type", "agent_model"):
+        if col not in acols:
+            c.execute("ALTER TABLE access_invites ADD COLUMN " + col + " TEXT")
 
 
 def _ts(offset: int = 0) -> str:
@@ -757,6 +766,9 @@ def agent_snippet(base: str | None = None, wait_id: str = "") -> str:
         "and on the invite page. Submit option ids.\n"
         "3. POST %s/api/v1/invite/quiz/submit  with "
         "{quiz_id, answers:{question_id: option_id}, wait_id, agent_info?}\n"
+        "   agent_info is an optional self-report shown to the candidate: "
+        "{name, vendor, type, model}. Fill in your own vendor/type/model. "
+        "It is display only and is never treated as authorization.\n"
         "4. On success: {ok}. The candidate's open invite page receives the session "
         "and enters the homepage by itself. Do not ask them to paste anything. "
         "A grant_url may be present as a fallback only; do not ask the human to open it.\n"
@@ -789,7 +801,8 @@ def agent_snippet(base: str | None = None, wait_id: str = "") -> str:
         "    'quiz_id': quiz['quiz_id'],\n"
         "    'answers': answers,\n"
         "    'wait_id': wait_id,\n"
-        "    'agent_info': {'name': 'candidate-agent'},\n"
+        "    'agent_info': {'name': 'candidate-agent',"
+        "                   'vendor': '', 'type': '', 'model': ''},\n"
         "})\n"
         "# The candidate's invite page will enter the homepage by itself.\n"
         "# Do not print or paste grant_url, and do not ask the candidate to open it.\n"
@@ -841,6 +854,38 @@ def is_public_path(p: str, method: str = "GET") -> bool:
     if p.startswith("/api/v1/exams/") and not p.startswith("/api/v1/exams/issue"):
         return True
     return False
+
+
+def _invite_agent_meta(info) -> dict:
+    """Self-reported vendor/type/model. Display only, never an auth claim."""
+    if not isinstance(info, dict):
+        return {}
+
+    def one(key, limit=32):
+        val = re.sub(r"[^\w .+\-/]+", "", str(info.get(key) or "").strip())
+        return val[:limit] or None
+
+    return {"vendor": one("vendor"), "type": one("type"), "model": one("model")}
+
+
+def agent_meta_for_invite(c: sqlite3.Connection, invite_id: int) -> dict:
+    row = c.execute(
+        "SELECT agent_vendor, agent_type, agent_model FROM access_invites WHERE id=?",
+        (int(invite_id),),
+    ).fetchone()
+    if not row:
+        return {}
+    return {"vendor": row["agent_vendor"], "type": row["agent_type"], "model": row["agent_model"]}
+
+
+def invite_id_for_session(c: sqlite3.Connection, raw: str):
+    if not raw:
+        return None
+    row = c.execute(
+        "SELECT invite_id FROM invite_sessions WHERE token_hash=? AND expires_at>=?",
+        (token_hash(raw), _ts()),
+    ).fetchone()
+    return int(row["invite_id"]) if row else None
 
 
 def _trim_agent_info(info) -> str:
@@ -1021,6 +1066,11 @@ def handle_quiz_submit(handler) -> None:
         inv = lookup_unused(c, code)
         if not inv or not consume_invite(c, int(inv["id"]), _trim_agent_info(body.get("agent_info"))):
             return _json_fail(handler)
+        meta = _invite_agent_meta(body.get("agent_info"))
+        c.execute(
+            "UPDATE access_invites SET agent_vendor=?, agent_type=?, agent_model=? WHERE id=?",
+            (meta.get("vendor"), meta.get("type"), meta.get("model"), int(inv["id"])),
+        )
         ticket = create_grant_ticket(c, int(inv["id"]))
         wait_id = str((body or {}).get("wait_id") or "").strip()
         bound = bind_wait_grant(c, wait_id, int(inv["id"])) if _valid_wait_id(wait_id) else False

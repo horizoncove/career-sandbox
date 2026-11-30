@@ -221,6 +221,33 @@ class AccessInviteHTTPTest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn("function showNext(", ws_html)
 
+    def test_agent_self_report_fields_are_shown(self):
+        # 厂家/类型/模型是 agent 自报，只用于展示，不当作认证。
+        code = self._mint(1)[0]
+        status, body, cookies = self._req("POST", "/api/v1/invite/redeem", {"code": code})
+        self.assertEqual(status, 200, body)
+        jar = self._cookie_from(cookies)
+        status, payload, _ = self._req("POST", "/api/v1/setup/codes", {}, cookie=jar)
+        self.assertEqual(status, 200, payload)
+        setup_code = payload.get("setup_code")
+        self.assertTrue(setup_code, payload)
+        status, conn, _ = self._req("POST", "/api/v1/setup/connect", {
+            "setup_code": setup_code,
+            "agent_info": {
+                "name": "unit-agent",
+                "vendor": "Anthropic",
+                "type": "CLI",
+                "model": "claude-opus-4.6",
+            },
+        })
+        self.assertEqual(status, 200, conn)
+        status, setup, _ = self._req("GET", "/api/v1/setup", cookie=jar)
+        self.assertEqual(status, 200)
+        self.assertEqual(setup.get("agent_vendor"), "Anthropic")
+        self.assertEqual(setup.get("agent_type"), "CLI")
+        self.assertEqual(setup.get("agent_model"), "claude-opus-4.6")
+        self.assertEqual(setup.get("agent_meta_source"), "self_reported")
+
     def test_preview_without_grant_is_forbidden(self):
         status, body, _ = self._req("POST", "/api/auth/preview", {})
         self.assertEqual(status, 403)

@@ -1537,7 +1537,16 @@ class Handler(BaseHTTPRequestHandler):
         01 can ask for the read scope instead of issuing another setup code."""
         try:
             import setup_codes
-            setup_codes.connect_from_invite(c, uid, ip=self._ip())
+            meta = {}
+            raw = self._cookie(access_invites.COOKIE_NAME)
+            invite_id = access_invites.invite_id_for_session(c, raw)
+            if invite_id:
+                meta = access_invites.agent_meta_for_invite(c, invite_id)
+            setup_codes.connect_from_invite(
+                c, uid, ip=self._ip(),
+                vendor=meta.get("vendor"), agent_type=meta.get("type"),
+                model=meta.get("model"),
+            )
         except Exception:
             pass
 

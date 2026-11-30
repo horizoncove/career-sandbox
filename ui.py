@@ -1474,6 +1474,7 @@ WORKSPACE_BODY = """
       <div id="fs1-scope" hidden style="margin-top:24px">
         <p class="platform-msg"><b>Agent 已连接。</b>请确认它可以读取的范围。</p>
         <p class="note" id="fs1-intro"></p>
+        <p class="note" id="fs1-meta"></p>
         <div class="scope-list" id="fs1-scopes"></div>
         <div class="flow-actions">
           <button class="big" type="button" id="fs1-authorize" disabled style="opacity:0.4;cursor:not-allowed">确认授权</button>
@@ -2189,6 +2190,15 @@ async function flowLoadSetup(){
             const on=granted.length?granted.indexOf(s.id)>=0:true;
             return '<label><input type="checkbox" data-scope="'+esc(s.id)+'"'+(on?' checked':'')+'>'+esc(friendlyLabel(s))+'</label>';
           }).join('');
+        }
+        const meta=$('#fs1-meta');
+        if(meta){
+          const bits=[];
+          if(j.agent_name)bits.push('你的 agent：'+j.agent_name);
+          if(j.agent_vendor)bits.push('厂家 '+j.agent_vendor);
+          if(j.agent_type)bits.push('类型 '+j.agent_type);
+          if(j.agent_model)bits.push('模型 '+j.agent_model);
+          meta.textContent=bits.length?bits.join(' · ')+'（自报，未认证）':'';
         }
         const btn=$('#fs1-authorize');
         const canAuth=j.status_v02==='connected'||j.status_v02==='input-required';

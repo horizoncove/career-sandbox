@@ -118,6 +118,9 @@ CREATE TABLE IF NOT EXISTS setup_sessions (
   setup_code TEXT,
   status TEXT NOT NULL,
   agent_name TEXT,
+  agent_vendor TEXT,
+  agent_type TEXT,
+  agent_model TEXT,
   agent_token_hash TEXT,
   scopes_json TEXT,
   granted_json TEXT,
@@ -156,6 +159,10 @@ CREATE TABLE IF NOT EXISTS seeker_state (
 
 def init_schema(c: sqlite3.Connection) -> None:
     c.executescript(SCHEMA)
+    cols = [r[1] for r in c.execute("PRAGMA table_info(setup_sessions)")]
+    for col in ("agent_vendor", "agent_type", "agent_model"):
+        if col not in cols:
+            c.execute("ALTER TABLE setup_sessions ADD COLUMN " + col + " TEXT")
 
 
 def _json(obj) -> str:
@@ -334,6 +341,15 @@ def packet_text(code: str, expires_at: str, base: str, nickname: str) -> str:
     ])
 
 
+def _agent_meta_fields(info: dict) -> tuple[str | None, str | None, str | None]:
+    """Agent self-report for display: vendor / type / model."""
+    def one(key, limit=32):
+        val = re.sub(r"[^\w .+\-/]+", "", str(info.get(key) or "").strip())
+        return val[:limit] or None
+
+    return one("vendor"), one("type"), one("model")
+
+
 def current_payload(c: sqlite3.Connection, user_id: int, me, *, base: str,
                     archive: dict | None = None, issued_code: str | None = None) -> dict:
     nick = nickname_for(me, archive)
@@ -358,6 +374,9 @@ def current_payload(c: sqlite3.Connection, user_id: int, me, *, base: str,
     scopes = DEFAULT_SCOPES
     granted = []
     agent_name = None
+    agent_vendor = None
+    agent_type = None
+    agent_model = None
     last_error = None
     hosted_opt_in = False
     if sess:
@@ -366,6 +385,9 @@ def current_payload(c: sqlite3.Connection, user_id: int, me, *, base: str,
             scopes = _normalize_scopes(proposed)
         granted = ep.json_loads(sess["granted_json"], []) if sess["granted_json"] else []
         agent_name = sess["agent_name"]
+        agent_vendor = sess["agent_vendor"]
+        agent_type = sess["agent_type"]
+        agent_model = sess["agent_model"]
         last_error = sess["last_error"]
         hosted_opt_in = bool(sess["hosted_opt_in"])
     state_row = c.execute("SELECT * FROM seeker_state WHERE user_id=?", (user_id,)).fetchone()
@@ -399,6 +421,10 @@ def current_payload(c: sqlite3.Connection, user_id: int, me, *, base: str,
         "scopes": scopes,
         "granted": granted,
         "agent_name": agent_name,
+        "agent_vendor": agent_vendor,
+        "agent_type": agent_type,
+        "agent_model": agent_model,
+        "agent_meta_source": "self_reported",
         "connected": bool(sess and sess["connected_at"] and not sess["revoked_at"]),
         "authorized": bool(sess and sess["authorized_at"] and not sess["revoked_at"]),
         "hosted_opt_in": hosted_opt_in,
@@ -508,6 +534,7 @@ def connect(c: sqlite3.Connection, raw_code: str, agent_info: dict | None,
     now = ep.utc_iso()
     info = agent_info if isinstance(agent_info, dict) else {}
     agent_name = str(info.get("name") or "").strip() or "候选人的 agent"
+    vendor, agent_type, model = _agent_meta_fields(info)
     scopes = _normalize_scopes(info.get("scopes") or DEFAULT_SCOPES)
     session_id = ep.new_id("sset_")
     token = "ag_" + secrets.token_urlsafe(24)
@@ -517,11 +544,13 @@ def connect(c: sqlite3.Connection, raw_code: str, agent_info: dict | None,
     )
     c.execute(
         "INSERT INTO setup_sessions("
-        "id,user_id,setup_code,status,agent_name,agent_token_hash,scopes_json,"
-        "granted_json,hosted_opt_in,last_error,connected_at,created_at,updated_at) "
-        "VALUES(?,?,?,?,?,?,?,?,0,NULL,?,?,?)",
+        "id,user_id,setup_code,status,agent_name,agent_vendor,agent_type,agent_model,"
+        "agent_token_hash,scopes_json,granted_json,hosted_opt_in,last_error,"
+        "connected_at,created_at,updated_at) "
+        "VALUES(?,?,?,?,?,?,?,?,?,?,?,0,NULL,?,?,?)",
         (
             session_id, row["user_id"], code, A2A_INPUT_REQUIRED, agent_name,
+            vendor, agent_type, model,
             ep.hash_secret(token), _json(scopes), None, now, now, now,
         ),
     )
@@ -549,7 +578,9 @@ def connect(c: sqlite3.Connection, raw_code: str, agent_info: dict | None,
 
 
 def connect_from_invite(c: sqlite3.Connection, user_id: int, *,
-                        agent_name: str = "", ip: str = "") -> dict | None:
+                        agent_name: str = "", ip: str = "",
+                        vendor: str | None = None, agent_type: str | None = None,
+                        model: str | None = None) -> dict | None:
     """The invite gate already proved this candidate's own agent, so step 01 can
     ask for the read scope directly instead of demanding a second setup code.
 
@@ -566,12 +597,14 @@ def connect_from_invite(c: sqlite3.Connection, user_id: int, *,
     session_id = ep.new_id("sset_")
     c.execute(
         "INSERT INTO setup_sessions("
-        "id,user_id,setup_code,status,agent_name,agent_token_hash,scopes_json,"
-        "granted_json,hosted_opt_in,last_error,connected_at,created_at,updated_at) "
-        "VALUES(?,?,?,?,?,?,?,?,0,NULL,?,?,?)",
+        "id,user_id,setup_code,status,agent_name,agent_vendor,agent_type,agent_model,"
+        "agent_token_hash,scopes_json,granted_json,hosted_opt_in,last_error,"
+        "connected_at,created_at,updated_at) "
+        "VALUES(?,?,?,?,?,?,?,?,?,?,?,0,NULL,?,?,?)",
         (
             session_id, user_id, None, A2A_INPUT_REQUIRED,
-            agent_name or "候选人的 agent", None, _json(list(DEFAULT_SCOPES)), None,
+            agent_name or "候选人的 agent", vendor, agent_type, model,
+            None, _json(list(DEFAULT_SCOPES)), None,
             now, now, now,
         ),
     )
