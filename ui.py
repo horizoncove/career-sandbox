@@ -1151,6 +1151,12 @@ NEW_LANDING_JS = r"""
     note.hidden=false;
     if(text)note.textContent=text;
   }
+  // Enter the workspace, not "/": the server's wait/poll "next" is the landing
+  // page itself, so following it looked like no navigation happened at all.
+  function goWorkspace(){
+    waitNote('Agent 已连接！正在进入工作台…');
+    setTimeout(()=>{location.href=(window.CS_BASE||'')+'/workspace';},600);
+  }
   // Browser handoff is the invite wait poll (cookie -> granted -> session).
   // The landing page only loads BASE_JS ($/toast/api); seekerApi lives in the
   // workspace bundle, so it must not be called here.
@@ -1159,11 +1165,7 @@ NEW_LANDING_JS = r"""
     waitNote('正在等待 agent 连接…');
     function tick(){
       api('/api/v1/invite/wait/poll',{}).then(j=>{
-        if(j&&j.granted){
-          waitNote('Agent 已连接！正在进入工作台…');
-          setTimeout(()=>{location.href=j.next||((window.CS_BASE||'')+'/workspace');},800);
-          return;
-        }
+        if(j&&j.granted){goWorkspace();return;}
         if(j&&j.expired){polling=false;waitNote('邀请已过期，请重新点一次「复制代码」。');return;}
         if(j&&j.waiting)waitNote('正在等待 agent 连接…');
         setTimeout(tick,2000);
@@ -1180,6 +1182,11 @@ NEW_LANDING_JS = r"""
   // Fetch wait_id on load and replace placeholder
   api('/api/v1/invite/wait',{}).then(j=>{
     if(j&&j.wait_id)setWaitId(j.wait_id);
+  }).catch(()=>{});
+  // Already granted (agent finished while this page sat open, or the user
+  // reloaded): claim the session and go straight to the workspace.
+  api('/api/v1/invite/wait/poll',{}).then(j=>{
+    if(j&&j.granted)goWorkspace();
   }).catch(()=>{});
   // Copy button: reuse a fresh wait (or mint one), render it into the snippet,
   // copy, then poll for the agent handoff.

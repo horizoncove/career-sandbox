@@ -131,6 +131,9 @@ class AccessInviteHTTPTest(unittest.TestCase):
         # landing handoff must poll the invite wait, not the workspace-only setup API
         self.assertIn("/api/v1/invite/wait/poll", html)
         self.assertNotIn("seekerApi(", html)
+        # granted -> go to the workspace itself, not to the landing "next"
+        self.assertIn("goWorkspace", html)
+        self.assertNotIn("j.next", html)
         # reuse rejected
         status, body, _ = self._req("POST", "/api/v1/invite/redeem", {"code": code})
         self.assertEqual(status, 403)
