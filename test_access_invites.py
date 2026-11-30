@@ -725,6 +725,32 @@ class AccessInviteHTTPTest(unittest.TestCase):
         self.assertIsNotNone(row)
         self.assertEqual(int(row["used"] or 0), 1)
 
+    def test_wait_link_dies_after_grant(self):
+        # After the test handoff completes the server keeps no agent link and
+        # the old snippet cannot start another quiz.
+        status, wait, cookies = self._req("POST", "/api/v1/invite/wait", {})
+        self.assertEqual(status, 200, wait)
+        wait_id = wait["wait_id"]
+        jar = self._cookie_from(cookies)
+        status, quiz, _ = self._req("POST", "/api/v1/invite/quiz/start", {"wait_id": wait_id})
+        self.assertEqual(status, 200, quiz)
+        status, submitted, _ = self._req("POST", "/api/v1/invite/quiz/submit", {
+            "quiz_id": quiz["quiz_id"],
+            "answers": self._official_answers(quiz["quiz_id"]),
+            "wait_id": wait_id,
+            "agent_info": {"name": "unit-agent"},
+        })
+        self.assertEqual(status, 200, submitted)
+        status, poll, _ = self._req("POST", "/api/v1/invite/wait/poll", {}, cookie=jar)
+        self.assertEqual(status, 200, poll)
+        self.assertTrue(poll.get("granted"))
+        with app.db() as c:
+            row = c.execute("SELECT 1 FROM invite_waits WHERE wait_hash=?",
+                            (access_invites.token_hash(wait_id),)).fetchone()
+        self.assertIsNone(row)
+        status, again, _ = self._req("POST", "/api/v1/invite/quiz/start", {"wait_id": wait_id})
+        self.assertEqual(status, 410, again)
+
     def test_session_and_grant_cookies_are_browser_session_only(self):
         # Closing the browser must log the visitor out: no persistent Max-Age.
         code = self._mint(1)[0]

@@ -711,6 +711,10 @@ def bind_wait_grant(c: sqlite3.Connection, wait_id: str, invite_id: int) -> bool
         "WHERE wait_hash=? AND used=0 AND expires_at>=? AND (invite_id IS NULL OR grant_ready=0)",
         (int(invite_id), token_hash(wait_id), _ts()),
     )
+    if cur.rowcount == 1:
+        # The link has done its job: stop storing the public code.
+        c.execute("UPDATE invite_waits SET wait_public=NULL WHERE wait_hash=?",
+                  (token_hash(wait_id),))
     return cur.rowcount == 1
 
 
@@ -726,7 +730,10 @@ def claim_wait_grant(c: sqlite3.Connection, secret: str) -> str | None:
     )
     if cur.rowcount != 1:
         return None
-    return create_session(c, int(row["invite_id"]))
+    session = create_session(c, int(row["invite_id"]))
+    # Handoff done: drop the row so no agent link survives the test.
+    c.execute("DELETE FROM invite_waits WHERE cookie_hash=?", (token_hash(secret),))
+    return session
 
 
 def public_base() -> str:
@@ -978,8 +985,13 @@ def _purge_old(c: sqlite3.Connection) -> None:
     )
     c.execute("DELETE FROM invite_quizzes WHERE used = 1 AND expires_at < ?", (now,))
     c.execute("DELETE FROM invite_quizzes WHERE expires_at < ?", (_ts(-3600),))
-    c.execute("DELETE FROM invite_waits WHERE used = 1 AND expires_at < ?", (now,))
-    c.execute("DELETE FROM invite_waits WHERE expires_at < ?", (_ts(-3600),))
+    # Agent links never linger: once a code is used or past its fixed TTL, the
+    # row is deleted outright (no grace period), so a stale snippet cannot work.
+    c.execute("DELETE FROM invite_waits WHERE used = 1", ())
+    c.execute("DELETE FROM invite_waits WHERE expires_at < ?", (now,))
+    # One-time grant URLs are single use and never kept after use or expiry.
+    c.execute("DELETE FROM invite_grant_tickets WHERE used = 1", ())
+    c.execute("DELETE FROM invite_grant_tickets WHERE expires_at < ?", (now,))
 
 
 def handle_challenge(handler) -> None:
@@ -1076,8 +1088,15 @@ def handle_quiz_start(handler) -> None:
     wait_id = str((body or {}).get("wait_id") or "").strip()
     wait_h = token_hash(wait_id) if _valid_wait_id(wait_id) else None
     with app.db() as c:
-        if wait_h and not _wait_open(_wait_row_by_id(c, wait_id)):
-            wait_h = None
+        if wait_id:
+            # A supplied link must still be live: expired, used, or already
+            # granted codes are rejected outright, so old snippets cannot run.
+            row = _wait_row_by_id(c, wait_id)
+            if not _wait_open(row) or int(row["grant_ready"] or 0):
+                return handler._json(
+                    {"error": "code expired or already used; copy a fresh snippet"},
+                    410, cors="agent")
+            wait_h = token_hash(wait_id)
         c.execute(
             "INSERT INTO invite_quizzes(quiz_hash,lang,expires_at,created_at,used,answers_json,wait_hash) "
             "VALUES(?,?,?,?,0,?,?)",
