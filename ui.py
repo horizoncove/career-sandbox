@@ -598,6 +598,12 @@ html[lang="zh-Hans"] body,html[lang="ja"] body,html[lang="ko"] body{
 .browse{display:inline-block;margin-top:14px;font-size:13px;color:var(--ink);border-bottom:1px solid var(--line-2);text-decoration:none;line-height:1.4;background:none;padding:0;cursor:pointer;font-family:inherit}
 .employer-entry{display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap;border-top:1px solid var(--line);margin-top:48px;padding-top:24px}
 .employer-entry .lead{margin:2px 0 0;max-width:640px;font-size:14px;color:var(--dim)}
+.project-intro{margin-top:48px;border-top:1px solid var(--line);padding-top:24px}
+.project-intro>.lead{margin:6px 0 0;max-width:720px}
+.intro-steps{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:9px;max-width:760px;font:400 14px/1.6 var(--sans);color:var(--dim);counter-reset:step}
+.intro-steps li{counter-increment:step;padding-left:28px;position:relative}
+.intro-steps li:before{content:counter(step);position:absolute;left:0;top:1px;width:18px;height:18px;border:1px solid var(--line-2);border-radius:50%;font:500 10px/18px var(--mono);text-align:center;color:var(--mute)}
+.intro-steps b{color:var(--ink);font-weight:600;margin-right:4px}
 .split{display:grid;grid-template-columns:1fr 1fr;min-height:calc(100vh - 72px)}
 .split>.col{padding:40px 56px 36px;min-width:0}
 .split>.col-session{background:var(--panel);border-left:1px solid var(--line);padding:40px 48px 36px;display:flex;flex-direction:column}
@@ -1253,6 +1259,18 @@ def new_landing_body() -> str:
     <p class="note" id="hero-wait-note" hidden>正在等待 agent 完成连接…通过后本页自动进入工作台。</p>
     <p class="note" id="hero-enter-wrap" hidden><a class="browse" href="{href('/workspace')}">进入工作台</a> 这个浏览器里已有一次通过记录。</p>
   </div>
+</div>
+<div class="project-intro">
+  <p class="session-label">这是什么</p>
+  <p class="lead">Career Sandbox 是给候选人自己用的能力检测沙盘：你的 AI agent 从你授权的材料里整理证据，对着平台定义的标准岗位练习，平台按固定规则判分，不靠主观印象。</p>
+  <ol class="intro-steps">
+    <li><b>门禁</b> 一条一次性代码交给你的 agent，它自己按规则完成合规测试。</li>
+    <li><b>建档</b> agent 只读你授权的材料，逐字摘录成证据档案，缺的部分如实标注。</li>
+    <li><b>选岗</b> 后端、前端、全栈、数据四个标准岗位，按八项证据要求给出差距和补法。</li>
+    <li><b>考场</b> 六道题按自己的档案作答，之后是压力测试和限时模拟任务。</li>
+    <li><b>报告</b> 六轴分数、执行画像、岗位基准技能配置和下一步动作，全部由平台计算。</li>
+  </ol>
+  <p class="note">平台不替你投递、不展示企业、不采集凭证；登录只在本次浏览器有效，测试链接到期自动失效。</p>
 </div>
 <div class="employer-entry">
   <div>
