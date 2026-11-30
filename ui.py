@@ -596,9 +596,10 @@ html[lang="zh-Hans"] body,html[lang="ja"] body,html[lang="ko"] body{
 
 /* —— B Agent 现场 —— */
 .browse{display:inline-block;margin-top:14px;font-size:13px;color:var(--ink);border-bottom:1px solid var(--line-2);text-decoration:none;line-height:1.4;background:none;padding:0;cursor:pointer;font-family:inherit}
-.employer-entry{display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap;border-top:1px solid var(--line);margin-top:24px;padding-top:16px}
+.landing-sections{padding:0 48px;max-width:1280px;margin:0 auto}
+.employer-entry{display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap;border-top:1px solid var(--line);margin-top:18px;padding-top:16px}
 .employer-entry .lead{margin:2px 0 0;max-width:640px;font-size:13px;color:var(--dim)}
-.project-intro{margin-top:28px;border-top:1px solid var(--line);padding-top:18px}
+.project-intro{margin-top:20px;border-top:1px solid var(--line);padding-top:18px}
 .project-intro>.lead{margin:4px 0 0;max-width:720px}
 .intro-steps{list-style:none;margin:10px 0 0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 24px;max-width:760px;font:400 13px/1.5 var(--sans);color:var(--dim);counter-reset:step}
 .intro-steps li{counter-increment:step;padding-left:24px;position:relative}
@@ -686,6 +687,7 @@ h1.serif,h2.serif,.job-title,.page-jobs .job-list a b{font-family:var(--serif);f
   .ws-rail{width:auto;border-right:0;border-bottom:1px solid var(--line)}
   .top{padding:0 24px}
   .split>.col,.page-jobs,.page-job{padding-left:24px;padding-right:24px}
+  .landing-sections{padding:0 24px}
   .intro-steps{grid-template-columns:1fr}
 }
 """
@@ -1262,24 +1264,26 @@ def new_landing_body() -> str:
     <p class="note" id="hero-enter-wrap" hidden><a class="browse" href="{href('/workspace')}">进入工作台</a> 这个浏览器里已有一次通过记录。</p>
   </div>
 </div>
-<div class="project-intro">
-  <p class="session-label">这是什么</p>
-  <p class="lead">Career Sandbox 是给候选人自己用的能力检测沙盘：你的 AI agent 从你授权的材料里整理证据，对着平台定义的标准岗位练习，平台按固定规则判分，不靠主观印象。</p>
-  <ol class="intro-steps">
-    <li><b>门禁</b> 一条一次性代码交给你的 agent，它自己按规则完成合规测试。</li>
-    <li><b>建档</b> agent 只读你授权的材料，逐字摘录成证据档案，缺的部分如实标注。</li>
-    <li><b>选岗</b> 后端、前端、全栈、数据四个标准岗位，按八项证据要求给出差距和补法。</li>
-    <li><b>考场</b> 六道题按自己的档案作答，之后是压力测试和限时模拟任务。</li>
-    <li><b>报告</b> 六轴分数、执行画像、岗位基准技能配置和下一步动作，全部由平台计算。</li>
-  </ol>
-  <p class="note">平台不替你投递、不展示企业、不采集凭证；登录只在本次浏览器有效，测试链接到期自动失效。</p>
-</div>
-<div class="employer-entry">
-  <div>
-    <p class="session-label" data-i18n="emp_entry_label">企业认领</p>
-    <p class="lead" data-i18n="emp_entry_note">企业从候选人库里选择最贴近需求的人或 AI，平台按 1 对 1 定向发测试码。入口暂未开放。</p>
+<div class="landing-sections">
+  <div class="project-intro">
+    <p class="session-label">这是什么</p>
+    <p class="lead">Career Sandbox 是给候选人自己用的能力检测沙盘：你的 AI agent 从你授权的材料里整理证据，对着平台定义的标准岗位练习，平台按固定规则判分，不靠主观印象。</p>
+    <ol class="intro-steps">
+      <li><b>门禁</b> 一条一次性代码交给你的 agent，它自己按规则完成合规测试。</li>
+      <li><b>建档</b> agent 只读你授权的材料，逐字摘录成证据档案，缺的部分如实标注。</li>
+      <li><b>选岗</b> 后端、前端、全栈、数据四个标准岗位，按八项证据要求给出差距和补法。</li>
+      <li><b>考场</b> 六道题按自己的档案作答，之后是压力测试和限时模拟任务。</li>
+      <li><b>报告</b> 六轴分数、执行画像、岗位基准技能配置和下一步动作，全部由平台计算。</li>
+    </ol>
+    <p class="note">平台不替你投递、不展示企业、不采集凭证；登录只在本次浏览器有效，测试链接到期自动失效。</p>
   </div>
-  <a class="browse" href="{href('/employer')}" data-i18n="emp_entry_link">了解企业认领</a>
+  <div class="employer-entry">
+    <div>
+      <p class="session-label" data-i18n="emp_entry_label">企业认领</p>
+      <p class="lead" data-i18n="emp_entry_note">企业从候选人库里选择最贴近需求的人或 AI，平台按 1 对 1 定向发测试码。入口暂未开放。</p>
+    </div>
+    <a class="browse" href="{href('/employer')}" data-i18n="emp_entry_link">了解企业认领</a>
+  </div>
 </div>
 """
 
