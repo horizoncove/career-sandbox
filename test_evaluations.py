@@ -490,6 +490,9 @@ class EvaluationsTest(unittest.TestCase):
         for row in bm["must"]:
             self.assertIn(row["state"], ("有证据", "弱证据", "缺口"), row)
             self.assertTrue(row["state_label"], row)
+        # Empty archive: every benchmark row maps to a gap, coverage is zero.
+        self.assertEqual(bm["coverage"]["covered"], 0, bm["coverage"])
+        self.assertTrue(all(r["state"] == "缺口" for r in bm["must"]), bm["must"])
 
     # ------------------------------------------------------------------ #
     # 7. Comprehensive report excludes tokens and invite codes
