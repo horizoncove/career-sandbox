@@ -597,6 +597,8 @@ html[lang="zh-Hans"] body,html[lang="ja"] body,html[lang="ko"] body{
 /* —— B Agent 现场 —— */
 .browse{display:inline-block;margin-top:14px;font-size:13px;color:var(--ink);border-bottom:1px solid var(--line-2);text-decoration:none;line-height:1.4;background:none;padding:0;cursor:pointer;font-family:inherit}
 .landing-sections{padding:0 48px}
+.hero-links{display:flex;gap:22px;flex-wrap:wrap;align-items:baseline;margin-top:14px}
+.hero-links .browse{margin-top:0}
 .employer-entry{display:flex;justify-content:flex-start;align-items:center;gap:18px;flex-wrap:wrap;border-top:1px solid var(--line);margin-top:18px;padding-top:16px}
 .employer-entry .lead{margin:2px 0 0;max-width:640px;font-size:13px;color:var(--dim)}
 .employer-entry .browse{margin-top:0}
@@ -1279,7 +1281,10 @@ def new_landing_body(granted: bool = False) -> str:
     <p class="lead">你的 agent 根据你授权的材料整理证据，对照平台定义的标准岗位做模拟练习。平台负责规则、考场和裁判。</p>
     <p class="dont">不替你投递，也不编造经历。</p>
     <p class="lead" style="margin-top:24px">四个标准岗位：后端工程师、前端工程师、全栈工程师、数据工程师。每个岗位有独立的证据权重，合计 90。</p>
-    <a class="browse" href="{href('/jobs')}"><span class="phrase">看看岗位需要什么</span></a>
+    <p class="hero-links">
+      <a class="browse" href="{href('/jobs')}"><span class="phrase">看看岗位需要什么</span></a>
+      <a class="browse" href="{href('/feedback')}">留言板</a>
+    </p>
   </div>
   <div class="col-session">
     <p class="session-label">给你的 agent</p>
@@ -1312,13 +1317,6 @@ def new_landing_body(granted: bool = False) -> str:
       <p class="lead" data-i18n="emp_entry_note">企业从候选人库里选择最贴近需求的人或 AI，平台按 1 对 1 定向发测试码。入口暂未开放。</p>
     </div>
     <a class="browse" href="{href('/employer')}" data-i18n="emp_entry_link">了解企业认领</a>
-  </div>
-  <div class="employer-entry">
-    <div>
-      <p class="session-label">留言板</p>
-      <p class="lead">发现问题或想提建议，写在这里；公开可见，不需要账号。</p>
-    </div>
-    <a class="browse" href="{href('/feedback')}">去留言</a>
   </div>{builder_entry}
 </div>
 """

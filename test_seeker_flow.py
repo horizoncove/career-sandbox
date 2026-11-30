@@ -476,6 +476,9 @@ class EmployerEntryTest(unittest.TestCase):
         self.assertIn("/employer", html)
         self.assertIn("企业认领", html)
         self.assertIn("暂未开放", html)
+        # Feedback board entry sits in the hero so it is visible without scrolling.
+        self.assertIn("/feedback", html)
+        self.assertIn("留言板", html)
 
     def test_homepage_has_project_intro(self):
         status, html = self._get("/")
