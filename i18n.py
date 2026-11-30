@@ -766,6 +766,12 @@ _S = {
         '掲示板 — Career Sandbox',
         '방명록 — Career Sandbox',
     ),
+    "top_home": (
+        '返回首页',
+        'Home',
+        'ホーム',
+        '홈',
+    ),
     "land_steps_h": (
         '你的 agent 来做，你来授权和决定',
         'Your agent does the work. You authorize and decide.',

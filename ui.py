@@ -42,6 +42,7 @@ a{color:var(--ink)}
   padding:0 12px;cursor:pointer;text-decoration:none;height:72px}
 .top .acts a:hover,.top .acts button:hover{color:var(--ink)}
 .top .acts a.current,.top .acts button.current{color:var(--ink)}
+.top .acts a.home{color:var(--ink)}
 .top .sq{display:none}
 
 /* hero */
@@ -1037,7 +1038,7 @@ def _top(logged_in: bool, credits: int = 0, name: str = "", preview: bool = Fals
     <img class="mark" src="{href("/static/mark.svg")}" width="28" height="28" alt="">
     <span class="brand"><b>Career Sandbox</b></span>
   </a>
-  <div class="acts">{_langs()}{right}</div>
+  <div class="acts"><a class="home" href="{href('/')}" data-i18n="top_home">返回首页</a>{_langs()}{right}</div>
 </div>"""
 
 
