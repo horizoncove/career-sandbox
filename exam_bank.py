@@ -13,7 +13,7 @@ ROLE_PROFILE = {
     "family": "software_engineering",
 }
 
-# Weights sum to 100, from 岗位证据模板 §2.
+# Weights sum to 90 (15+15+10+10+15+10+10+5). Protocol 02 text says 100 but that is a typo; the actual items add to 90.
 EVIDENCE_REQUIREMENTS = [
     {"id": "SE-01", "name": "系统设计", "weight": 15,
      "accepted": ["项目描述", "架构图", "设计文档"]},

@@ -6,10 +6,11 @@ codes (CS-) and setup codes (CS-SETUP-). After minting, only
 sha256("cs-access-invite-v1:" + code) is stored. The raw code is never kept
 in the database and must not appear in HTML, API payloads, or logs.
 
-The public agent path is a server-side quiz: start, submit answers, receive
-grant_url. A correct submit mints and consumes an invite internally and does
-not return the code. Human redeem and challenge/match remain for already
-issued codes.
+The public agent path is a server-side quiz: start, submit answers. A correct
+submit mints and consumes an invite internally; the server binds authorization
+to the waiting session and does not return the code. grant_url is only a
+fallback, not the primary result. Human redeem and challenge/match remain for
+already issued codes.
 
 Do not print raw codes, hashes, or admin tokens from this module's CLI
 stdout except that mint writes raw codes only to a caller-supplied file.

@@ -894,7 +894,7 @@ def invite_gate_body() -> str:
   <div class="col-session">
     <div class="agent-block">
       <h2 data-i18n="invite_agent_h">复制代码给你自己的 agent</h2>
-      <p class="lead" data-i18n="invite_agent_p">点一次「复制代码」，交给你自己的 agent。它会向本站领取题目并作答；全部通过后，由它打开授权链接、自行完成门禁。不要让候选人在聊天里粘贴邀请码、答案、令牌或链接。</p>
+      <p class="lead" data-i18n="invite_agent_p">点一次「复制代码」，交给你自己的 agent。它会向本站领取题目并作答；全部通过后，本页会自动进入首页。不要让候选人在聊天里粘贴邀请码、答案、令牌或链接。</p>
       <div class="well">
         <button class="big" type="button" id="invite-copy" data-i18n="invite_copy">复制代码</button>
       </div>
