@@ -2944,7 +2944,7 @@ async function flowLoadGap(){
 
 // Step 06: 综合测评（档案评估 / 六边形匹配 / 压力测试 / 模拟任务 / 清单授权 / 综合报告）
 const FS6_STRENGTH={strong:'强证据',medium:'中等',weak:'弱证据',none:'无证据'};
-const fs6State={report:null,stress:null,task:null,inventory:null,poll:null,tick:null,sig:'',busy:'',
+var fs6State={report:null,stress:null,task:null,inventory:null,poll:null,tick:null,sig:'',busy:'',
   scopes:{skills:true,knowledge_bases:true,mcps:true},inventoryCode:'',inventoryPacket:''};
 
 function fs6Stat(v,label){return '<div class="fs5-stat"><b>'+esc(String(v))+'</b><span>'+esc(label)+'</span></div>';}
@@ -3321,7 +3321,12 @@ function fs6ReportHtml(){
 }
 
 // ---- counts / polling / actions
+// NOTE: flowGo() runs on page load (flowGo(1)) and calls fs6StopPoll() before
+// this block is evaluated. Keep this state `var` (hoisted as undefined) and
+// guard every entry point, otherwise the whole workspace script dies with
+// "Cannot access 'fs6State' before initialization".
 function fs6Tick(){
+  if(!fs6State)return;
   const put=function(id,iso){
     const el=$('#'+id);if(!el||!iso)return;
     const left=Math.max(0,Math.floor((Date.parse(iso)-Date.now())/1000));
@@ -3334,6 +3339,7 @@ function fs6Tick(){
   if(t&&t.status==='in_progress'){put('fs6-task-left',t.expires_at);}
 }
 function fs6StopPoll(){
+  if(!fs6State)return;
   if(fs6State.poll){clearInterval(fs6State.poll);fs6State.poll=null;}
   if(fs6State.tick){clearInterval(fs6State.tick);fs6State.tick=null;}
 }
