@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
-"""Job-seeker archive upload, storage, and retrieval (protocol 04 v0.1).
+"""Job-seeker archive upload, storage, and retrieval (protocol 04 / validator v0.2).
 
 Separate from the exam-hall demo archive (exam_archives / DEMO_ARCHIVE).
-The server always re-runs archive_validator; only entries that pass are
-marked usable and eligible for interview search.
+The server always re-runs the official archive_validator.check; only entries
+that pass are marked usable and eligible for interview search.
 """
 from __future__ import annotations
 
@@ -17,6 +17,97 @@ import exam_protocol as ep
 MAX_ARCHIVE_BYTES = 512 * 1024
 MAX_ENTRIES = 500
 SEEKER_PREFIX = "sarch_"
+LEVELS = ("verified", "source_linked", "self_declared")
+
+# Official section-2 prompt from protocol 04 v0.1 (verbatim). Used for the
+# one-click packet handed to the seeker agent.
+AGENT_PROMPT = """你要为候选人构建一份“求职档案”（archive.json）。档案是证据集合，不是简历。
+
+输入：候选人授权你读取的材料（本地文件、仓库、文档、链接）。只读取这些材料，不读取其它文件、账号或密钥。
+
+规则：
+1. 只从材料中提取信息。材料里没有的内容，不得补全、推测或改写成更好的说法。
+2. 每个条目（entry）必须包含：id（ev_ 开头的随机短码）、type、text（一句话概括）、level、source、excerpt。
+   - level = verified：有可独立核验的来源（链接、文件路径加哈希）且摘录来自该来源。
+   - level = source_linked：有来源，但来源不可公开核验（例如内部文档）。
+   - level = self_declared：只有候选人口头或文字声明，没有材料支撑。必须如实标注。
+3. excerpt 必须是原文逐字摘录，不超过 300 字符。不得改写、合并或翻译后冒充原文。
+4. claims 中每条陈述必须引用 evidence_ids。陈述中出现的任何数字、日期、公司名、职位名，必须能在所引条目的 excerpt 中找到。找不到就删掉该数字，或把整条放入 unsupported。
+5. 无法找到证据的内容，放入 unsupported，并写明“未找到什么”。诚实的缺口比编造的完整更有价值。
+6. 不得把“我们”的成果写成“我”的成果。只有材料明确显示个人贡献时，才能写“我负责……”。
+7. 不得包含密钥、密码、身份证号、银行卡号、住址等敏感信息。遇到时删除并在 unsupported 中注明“已删除敏感信息”，不要复述它。
+8. 输出 JSON，结构见下方 schema。不要输出 JSON 以外的内容。
+
+完成后，运行校验：python archive_validator.py archive.json。若有 errors，逐条修正后再提交；warnings 如实保留。
+
+输出结构：
+{
+  "candidate_handle": "...",
+  "built_at": "ISO8601 UTC",
+  "entries": [ { "id", "type", "text", "level", "source", "excerpt" } ],
+  "claims": [ { "claim_id", "text", "evidence_ids": [], "req_ids": [] } ],
+  "unsupported": [ { "text", "req_ids": [] } ]
+}
+"""
+
+
+def empty_counts() -> dict:
+    return {
+        "total": 0,
+        "usable": 0,
+        "by_level": {k: 0 for k in LEVELS},
+        "usable_by_level": {k: 0 for k in LEVELS},
+    }
+
+
+def _error_text(err) -> str:
+    if isinstance(err, str):
+        return err
+    if isinstance(err, dict):
+        return str(err.get("message") or err)
+    return str(err)
+
+
+def enrich_result(obj: dict, raw: dict) -> dict:
+    """Add entry counts and usable ids around official check() output."""
+    errors = list(raw.get("errors") or [])
+    warnings = list(raw.get("warnings") or [])
+    failed_idxs = set()
+    for err in errors:
+        m = re.match(r"entries\[(\d+)\]", _error_text(err))
+        if m:
+            failed_idxs.add(int(m.group(1)))
+    counts = empty_counts()
+    usable_ids, failed_ids = [], []
+    entries = obj.get("entries") if isinstance(obj, dict) else None
+    if not isinstance(entries, list):
+        entries = []
+    for i, entry in enumerate(entries):
+        if not isinstance(entry, dict):
+            counts["total"] += 1
+            continue
+        eid = str(entry.get("id") or "").strip()
+        level = str(entry.get("level") or "").strip()
+        counts["total"] += 1
+        if level in LEVELS:
+            counts["by_level"][level] += 1
+        if i in failed_idxs or not eid:
+            if eid and eid not in failed_ids:
+                failed_ids.append(eid)
+        else:
+            if eid:
+                usable_ids.append(eid)
+                counts["usable"] += 1
+                if level in LEVELS:
+                    counts["usable_by_level"][level] += 1
+    out = dict(raw)
+    out["ok"] = bool(raw.get("ok"))
+    out["errors"] = errors
+    out["warnings"] = warnings
+    out["entry_counts"] = counts
+    out["usable_entry_ids"] = usable_ids
+    out["failed_entry_ids"] = failed_ids
+    return out
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS seeker_archives (
@@ -69,7 +160,7 @@ def _json(obj) -> str:
 
 def summary_from_result(archive_id: str | None, obj: dict | None, result: dict,
                         *, stored: bool, stored_at: str | None = None) -> dict:
-    counts = result.get("entry_counts") or av.empty_counts()
+    counts = result.get("entry_counts") or empty_counts()
     by = counts.get("by_level") or {}
     usable_by = counts.get("usable_by_level") or {}
     out = {
@@ -129,7 +220,7 @@ def parse_archive_body(raw: bytes, body: dict) -> dict:
 
 
 def validate_payload(obj: dict) -> dict:
-    return av.validate_archive(obj)
+    return enrich_result(obj, av.check(obj))
 
 
 def store_archive(c: sqlite3.Connection, user_id: int, obj: dict, result: dict) -> dict:
@@ -153,8 +244,7 @@ def store_archive(c: sqlite3.Connection, user_id: int, obj: dict, result: dict) 
     usable = set(result.get("usable_entry_ids") or [])
     entry_errors: dict[str, list] = {}
     for err in result.get("errors") or []:
-        path = err.get("path") or ""
-        m = re.match(r"entries\[(\d+)\]", path)
+        m = re.match(r"entries\[(\d+)\]", _error_text(err))
         if not m:
             continue
         try:
@@ -165,7 +255,7 @@ def store_archive(c: sqlite3.Connection, user_id: int, obj: dict, result: dict) 
             continue
         eid = str(entry.get("id") or "").strip()
         if eid:
-            entry_errors.setdefault(eid, []).append(err)
+            entry_errors.setdefault(eid, []).append(_error_text(err))
     for entry in obj.get("entries") or []:
         if not isinstance(entry, dict):
             continue
@@ -234,7 +324,7 @@ def evidence_level_counts(c: sqlite3.Connection, archive_id: str) -> dict | None
     if not archive_id:
         return None
     if is_seeker_archive(c, archive_id):
-        counts = {k: 0 for k in av.LEVELS}
+        counts = {k: 0 for k in LEVELS}
         for row in c.execute(
             "SELECT level, COUNT(*) AS n FROM seeker_archive_entries "
             "WHERE archive_id=? AND usable=1 GROUP BY level",
@@ -255,7 +345,7 @@ def evidence_level_counts(c: sqlite3.Connection, archive_id: str) -> dict | None
     ).fetchall()
     if not rows:
         return None
-    counts = {k: 0 for k in av.LEVELS}
+    counts = {k: 0 for k in LEVELS}
     for row in rows:
         if row["level"] in counts:
             counts[row["level"]] = int(row["n"] or 0)
@@ -304,6 +394,7 @@ def handle_dispatch(handler, method: str, p: str) -> bool:
     if method in ("POST", "PUT"):
         raw = ep.read_raw(handler, MAX_ARCHIVE_BYTES + 1)
         body = ep.parse_json_body(raw)
+    out = None
     with app.db() as c:
         me = handler._me(c)
         if not me:
@@ -312,21 +403,21 @@ def handle_dispatch(handler, method: str, p: str) -> bool:
         if not app.rate_ok("seeker-archive:" + ip, 30, 3600):
             raise ep.ExamError("RATE_LIMITED", "请求过于频繁", retryable=True, http=429, retry_after=60)
         if method == "GET" and p in ("/api/v1/archives", "/api/v1/archives/"):
-            ep._send_exam_json(handler, current_archive(c, int(me["id"])))
-            return True
-        if method == "POST" and p == "/api/v1/archives/validate":
+            out = current_archive(c, int(me["id"]))
+        elif method == "POST" and p == "/api/v1/archives/validate":
             obj = parse_archive_body(raw, body)
             result = validate_payload(obj)
-            ep._send_exam_json(handler, summary_from_result(None, obj, result, stored=False))
-            return True
-        if method == "POST" and p in ("/api/v1/archives", "/api/v1/archives/"):
+            out = summary_from_result(None, obj, result, stored=False)
+        elif method == "POST" and p in ("/api/v1/archives", "/api/v1/archives/"):
             obj = parse_archive_body(raw, body)
             result = validate_payload(obj)
-            out = store_archive(c, int(me["id"]), obj, result)
             # Store even when there are errors; only usable entries are searchable.
-            ep._send_exam_json(handler, out, 200 if out["ok"] else 200)
-            return True
-    raise ep.ExamError("ANSWER_INVALID", "未知端点", http=404)
+            out = store_archive(c, int(me["id"]), obj, result)
+        else:
+            raise ep.ExamError("ANSWER_INVALID", "未知端点", http=404)
+    # Send after the transaction commits so a follow-up GET can see the row.
+    ep._send_exam_json(handler, out)
+    return True
 
 
 def meta_block(base: str) -> dict:
@@ -337,4 +428,6 @@ def meta_block(base: str) -> dict:
         "current": root + "/archives",
         "auth": "workspace session cookie after passwordless or login",
         "source_recrawl": "postponed",
+        "validator_version": "0.2",
+        "agent_prompt": AGENT_PROMPT,
     }

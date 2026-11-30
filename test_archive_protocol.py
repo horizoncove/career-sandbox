@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Tests for Career Sandbox archive protocol 04 v0.1."""
+"""Tests for Career Sandbox archive protocol 04 / official validator v0.2."""
 from __future__ import annotations
 
 import contextlib
@@ -34,9 +34,12 @@ def load_sample(path=GOOD_PATH):
 
 class ArchiveValidatorTest(unittest.TestCase):
     def test_good_sample_passes_and_marks_self_declared(self):
-        result = av.validate_file(str(GOOD_PATH))
-        self.assertTrue(result["ok"], result["errors"])
-        self.assertEqual(result["errors"], [])
+        obj = load_sample()
+        raw = av.check(obj)
+        self.assertTrue(raw["ok"], raw["errors"])
+        self.assertEqual(raw["errors"], [])
+        self.assertTrue(any("ev_pref_stack" in w and "自我声明" in w for w in raw["warnings"]))
+        result = seeker_archive.enrich_result(obj, raw)
         counts = result["entry_counts"]
         self.assertEqual(counts["total"], 3)
         self.assertEqual(counts["usable"], 3)
@@ -45,60 +48,74 @@ class ArchiveValidatorTest(unittest.TestCase):
         self.assertEqual(counts["by_level"]["self_declared"], 1)
         self.assertEqual(counts["usable_by_level"]["self_declared"], 1)
         self.assertIn("ev_pref_stack", result["usable_entry_ids"])
-        # CLI should exit 0
-        with contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(av.main([str(GOOD_PATH)]), 0)
+        # Official CLI prints JSON and exits 0 on pass (warnings allowed).
+        import subprocess, sys
+        proc = subprocess.run(
+            [sys.executable, str(Path(__file__).resolve().parent / "archive_validator.py"), str(GOOD_PATH)],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("ev_pref_stack", proc.stdout)
 
     def test_bad_sample_reports_four_specified_errors(self):
-        result = av.validate_file(str(BAD_PATH))
-        self.assertFalse(result["ok"])
-        codes = [e["code"] for e in result["errors"]]
-        self.assertEqual(len(result["errors"]), 4, result["errors"])
-        self.assertIn("claim_number_missing", codes)
-        self.assertIn("claim_no_evidence", codes)
-        self.assertIn("claim_missing_id", codes)
-        self.assertIn("missing_excerpt", codes)
-        num = [e for e in result["errors"] if e["code"] == "claim_number_missing"][0]
-        self.assertEqual(num.get("value"), "180")
+        obj = load_sample(BAD_PATH)
+        raw = av.check(obj)
+        self.assertFalse(raw["ok"])
+        self.assertEqual(len(raw["errors"]), 4, raw["errors"])
+        blob = "\n".join(raw["errors"])
+        self.assertIn("有来源的条目必须附 excerpt", blob)
+        self.assertIn("数字「180 万」", blob)
+        self.assertIn("必须引用至少一个 evidence_id", blob)
+        self.assertIn("不存在的证据 ev_does_not_exist", blob)
+        result = seeker_archive.enrich_result(obj, raw)
         self.assertIn("ev_no_excerpt", result["failed_entry_ids"])
         self.assertIn("ev_ok_scale", result["usable_entry_ids"])
-        with contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(av.main([str(BAD_PATH)]), 1)
+        import subprocess, sys
+        proc = subprocess.run(
+            [sys.executable, str(Path(__file__).resolve().parent / "archive_validator.py"), str(BAD_PATH)],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(proc.returncode, 1, proc.stderr)
 
-    def test_number_must_appear_in_cited_excerpt_no_aliasing(self):
+    def test_normalized_number_aliases_and_units(self):
         obj = load_sample()
-        # Same digits pass.
-        result = av.validate_archive(obj)
-        self.assertTrue(result["ok"], result["errors"])
-        # 1.8M is not treated as 180万.
-        obj["claims"][1]["text"] = "订单服务日均处理 1.8M 请求。"
-        result = av.validate_archive(obj)
-        self.assertFalse(result["ok"])
-        codes = [e["code"] for e in result["errors"]]
-        self.assertIn("claim_number_missing", codes)
-        self.assertTrue(any(e.get("value") == "1.8" for e in result["errors"]))
-        # A number that is only a substring of a longer numeral does not count.
-        obj = load_sample(BAD_PATH)
-        # excerpt has 80, claim has 180 — already failing; confirm 80 would pass
-        obj["claims"] = [{
-            "claim_id": "cl_ok_80",
-            "text": "订单服务日均处理 80 万请求。",
-            "evidence_ids": ["ev_ok_scale"],
-            "req_ids": [],
-        }]
-        # still has verified entry with empty excerpt
-        result = av.validate_archive(obj)
-        codes = [e["code"] for e in result["errors"]]
-        self.assertNotIn("claim_number_missing", codes)
+        self.assertTrue(av.check(obj)["ok"], av.check(obj)["errors"])
+        # 180万 / 1.8M / 1,800,000 / 1800000 are the same value.
+        for text in (
+            "订单服务日均处理 1.8M 请求。",
+            "订单服务日均处理 1,800,000 请求。",
+            "订单服务日均处理 1800000 请求。",
+            "订单服务日均处理 180万 请求。",
+        ):
+            obj["claims"][1]["text"] = text
+            raw = av.check(obj)
+            self.assertTrue(raw["ok"], (text, raw["errors"]))
+        # 5万QPS matches 50000 QPS; a unit on only one side is compatible.
+        obj = load_sample()
+        obj["entries"][1]["excerpt"] = "峰值约 5万QPS。"
+        obj["claims"][1]["text"] = "峰值约 50000 QPS。"
+        self.assertTrue(av.check(obj)["ok"], av.check(obj)["errors"])
+        obj["claims"][1]["text"] = "峰值约 50000。"
+        self.assertTrue(av.check(obj)["ok"], av.check(obj)["errors"])
+        # 40% and 40 are not equal.
+        obj = load_sample()
+        obj["entries"][1]["excerpt"] = "覆盖率达到 40%。"
+        obj["claims"][1]["text"] = "覆盖率达到 40。"
+        raw = av.check(obj)
+        self.assertFalse(raw["ok"])
+        self.assertTrue(any("数字「40」" in e for e in raw["errors"]), raw["errors"])
+        # Mismatched units are not compatible.
+        obj["entries"][1]["excerpt"] = "延迟 80ms。"
+        obj["claims"][1]["text"] = "延迟 80qps。"
+        raw = av.check(obj)
+        self.assertFalse(raw["ok"])
+        self.assertTrue(any("80qps" in e or "80 qps" in e.lower() for e in raw["errors"]), raw["errors"])
+        # Official v0.2 does not enforce text <= 120.
+        obj = load_sample()
+        obj["entries"][0]["text"] = "公开仓库记录了订单服务分库改造。" + ("详" * 120)
+        self.assertGreater(len(obj["entries"][0]["text"]), 120)
+        self.assertTrue(av.check(obj)["ok"], av.check(obj)["errors"])
 
-    def test_secret_is_warning_only(self):
-        obj = load_sample()
-        obj["entries"][2]["excerpt"] = "password=supersecret"
-        result = av.validate_archive(obj)
-        self.assertTrue(result["ok"], result["errors"])
-        self.assertTrue(any(w["code"] == "secret_pattern" for w in result["warnings"]))
-        blob = json.dumps(result, ensure_ascii=False)
-        self.assertNotIn("supersecret", blob)
 
 
 class ArchiveStoreSearchTest(unittest.TestCase):
@@ -122,7 +139,7 @@ class ArchiveStoreSearchTest(unittest.TestCase):
     def test_store_good_and_bad_archives_marks_usable(self):
         with app.db() as c:
             good = load_sample()
-            out = seeker_archive.store_archive(c, self.uid, good, av.validate_archive(good))
+            out = seeker_archive.store_archive(c, self.uid, good, seeker_archive.validate_payload(good))
             self.assertTrue(out["ok"])
             self.assertTrue(out["archive_id"].startswith("sarch_"))
             self.assertEqual(out["entry_counts"]["self_declared"], 1)
@@ -136,7 +153,7 @@ class ArchiveStoreSearchTest(unittest.TestCase):
             self.assertTrue(any(r["level"] == "self_declared" for r in rows))
 
             bad = load_sample(BAD_PATH)
-            out_bad = seeker_archive.store_archive(c, self.uid, bad, av.validate_archive(bad))
+            out_bad = seeker_archive.store_archive(c, self.uid, bad, seeker_archive.validate_payload(bad))
             self.assertFalse(out_bad["ok"])
             self.assertEqual(len(out_bad["errors"]), 4)
             rows = {r["evidence_id"]: r for r in c.execute(
@@ -151,7 +168,7 @@ class ArchiveStoreSearchTest(unittest.TestCase):
     def test_exam_search_returns_only_validated_seeker_entries(self):
         with app.db() as c:
             bad = load_sample(BAD_PATH)
-            stored = seeker_archive.store_archive(c, self.uid, bad, av.validate_archive(bad))
+            stored = seeker_archive.store_archive(c, self.uid, bad, seeker_archive.validate_payload(bad))
             code = "CS-TEST-%s" % os.urandom(2).hex().upper()
             c.execute(
                 "INSERT INTO exam_codes(code,exam_type,role_profile_id,archive_id,expires_at,note,created_at) "
@@ -205,7 +222,7 @@ class ArchiveStoreSearchTest(unittest.TestCase):
     def test_credential_includes_levels_when_present(self):
         with app.db() as c:
             good = load_sample()
-            stored = seeker_archive.store_archive(c, self.uid, good, av.validate_archive(good))
+            stored = seeker_archive.store_archive(c, self.uid, good, seeker_archive.validate_payload(good))
             code = "CS-TEST-%s" % os.urandom(2).hex().upper()
             c.execute(
                 "INSERT INTO exam_codes(code,exam_type,role_profile_id,archive_id,expires_at,note,created_at) "
