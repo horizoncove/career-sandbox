@@ -1663,11 +1663,29 @@ WORKSPACE_BODY = """
       <div>
         <h3 data-i18n="eval_h">综合测评</h3>
         <p data-i18n="eval_p">平台根据你的档案对照标准岗位做评估，生成六边形匹配图和综合报告。评分由平台计算，agent 不另打分。</p>
+
+        <!-- Archive + Hexagon -->
         <div class="row" style="margin-top:14px">
           <button class="big" type="button" id="eval-run" data-i18n="eval_run">生成测评</button>
         </div>
         <p class="note" id="eval-note" style="margin-top:12px"></p>
-        <div id="eval-auth-section" hidden style="margin-top:20px">
+
+        <!-- Stress test -->
+        <div id="eval-stress-section" hidden style="margin-top:24px;border-top:1px solid var(--line);padding-top:16px">
+          <h4 data-i18n="eval_stress_h">压力测试</h4>
+          <p class="note" data-i18n="eval_stress_p">限时测验你的 agent 在压力下的表现。完整性、忠实度、拒绝陷阱三项权重合计 100。</p>
+          <div class="row" style="margin-top:8px">
+            <button class="line" type="button" id="eval-stress-connect" data-i18n="eval_stress_connect">连接压力测试</button>
+          </div>
+          <div id="eval-stress-status" class="exam-status" style="margin-top:8px"></div>
+          <div id="eval-stress-snippet" class="snippet-box" hidden style="margin-top:8px">
+            <pre class="quote contract" id="eval-stress-code"></pre>
+            <div class="row"><button class="line" type="button" id="eval-stress-copy" data-i18n="exam_copy_snippet">Copy</button></div>
+          </div>
+        </div>
+
+        <!-- Inventory auth -->
+        <div id="eval-auth-section" hidden style="margin-top:24px;border-top:1px solid var(--line);padding-top:16px">
           <h4 data-i18n="eval_auth_h">Agent 清单授权</h4>
           <p class="note" data-i18n="eval_auth_p">授权后平台可读取 agent 的 skills、知识库和 MCP 清单进行数量与质量评估。不读取任何 token。</p>
           <div class="row" style="margin-top:8px">
@@ -1678,8 +1696,19 @@ WORKSPACE_BODY = """
           <div class="row" style="margin-top:8px">
             <button class="line" type="button" id="eval-inv-submit" data-i18n="eval_inv_submit">提交清单</button>
           </div>
+          <div id="eval-inv-result" class="note" style="margin-top:8px"></div>
+        </div>
+
+        <!-- Comprehensive report -->
+        <div id="eval-report-section" hidden style="margin-top:24px;border-top:1px solid var(--line);padding-top:16px">
+          <h4 data-i18n="eval_report_h">综合报告</h4>
+          <div class="row" style="margin-top:8px">
+            <button class="line" type="button" id="eval-report-gen" data-i18n="eval_report_gen">生成完整报告</button>
+          </div>
+          <div id="eval-report-content" style="margin-top:12px"></div>
         </div>
       </div>
+
       <div>
         <div class="empty-geo" id="eval-empty">
           <div class="dormant" aria-hidden="true"><div class="c"></div><div class="bite"></div><b>—</b></div>
@@ -3271,16 +3300,13 @@ if(evalRun) evalRun.onclick=async()=>{
     ]);
     if(empty)empty.hidden=true;
     if(result)result.hidden=false;
-    // Render hexagon SVG
     if(hex&&hex.svg&&hexC){hexC.innerHTML=hex.svg;}
-    // Summary
     if(summary){
       const axes=(hex&&hex.axes)||[];
       const total=axes.reduce((s,a)=>s+(a.score||0),0);
       const maxT=(hex&&hex.axis_weight_total)||90;
       summary.textContent='六边形得分: '+total+' / '+maxT+' (权重合计 '+maxT+')';
     }
-    // Archive review
     if(archReview&&arch){
       let h='<h4>档案评估</h4>';
       h+='<p>条目: '+(arch.entry_count||0)+' · 主张: '+(arch.claim_count||0)+' · 缺口: '+(arch.unsupported_count||0)+'</p>';
@@ -3288,25 +3314,84 @@ if(evalRun) evalRun.onclick=async()=>{
       archReview.innerHTML=h;
     }
     if(note)note.textContent='';
-    // Show auth section
+    // Reveal next sections
+    const stressSec=$('#eval-stress-section');
     const authSec=$('#eval-auth-section');
+    const reportSec=$('#eval-report-section');
+    if(stressSec)stressSec.hidden=false;
     if(authSec)authSec.hidden=false;
+    if(reportSec)reportSec.hidden=false;
   }catch(e){
     if(note)note.textContent=e.message||'生成失败';
   }
 };
+
+// Stress test connect
+const evalStressConnect=$('#eval-stress-connect');
+if(evalStressConnect) evalStressConnect.onclick=async()=>{
+  const status=$('#eval-stress-status');
+  const snippetBox=$('#eval-stress-snippet');
+  const codeEl=$('#eval-stress-code');
+  if(status)status.textContent='连接中…';
+  try{
+    const j=await api('/api/v1/evaluations/stress/connect',{});
+    if(status)status.textContent='已连接。把下面的代码交给你的 agent。';
+    if(snippetBox&&codeEl&&j.packet){
+      snippetBox.hidden=false;
+      codeEl.textContent=j.packet;
+    }
+  }catch(e){
+    if(status)status.textContent=e.message||'连接失败';
+  }
+};
+const evalStressCopy=$('#eval-stress-copy');
+if(evalStressCopy) evalStressCopy.onclick=async()=>{
+  const codeEl=$('#eval-stress-code');
+  if(codeEl&&codeEl.textContent){
+    try{await navigator.clipboard.writeText(codeEl.textContent);toast('已复制');}catch(e){toast('复制失败');}
+  }
+};
+
+// Inventory submit
 const evalInvSubmit=$('#eval-inv-submit');
 if(evalInvSubmit) evalInvSubmit.onclick=async()=>{
   const scopes=[];
   if($('#eval-inv-skills')&&$('#eval-inv-skills').checked)scopes.push('skills');
   if($('#eval-inv-kbs')&&$('#eval-inv-kbs').checked)scopes.push('knowledge_bases');
   if($('#eval-inv-mcps')&&$('#eval-inv-mcps').checked)scopes.push('mcps');
-  const note=$('#eval-note');
+  const res=$('#eval-inv-result');
+  if(res)res.textContent='提交中…';
   try{
     const j=await api('/api/v1/evaluations/inventory',{scopes:scopes});
-    if(note)note.textContent='清单已提交，评分: '+(j.score?JSON.stringify(j.score):'OK');
+    if(res){
+      const q=j.quantity||{};
+      const ql=j.quality||{};
+      res.textContent='清单已提交。数量: skills='+q.skills+' KB='+q.knowledge_bases+' MCP='+q.mcps+' | 质量指数: '+(ql.index||0);
+    }
   }catch(e){
-    if(note)note.textContent=e.message||'提交失败';
+    if(res)res.textContent=e.message||'提交失败';
+  }
+};
+
+// Comprehensive report
+const evalReportGen=$('#eval-report-gen');
+if(evalReportGen) evalReportGen.onclick=async()=>{
+  const container=$('#eval-report-content');
+  const note=$('#eval-note');
+  if(container)container.innerHTML='<p class="note">生成中…</p>';
+  try{
+    const r=await api('/api/v1/evaluations/report',{});
+    if(container){
+      let h='';
+      if(r.archive_summary) h+='<div><h4>档案摘要</h4><p>'+JSON.stringify(r.archive_summary)+'</p></div>';
+      if(r.hexagon) h+='<div><h4>六边形匹配</h4><p>得分: '+(r.hexagon.total_score||0)+' / '+(r.hexagon.axis_weight_total||90)+'</p></div>';
+      if(r.stress) h+='<div><h4>压力测试</h4><p>'+JSON.stringify(r.stress)+'</p></div>';
+      if(r.inventory) h+='<div><h4>清单评估</h4><p>'+JSON.stringify(r.inventory)+'</p></div>';
+      if(!h) h='<p class="note">暂无完整报告数据。请先生成测评并完成各步骤。</p>';
+      container.innerHTML=h;
+    }
+  }catch(e){
+    if(container)container.innerHTML='<p class="note">'+(e.message||'生成失败')+'</p>';
   }
 };
 
