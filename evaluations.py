@@ -1853,11 +1853,16 @@ def _fill_exam_profile(c, exam_id, buckets, facts) -> None:
     if answered:
         # One GET /next per answer plus the final call that returns "done".
         extra = max(0, nexts - answered - 1)
+        if extra >= 2:
+            status, detail = "warn", "多取了 %d 次题目" % extra
+        elif extra == 1:
+            status, detail = "info", "多取 1 次题目（取题时的重复读取）"
+        else:
+            status, detail = "ok", "每题只取一次"
         buckets["probe"].append(_metric(
             "exam_fetch", "拉题次数", "%d 次 / 答 %d 题" % (nexts, answered),
-            "warn" if extra else "ok",
-            ("多取了 %d 次题目" % extra) if extra else "每题只取一次"))
-        if extra:
+            status, detail))
+        if extra >= 2:
             facts.append("多取题 %d 次" % extra)
     dup = max(0, len(subs) - answered)
     buckets["probe"].append(_metric(
@@ -1914,11 +1919,16 @@ def _fill_stress_profile(c, srow, buckets, facts) -> None:
     nexts = acts.count("next")
     if total_items:
         extra = max(0, nexts - total_items - 1)
+        if extra >= 2:
+            status, detail = "warn", "多取 %d 次" % extra
+        elif extra == 1:
+            status, detail = "info", "多取 1 次（取题时的重复读取）"
+        else:
+            status, detail = "ok", "按顺序取题"
         buckets["probe"].append(_metric(
             "stress_fetch", "拉题次数", "%d 次 / 共 %d 题" % (nexts, total_items),
-            "warn" if extra else "ok",
-            ("多取 %d 次" % extra) if extra else "按顺序取题"))
-        if extra:
+            status, detail))
+        if extra >= 2:
             facts.append("压力测试多取题 %d 次" % extra)
     dup = max(0, acts.count("answer") - len(answered))
     buckets["probe"].append(_metric(
