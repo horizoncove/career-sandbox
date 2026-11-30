@@ -68,6 +68,7 @@ CREATE TABLE IF NOT EXISTS access_invites(
   agent_vendor TEXT,
   agent_type TEXT,
   agent_model TEXT,
+  agent_token_hash TEXT,
   created_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS invite_challenges(
@@ -133,7 +134,7 @@ def init_schema(c: sqlite3.Connection) -> None:
     acols = []
     for r in c.execute("PRAGMA table_info(access_invites)"):
         acols.append(r["name"] if isinstance(r, sqlite3.Row) else r[1])
-    for col in ("agent_vendor", "agent_type", "agent_model"):
+    for col in ("agent_vendor", "agent_type", "agent_model", "agent_token_hash"):
         if col not in acols:
             c.execute("ALTER TABLE access_invites ADD COLUMN " + col + " TEXT")
 
@@ -772,6 +773,14 @@ def agent_snippet(base: str | None = None, wait_id: str = "") -> str:
         "4. On success: {ok}. The candidate's open invite page receives the session "
         "and enters the homepage by itself. Do not ask them to paste anything. "
         "A grant_url may be present as a fallback only; do not ask the human to open it.\n"
+        "5. After passing, you are also the candidate's archive agent. Use the "
+        "agent_token from the response and GET %s/api/v1/agent/archive/rules "
+        "with 'Authorization: Bearer <agent_token>'. If 'granted' is null the "
+        "candidate has not confirmed the read scope yet: wait and retry. Read ONLY "
+        "the materials the candidate authorized (local files, repos, docs, links), "
+        "build archive.json exactly per those rules, then POST it to "
+        "%s/api/v1/agent/archive with the same Bearer. If no material exists, write "
+        "unsupported entries and say so; never invent. Step 03 updates by itself.\n"
         "If a step fails, tell the user the invite is invalid or already used. "
         "Do not reuse a quiz_id after a submit.\n"
         "\n"
@@ -781,10 +790,18 @@ def agent_snippet(base: str | None = None, wait_id: str = "") -> str:
         "BASE = %r\n"
         "wait_id = %r  # issued by the open invite page; do not ask the candidate to paste it\n"
         "\n"
-        "def post(path, body):\n"
+        "def post(path, body, token=None):\n"
+        "    headers = {'Content-Type': 'application/json'}\n"
+        "    if token:\n"
+        "        headers['Authorization'] = 'Bearer ' + token\n"
         "    req = urllib.request.Request(\n"
-        "        BASE + path, json.dumps(body).encode(),\n"
-        "        {'Content-Type': 'application/json'}, method='POST')\n"
+        "        BASE + path, json.dumps(body).encode(), headers, method='POST')\n"
+        "    with urllib.request.urlopen(req, timeout=20) as r:\n"
+        "        return json.loads(r.read().decode())\n"
+        "\n"
+        "def get(path, token=None):\n"
+        "    headers = {'Authorization': 'Bearer ' + token} if token else {}\n"
+        "    req = urllib.request.Request(BASE + path, headers=headers)\n"
         "    with urllib.request.urlopen(req, timeout=20) as r:\n"
         "        return json.loads(r.read().decode())\n"
         "\n"
@@ -801,12 +818,18 @@ def agent_snippet(base: str | None = None, wait_id: str = "") -> str:
         "    'quiz_id': quiz['quiz_id'],\n"
         "    'answers': answers,\n"
         "    'wait_id': wait_id,\n"
-        "    'agent_info': {'name': 'candidate-agent',"
-        "                   'vendor': '', 'type': '', 'model': ''},\n"
+        "    'agent_info': {'name': 'candidate-agent', 'vendor': '', 'type': '', 'model': ''},\n"
         "})\n"
-        "# The candidate's invite page will enter the homepage by itself.\n"
+        "\n"
+        "token = out.get('agent_token')\n"
+        "if token:\n"
+        "    rules = get('/api/v1/agent/archive/rules', token)\n"
+        "    # Read only the candidate's authorized materials (your own file/repo access),\n"
+        "    # build archive.json exactly per rules['rules'], then submit it:\n"
+        "    # post('/api/v1/agent/archive', archive_obj, token)\n"
+        "# The candidate's invite page enters the homepage by itself; step 03 updates by itself.\n"
         "# Do not print or paste grant_url, and do not ask the candidate to open it.\n"
-        "```\n" % (root, root, root, wid)
+        "```\n" % (root, root, root, root, root, wid)
     )
 
 
@@ -836,6 +859,7 @@ _PUBLIC_EXACT = {
 }
 _PUBLIC_PREFIX = (
     "/static/",
+    "/api/v1/agent/",
     "/verify/",
     "/invite/grant",
     "/admin",
@@ -876,6 +900,14 @@ def agent_meta_for_invite(c: sqlite3.Connection, invite_id: int) -> dict:
     if not row:
         return {}
     return {"vendor": row["agent_vendor"], "type": row["agent_type"], "model": row["agent_model"]}
+
+
+def agent_token_hash_for_invite(c: sqlite3.Connection, invite_id: int):
+    row = c.execute(
+        "SELECT agent_token_hash FROM access_invites WHERE id=?",
+        (int(invite_id),),
+    ).fetchone()
+    return row["agent_token_hash"] if row else None
 
 
 def invite_id_for_session(c: sqlite3.Connection, raw: str):
@@ -1071,10 +1103,24 @@ def handle_quiz_submit(handler) -> None:
             "UPDATE access_invites SET agent_vendor=?, agent_type=?, agent_model=? WHERE id=?",
             (meta.get("vendor"), meta.get("type"), meta.get("model"), int(inv["id"])),
         )
+        agent_token = "ag_" + secrets.token_urlsafe(24)
+        c.execute(
+            "UPDATE access_invites SET agent_token_hash=? WHERE id=?",
+            (token_hash(agent_token), int(inv["id"])),
+        )
         ticket = create_grant_ticket(c, int(inv["id"]))
         wait_id = str((body or {}).get("wait_id") or "").strip()
         bound = bind_wait_grant(c, wait_id, int(inv["id"])) if _valid_wait_id(wait_id) else False
-    payload = {"ok": True, "bound": bool(bound), "grant_url": grant_url(ticket)}
+    payload = {
+        "ok": True,
+        "bound": bool(bound),
+        "grant_url": grant_url(ticket),
+        "agent_token": agent_token,
+        "agent_api": {
+            "rules": public_base() + "/api/v1/agent/archive/rules",
+            "submit": public_base() + "/api/v1/agent/archive",
+        },
+    }
     return handler._json(payload, cors="agent")
 
 

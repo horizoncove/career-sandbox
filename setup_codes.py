@@ -580,7 +580,8 @@ def connect(c: sqlite3.Connection, raw_code: str, agent_info: dict | None,
 def connect_from_invite(c: sqlite3.Connection, user_id: int, *,
                         agent_name: str = "", ip: str = "",
                         vendor: str | None = None, agent_type: str | None = None,
-                        model: str | None = None) -> dict | None:
+                        model: str | None = None,
+                        token_hash: str | None = None) -> dict | None:
     """The invite gate already proved this candidate's own agent, so step 01 can
     ask for the read scope directly instead of demanding a second setup code.
 
@@ -604,7 +605,7 @@ def connect_from_invite(c: sqlite3.Connection, user_id: int, *,
         (
             session_id, user_id, None, A2A_INPUT_REQUIRED,
             agent_name or "候选人的 agent", vendor, agent_type, model,
-            None, _json(list(DEFAULT_SCOPES)), None,
+            token_hash, _json(list(DEFAULT_SCOPES)), None,
             now, now, now,
         ),
     )

@@ -226,6 +226,58 @@ class AccessInviteHTTPTest(unittest.TestCase):
         self.assertIn("fs3-materials", ws_html)
         self.assertIn("fs3-material-text", ws_html)
 
+    def _req_bearer(self, method, path, token, body=None):
+        data = None if body is None else json.dumps(body, ensure_ascii=False).encode()
+        req = urllib.request.Request(self.origin + path, data=data, method=method)
+        if body is not None:
+            req.add_header("Content-Type", "application/json")
+        req.add_header("Authorization", "Bearer " + token)
+        with _opener(True).open(req, timeout=10) as r:
+            return r.status, json.loads(r.read().decode() or "{}")
+
+    def test_agent_gate_token_can_submit_archive_itself(self):
+        # 门禁通过后 agent 拿到 token，自己取规则、读授权材料、提交档案，不需要人工上传。
+        status, wait, cookies = self._req("POST", "/api/v1/invite/wait", {})
+        self.assertEqual(status, 200, wait)
+        jar = self._cookie_from(cookies)
+        status, quiz, _ = self._req("POST", "/api/v1/invite/quiz/start", {"wait_id": wait["wait_id"]})
+        self.assertEqual(status, 200, quiz)
+        status, sub, _ = self._req("POST", "/api/v1/invite/quiz/submit", {
+            "quiz_id": quiz["quiz_id"],
+            "answers": self._official_answers(quiz["quiz_id"]),
+            "wait_id": wait["wait_id"],
+        })
+        self.assertEqual(status, 200, sub)
+        token = sub.get("agent_token")
+        self.assertTrue(token, sub)
+        self.assertIn("/api/v1/agent/archive", (sub.get("agent_api") or {}).get("submit", ""))
+        status, poll, poll_cookies = self._req("POST", "/api/v1/invite/wait/poll", {}, cookie=jar)
+        self.assertTrue(poll.get("granted"), poll)
+        grant_jar = self._cookie_from(poll_cookies)
+        status, claimed, _ = self._req("GET", "/api/v1/setup", cookie=grant_jar)
+        self.assertEqual(status, 200, claimed)  # claims the grant -> setup session
+        status, rules = self._req_bearer("GET", "/api/v1/agent/archive/rules", token)
+        self.assertEqual(status, 200, rules)
+        self.assertTrue(rules.get("rules"))
+        archive = {
+            "candidate_handle": "agent-verify",
+            "built_at": "2026-11-30T09:00:00Z",
+            "entries": [{
+                "id": "ev_abc123",
+                "type": "project",
+                "text": "示例条目",
+                "level": "self_declared",
+                "source": "local",
+                "excerpt": "示例原文摘录内容",
+            }],
+            "claims": [{"claim_id": "c1", "text": "示例条目", "evidence_ids": ["ev_abc123"], "req_ids": ["SE-01"]}],
+            "unsupported": [],
+        }
+        status, stored = self._req_bearer("POST", "/api/v1/agent/archive", token, archive)
+        self.assertEqual(status, 200, stored)
+        self.assertTrue(stored.get("stored"), stored)
+        self.assertGreaterEqual((stored.get("entry_counts") or {}).get("total", 0), 1, stored)
+
     def test_agent_self_report_fields_are_shown(self):
         # 厂家/类型/模型是 agent 自报，只用于展示，不当作认证。
         code = self._mint(1)[0]

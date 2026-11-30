@@ -420,8 +420,58 @@ def search_seeker_entries(c: sqlite3.Connection, archive_id: str, query: str, li
     return [s[1] for s in scored[:limit]]
 
 
+def _agent_session_by_token(c: sqlite3.Connection, raw: str):
+    if not raw:
+        return None
+    return c.execute(
+        "SELECT * FROM setup_sessions WHERE agent_token_hash=?",
+        (ep.hash_secret(raw),),
+    ).fetchone()
+
+
+def _handle_agent_archive(handler, method: str, p: str):
+    """Bearer routes so the candidate's agent can build and submit the archive
+    itself, without the candidate copying anything into a chat."""
+    import app
+    raw = b""
+    body = {}
+    if method in ("POST", "PUT"):
+        raw = ep.read_raw(handler, MAX_ARCHIVE_BYTES + 1)
+        body = ep.parse_json_body(raw)
+    path = p.rstrip("/")
+    with app.db() as c:
+        sess = _agent_session_by_token(c, handler._bearer())
+        if not sess:
+            raise ep.ExamError("AGENT_TOKEN_INVALID", "agent 令牌无效或已失效，请重新走门禁", http=401)
+        uid = int(sess["user_id"])
+        if method == "GET" and path == "/api/v1/agent/archive/rules":
+            scopes = ep.json_loads(sess["scopes_json"], []) or []
+            granted = ep.json_loads(sess["granted_json"], None)
+            out = {
+                "ok": True,
+                "rules": AGENT_PROMPT,
+                "agent_name": sess["agent_name"],
+                "scopes": scopes,
+                "granted": granted,
+                "note": "granted 为 null 表示候选人还没确认授权范围；先等待再重试，只读取 granted 范围。",
+            }
+        elif method == "GET" and path == "/api/v1/agent/archive":
+            out = current_archive(c, uid)
+        elif method == "POST" and path == "/api/v1/agent/archive":
+            obj = parse_archive_body(raw, body)
+            result = validate_payload(obj)
+            out = store_archive(c, uid, obj, result)
+        else:
+            raise ep.ExamError("NOT_FOUND", "未知端点", http=404)
+    return out, 200
+
+
 def handle_dispatch(handler, method: str, p: str) -> bool:
     """Handle /api/v1/archives* workspace-session routes. True if consumed."""
+    if p.startswith("/api/v1/agent/archive"):
+        out, code = _handle_agent_archive(handler, method, p)
+        ep._send_exam_json(handler, out, code)
+        return True
     if p not in (
         "/api/v1/archives", "/api/v1/archives/", "/api/v1/archives/validate",
         "/api/v1/archives/entries",

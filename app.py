@@ -1540,12 +1540,15 @@ class Handler(BaseHTTPRequestHandler):
             meta = {}
             raw = self._cookie(access_invites.COOKIE_NAME)
             invite_id = access_invites.invite_id_for_session(c, raw)
+            meta = {}
+            token_hash = None
             if invite_id:
                 meta = access_invites.agent_meta_for_invite(c, invite_id)
+                token_hash = access_invites.agent_token_hash_for_invite(c, invite_id)
             setup_codes.connect_from_invite(
                 c, uid, ip=self._ip(),
                 vendor=meta.get("vendor"), agent_type=meta.get("type"),
-                model=meta.get("model"),
+                model=meta.get("model"), token_hash=token_hash,
             )
         except Exception:
             pass
