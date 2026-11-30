@@ -143,6 +143,11 @@ def _route(c, handler, method, p, body, me, ip, lang):
         granted = body.get("granted") or body.get("scopes") or []
         return setup_codes.authorize(c, uid, granted), 200
 
+    if method == "POST" and p == "/api/v1/setup/agent-brief":
+        return setup_codes.issue_agent_brief(
+            c, uid, me, base=_base(handler), archive=archive_obj
+        ), 200
+
     if method == "POST" and p == "/api/v1/setup/revoke":
         return setup_codes.revoke(c, uid), 200
 

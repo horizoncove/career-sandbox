@@ -616,6 +616,42 @@ def connect_from_invite(c: sqlite3.Connection, user_id: int, *,
     return {"session_id": session_id, "already": False}
 
 
+def issue_agent_brief(c: sqlite3.Connection, user_id: int, me, *, base: str = "",
+                      archive=None) -> dict:
+    """Mint a fresh agent token and return one copy-paste block so an agent that
+    already connected can fetch the rules and submit the archive by itself."""
+    import seeker_archive
+    sess = _latest_session(c, user_id)
+    if not sess or not sess["connected_at"] or sess["revoked_at"]:
+        raise ep.ExamError("SETUP_NOT_CONNECTED", "还没有 agent 连接，请先把设置码交给你的 agent。", http=400)
+    token = "ag_" + secrets.token_urlsafe(24)
+    now = ep.utc_iso()
+    c.execute(
+        "UPDATE setup_sessions SET agent_token_hash=?, updated_at=? WHERE id=?",
+        (ep.hash_secret(token), now, sess["id"]),
+    )
+    granted = ep.json_loads(sess["granted_json"], None)
+    scopes = _normalize_scopes(granted or ep.json_loads(sess["scopes_json"], DEFAULT_SCOPES))
+    root = base.rstrip("/")
+    lines = [
+        "你是候选人自己的 agent。现在为候选人完成职业档案（archive.json）。",
+        "",
+        "建档规则：",
+        seeker_archive.AGENT_PROMPT,
+        "",
+        "接口（每次都带 Authorization: Bearer <token>）：",
+        "- 读取授权范围与规则：GET " + root + "/agent/archive/rules",
+        "- 提交档案：POST " + root + "/agent/archive",
+        "- 查看当前档案：GET " + root + "/agent/archive",
+        "token：" + token,
+        "",
+        "你只能读取候选人授权的材料：" + "、".join(s["label"] for s in scopes) + "。",
+        "候选人没有提供的材料不要编造；写进 unsupported 并说明未找到什么。",
+    ]
+    return {"ok": True, "token": token, "brief": "\n".join(lines),
+            "scopes": [s["id"] for s in scopes]}
+
+
 def authorize(c: sqlite3.Connection, user_id: int, granted_ids: list) -> dict:
     sess = _latest_session(c, user_id)
     if not sess or not sess["connected_at"] or sess["revoked_at"]:

@@ -1532,7 +1532,11 @@ WORKSPACE_BODY = """
       </details>
       <div id="fs3-entries" hidden style="margin-top:16px"></div>
       <div class="flow-actions">
+        <button class="big" type="button" id="fs3-agent-brief">复制继续指令给你的 agent</button>
         <button class="line" type="button" id="fs3-refresh">刷新状态</button>
+      </div>
+      <div class="snippet-box" id="fs3-brief-box" hidden style="margin-top:12px">
+        <pre class="quote contract" id="fs3-brief"></pre>
       </div>
       <div class="flow-status" id="fs3-status"></div>
       <div class="flow-actions"><button class="big flow-next" type="button" id="fs3-next" hidden onclick="flowGo(4)">下一步：差距分析</button></div>
@@ -2342,6 +2346,20 @@ async function flowLoadArchive(){
 const fs3Refresh=$('#fs3-refresh');
 if(fs3Refresh)fs3Refresh.onclick=()=>flowLoadArchive();
 // 03 建档：把建档指令给候选人，agent 照它整理证据；也可直接上传 archive.json。
+// 已连接的 agent 补一段继续指令（含本次 token）即可自己完成建档。
+const fs3BriefBtn=$('#fs3-agent-brief');
+if(fs3BriefBtn)fs3BriefBtn.onclick=async()=>{
+  fs3BriefBtn.disabled=true;
+  try{
+    const j=await seekerApi('POST','/setup/agent-brief',{});
+    const text=j.brief||'';
+    const box=$('#fs3-brief-box'),pre=$('#fs3-brief');
+    if(box)box.hidden=false;if(pre)pre.textContent=text;
+    try{await navigator.clipboard.writeText(text);toast('继续指令已复制，发给你的 agent');}
+    catch(e){toast('已显示在下方，请手动复制');}
+  }catch(e){toast(e.message||'取继续指令失败');}
+  finally{fs3BriefBtn.disabled=false;}
+};
 const fs3LoadFiles=$('#fs3-material-load');
 if(fs3LoadFiles)fs3LoadFiles.onclick=async()=>{
   const inp=$('#fs3-material-files'),ta=$('#fs3-material-text');

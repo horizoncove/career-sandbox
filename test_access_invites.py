@@ -235,6 +235,23 @@ class AccessInviteHTTPTest(unittest.TestCase):
         with _opener(True).open(req, timeout=10) as r:
             return r.status, json.loads(r.read().decode() or "{}")
 
+    def test_agent_brief_gives_connected_agent_a_token(self):
+        # 已经连上的 agent 可以补一段继续指令（含新 token），自己完成建档。
+        status, body, cookies = self._req("POST", "/api/v1/invite/redeem",
+                                          {"code": self._mint(1)[0]})
+        self.assertEqual(status, 200, body)
+        jar = self._cookie_from(cookies)
+        self._req("GET", "/api/v1/setup", cookie=jar)  # creates the connected session
+        status, brief, _ = self._req("POST", "/api/v1/setup/agent-brief", {}, cookie=jar)
+        self.assertEqual(status, 200, brief)
+        self.assertTrue(brief.get("brief"))
+        self.assertIn("agent/archive", brief.get("brief"))
+        token = brief.get("token")
+        self.assertTrue(token)
+        status, rules = self._req_bearer("GET", "/api/v1/agent/archive/rules", token)
+        self.assertEqual(status, 200, rules)
+        self.assertTrue(rules.get("rules"))
+
     def test_agent_gate_token_can_submit_archive_itself(self):
         # 门禁通过后 agent 拿到 token，自己取规则、读授权材料、提交档案，不需要人工上传。
         status, wait, cookies = self._req("POST", "/api/v1/invite/wait", {})
