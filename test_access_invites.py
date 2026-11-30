@@ -414,16 +414,11 @@ class AccessInviteHTTPTest(unittest.TestCase):
         self.assertEqual(status, 403)
         self.assertEqual(body.get("error"), access_invites.GENERIC_FAIL)
 
-    def test_quiz_start_rate_and_fail_cooldown_are_generic(self):
-        for i in range(access_invites.QUIZ_START_PER_HOUR):
+    def test_quiz_start_has_no_hourly_cap(self):
+        # 2026-11-30 先生定：取消按小时的起步次数上限，接入量增长不能被挡。
+        for i in range(12):
             status, body, _ = self._quiz_start()
             self.assertEqual(status, 200, (i, body))
-        status, body, _ = self._quiz_start()
-        self.assertEqual(status, 403)
-        self.assertEqual(body.get("error"), access_invites.GENERIC_FAIL)
-        # fresh database in this test already burned start quota; use a new IP via
-        # fail cooldown on a separate server? Same IP. Restart rate by new test.
-        # Cooldown is tested in test_quiz_fail_cooldown.
 
     def test_quiz_fail_cooldown(self):
         for i in range(access_invites.QUIZ_FAIL_LIMIT):

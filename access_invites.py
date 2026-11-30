@@ -41,7 +41,8 @@ CHALLENGE_TTL_SEC = 5 * 60
 GRANT_TTL_SEC = 10 * 60
 SESSION_TTL_SEC = 30 * 86400
 QUIZ_TTL_SEC = 10 * 60
-QUIZ_START_PER_HOUR = 5
+# 2026-11-30 先生定：接入量会持续增长，取消按小时的起步次数上限（原 5 次/小时/IP）。
+# 失败冷却仍保留，防的是暴力猜答案，不挡正常连接。
 QUIZ_FAIL_LIMIT = 3
 QUIZ_FAIL_COOLDOWN_SEC = 3600
 DEFAULT_QUIZ_DAILY_CAP = 20
@@ -50,8 +51,9 @@ COOKIE_NAME = "cs_invite"
 FLAG_COOKIE = "cs_invited"
 WAIT_COOKIE = "cs_invite_wait"
 WAIT_TTL_SEC = 30 * 60  # 10 min was too short: humans copy the snippet, then bring their agent over
-WAIT_START_PER_HOUR = 5
-WAIT_POLL_PER_MIN = 40
+# 轮询上限按“每分钟”计，不是每小时；2 秒一次的页面轮询每标签约 30 次/分，
+# 多个标签或同一出口 IP 多人共用时会被 40 误挡，放宽到 240。
+WAIT_POLL_PER_MIN = 240
 WAIT_PLACEHOLDER = "__WAIT_ID__"
 
 SCHEMA = """
@@ -957,8 +959,7 @@ def handle_quiz_start(handler) -> None:
         _purge_old(c)
         if _quiz_locked(c, ip):
             return _json_fail(handler)
-        if not app.rate_bump(c, "invite_quiz_start", ip, app.rate_bucket(3600), QUIZ_START_PER_HOUR):
-            return _json_fail(handler)
+        # 按小时的起步次数上限已取消（2026-11-30 先生定），只保留失败冷却。
     lang = _request_lang(handler, body)
     questions, expected = _build_quiz(lang)
     raw = secrets.token_urlsafe(24)
@@ -1049,8 +1050,8 @@ def handle_wait_start(handler) -> None:
                     "reused": True,
                     "expires_at": existing["expires_at"],
                 })
-        if not app.rate_bump(c, "invite_wait_start", ip, app.rate_bucket(3600), WAIT_START_PER_HOUR):
-            return _json_fail(handler)
+        # 按小时的取号次数上限已取消（2026-11-30 先生定）；同一 cookie 仍在
+        # 有效期内复用，不会重复建行。
         wait_id, new_secret = create_wait(c)
         if existing and _wait_open(existing) and not int(existing["grant_ready"] or 0):
             c.execute(
