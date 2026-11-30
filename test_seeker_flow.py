@@ -442,5 +442,50 @@ class HomepageHTMLTest(unittest.TestCase):
         self.assertIn("SE-01", job)
 
 
+class EmployerEntryTest(unittest.TestCase):
+    """The homepage carries a company-claim entry that points to its own page.
+
+    The employer page is a placeholder for now: the platform must not show
+    company claims inside candidate flows, and the employer side stays on a
+    separate route.
+    """
+
+    def setUp(self):
+        self._tmp = tempfile.mkdtemp(prefix="cs-emp-")
+        app.DATA = self._tmp
+        app.DB_PATH = os.path.join(self._tmp, "app.db")
+        app.init_db()
+        self._httpd = ThreadingHTTPServer(("127.0.0.1", 0), app.Handler)
+        self._thread = threading.Thread(target=self._httpd.serve_forever, daemon=True)
+        self._thread.start()
+        self.origin = "http://127.0.0.1:%d%s" % (self._httpd.server_address[1], app.BASE or "")
+
+    def tearDown(self):
+        self._httpd.shutdown()
+        self._httpd.server_close()
+        shutil.rmtree(self._tmp, ignore_errors=True)
+
+    def _get(self, path):
+        req = urllib.request.Request(self.origin + path, method="GET")
+        with urllib.request.urlopen(req, timeout=5) as r:
+            return r.status, r.read().decode()
+
+    def test_homepage_has_employer_entry(self):
+        status, html = self._get("/")
+        self.assertEqual(status, 200)
+        self.assertIn("/employer", html)
+        self.assertIn("企业认领", html)
+        self.assertIn("暂未开放", html)
+
+    def test_employer_page_is_a_separate_placeholder(self):
+        status, html = self._get("/employer")
+        self.assertEqual(status, 200)
+        self.assertIn("企业认领", html)
+        self.assertIn("暂未开放", html)
+        self.assertIn("1 对 1", html)
+        # No company names or claimed-company blocks anywhere on the page.
+        self.assertNotIn("已认领", html)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1700,6 +1700,9 @@ class Handler(BaseHTTPRequestHandler):
             if p in ("/jobs", "/jobs/"):
                 return self._html(ui.page("Standard jobs — Career Sandbox", ui.jobs_index_body(),
                                           extra_js=ui.JOBS_JS, title_key="title_jobs"))
+            if p in ("/employer", "/employer/"):
+                return self._html(ui.page("Company claim — Career Sandbox", ui.employer_body(),
+                                          title_key="title_employer"))
             if p.startswith("/jobs/"):
                 job_id = p[len("/jobs/"):].strip("/")
                 import standard_jobs

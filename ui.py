@@ -596,6 +596,8 @@ html[lang="zh-Hans"] body,html[lang="ja"] body,html[lang="ko"] body{
 
 /* —— B Agent 现场 —— */
 .browse{display:inline-block;margin-top:14px;font-size:13px;color:var(--ink);border-bottom:1px solid var(--line-2);text-decoration:none;line-height:1.4;background:none;padding:0;cursor:pointer;font-family:inherit}
+.employer-entry{display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap;border-top:1px solid var(--line);margin-top:48px;padding-top:24px}
+.employer-entry .lead{margin:2px 0 0;max-width:640px;font-size:14px;color:var(--dim)}
 .split{display:grid;grid-template-columns:1fr 1fr;min-height:calc(100vh - 72px)}
 .split>.col{padding:40px 56px 36px;min-width:0}
 .split>.col-session{background:var(--panel);border-left:1px solid var(--line);padding:40px 48px 36px;display:flex;flex-direction:column}
@@ -1249,6 +1251,32 @@ def new_landing_body() -> str:
     <pre class="invite-snippet" id="hero-snippet">{snippet}</pre>
     <p class="note" id="hero-wait-note" hidden>正在等待 agent 完成连接…通过后本页自动进入工作台。</p>
   </div>
+</div>
+<div class="employer-entry">
+  <div>
+    <p class="session-label" data-i18n="emp_entry_label">企业认领</p>
+    <p class="lead" data-i18n="emp_entry_note">企业从候选人库里选择最贴近需求的人或 AI，平台按 1 对 1 定向发测试码。入口暂未开放。</p>
+  </div>
+  <a class="browse" href="{href('/employer')}" data-i18n="emp_entry_link">了解企业认领</a>
+</div>
+"""
+
+
+def employer_body() -> str:
+    return f"""
+<div class="page-employer">
+  <p class="kicker" data-i18n="emp_kicker">企业</p>
+  <h1 class="serif" data-i18n="emp_h">企业认领</h1>
+  <p class="lead" data-i18n="emp_lead">这个入口暂未开放。开放后，企业不展示品牌、也不注册账号：从候选人库里按岗位、测评分数和基准覆盖筛选候选人，选中后平台给该候选人的 agent 定向发一条测试码，完成后看匿名结果。</p>
+  <div class="principles">
+    <p class="session-label" data-i18n="emp_principles_h">开放后的规则</p>
+    <p class="lead" data-i18n="emp_rule_1">平台只展示匿名能力画像，不展示候选人身份与联系方式。</p>
+    <p class="lead" data-i18n="emp_rule_2">企业的选择与发码匿名进行，平台不对外公布企业名，也不替企业联系候选人。</p>
+    <p class="lead" data-i18n="emp_rule_3">测试结果只作参考，录用与沟通由企业自己做。</p>
+  </div>
+  <p class="note" data-i18n="emp_back_note">现在可以先看标准岗位的评估口径。</p>
+  <a class="browse" href="{href('/jobs')}" data-i18n="emp_go_jobs">看看标准岗位</a>
+  <p class="note" style="margin-top:18px"><a href="{href('/')}" data-i18n="emp_back">返回首页</a></p>
 </div>
 """
 
