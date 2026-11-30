@@ -431,6 +431,67 @@ class EvaluationsTest(unittest.TestCase):
         self.assertNotEqual(a, evaluations._report_id(2, "se-backend", 3))
 
     # ------------------------------------------------------------------ #
+    # 6b. Industry benchmark for the selected standard job
+    # ------------------------------------------------------------------ #
+    def test_benchmark_profiles_cover_all_jobs_with_sources(self):
+        import benchmarks
+        import standard_jobs
+        for job_id in standard_jobs.job_ids():
+            bm = benchmarks.get_benchmark(job_id, "zh")
+            self.assertIsNotNone(bm, job_id)
+            self.assertGreaterEqual(len(bm["must"]), 6, bm["must"])
+            self.assertGreaterEqual(len(bm["plus"]), 3, bm["plus"])
+            self.assertGreaterEqual(len(bm["red_lines"]), 3, bm["red_lines"])
+            self.assertTrue(bm["sources"], bm["sources"])
+            for s in bm["sources"]:
+                self.assertTrue(s["url"].startswith("https://"), s)
+            for item in bm["must"]:
+                self.assertTrue(item["se"], item)
+                for se in item["se"]:
+                    self.assertIn(se, standard_jobs.requirement_ids(), item)
+                self.assertTrue(item["level"])
+                self.assertTrue(item["why"])
+
+    def test_benchmark_coverage_uses_gap_states(self):
+        import benchmarks
+        bm = benchmarks.get_benchmark("se-backend", "zh")
+        states = {"SE-05": gap_report.STATE_GAP, "SE-02": gap_report.STATE_WEAK}
+        out = benchmarks.with_coverage(bm, states, "zh")
+        rows = {it["id"]: it for it in out["must"]}
+        self.assertEqual(rows["BM-BE-04"]["state"], gap_report.STATE_GAP)  # SE-05 gap
+        self.assertEqual(rows["BM-BE-03"]["state"], gap_report.STATE_WEAK)  # SE-02 weak
+        self.assertEqual(rows["BM-BE-01"]["state"], gap_report.STATE_HAS)   # untouched
+        self.assertEqual(out["coverage"]["total"], len(bm["must"]))
+        self.assertLess(out["coverage"]["covered"], out["coverage"]["total"])
+
+    def test_comprehensive_report_includes_benchmark(self):
+        self._insert_user(uid=1)
+        orig_key = getattr(app, "LLM_KEY", None)
+        app.LLM_KEY = None
+        try:
+            with app.db() as c:
+                class FakeHandler:
+                    def _path(self): return "/api/v1/evaluations"
+                    command = "GET"
+                    path = "/api/v1/evaluations"
+                    headers = {}
+                    client_address = ("127.0.0.1", 12345)
+                report = evaluations.comprehensive_report(
+                    c, uid=1, me={"id": 1}, lang="zh", handler=FakeHandler()
+                )
+        finally:
+            app.LLM_KEY = orig_key
+        bm = report.get("benchmark") or {}
+        self.assertTrue(bm.get("title"), bm)
+        self.assertGreaterEqual(len(bm.get("must") or []), 6)
+        self.assertIn("coverage", bm)
+        self.assertEqual(bm["coverage"]["total"], len(bm["must"]))
+        # Every must-have row carries a candidate state and a label.
+        for row in bm["must"]:
+            self.assertIn(row["state"], ("有证据", "弱证据", "缺口"), row)
+            self.assertTrue(row["state_label"], row)
+
+    # ------------------------------------------------------------------ #
     # 7. Comprehensive report excludes tokens and invite codes
     # ------------------------------------------------------------------ #
     def test_comprehensive_report_no_secrets(self):

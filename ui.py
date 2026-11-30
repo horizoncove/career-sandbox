@@ -293,6 +293,11 @@ table.gaps{width:100%;border-collapse:collapse}
 .fs6-prof-row i{grid-column:1/-1;font:400 11px/1.5 var(--mono);color:var(--mute);font-style:normal}
 .fs6-prof-row.warn b{color:#D9A62E}
 @media(max-width:760px){.fs6-prof{grid-template-columns:1fr}}
+.fs6-bench-title{font:600 15px/1.5 var(--sans);margin:8px 0 2px;color:var(--ink)}
+.fs6-src{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:4px;font:400 12px/1.6 var(--mono)}
+.fs6-src a{color:var(--teal);text-decoration:none}
+.fs6-src a:hover{text-decoration:underline}
+.fs6-src span{color:var(--mute)}
 .flow-status{font:400 13px/1.6 var(--mono);color:var(--dim);margin-top:12px}
 .flow-status.ok{color:var(--teal)}
 .flow-status.err{color:var(--red)}
@@ -3073,6 +3078,7 @@ function fs6Sig(){
     inv.authorized?1:0,inv.submitted_at||'',inv.empty_reason||'',
     ((r.discipline||{}).score),((r.discipline||{}).total),
     (((r.discipline||{}).profile||{}).headline)||'',
+    (((r.benchmark||{}).coverage||{}).covered)||0,((r.benchmark||{}).must||[]).length,
     ((fs6State.stress||{}).setup_code)||'',((fs6State.task||{}).setup_code)||'',
     fs6State.inventoryCode||''].join('|');
 }
@@ -3102,7 +3108,8 @@ function fs6Render(force){
   if(content){
     content.hidden=false;
     content.innerHTML=[
-      fs6ArchiveHtml(),fs6HexHtml(),fs6StressHtml(),fs6TaskHtml(),fs6InventoryHtml(),fs6ReportHtml()
+      fs6ArchiveHtml(),fs6HexHtml(),fs6StressHtml(),fs6TaskHtml(),fs6InventoryHtml(),fs6ReportHtml(),
+      fs6BenchHtml()
     ].join('');
   }
   fs6Tick();
@@ -3454,6 +3461,50 @@ function fs6ReportHtml(){
   return h;
 }
 
+// ---- 07 industry benchmark
+function fs6BenchHtml(){
+  const rep=fs6State.report||{},bm=rep.benchmark||{};
+  if(!bm.title)return '';
+  const cov=bm.coverage||{},pct=cov.pct||0;
+  let h='<section class="fs6-card"><div class="fs6-card-head"><span class="fs6-num">07</span><h3>岗位基准</h3>'
+    +fs6Badge('覆盖 '+(cov.covered||0)+'/'+(cov.total||0),fs6Class(pct))+'</div>';
+  h+='<p class="exam-status">企业和 HR 侧这个岗位的通用技能配置，按公开来源汇编、逐条列出来源。<b>基准不是录用结论</b>，只回答「这个岗位一般要什么」。</p>';
+  h+='<p class="fs6-bench-title">'+esc(bm.title||'')+'</p>';
+  h+='<p>'+esc(bm.summary||'')+'</p>';
+  h+='<div class="gap-score"><b>'+esc(String(cov.covered||0))+' / '+esc(String(cov.total||0))+'</b><span>基准必备项已有证据</span></div>';
+  h+='<div class="gap-bar"><i style="width:'+Math.max(0,Math.min(100,pct))+'%"></i></div>';
+  h+='<div class="gap-table"><table class="req-table"><thead><tr><th>必备</th><th>要什么水平</th><th class="w">你的现状</th></tr></thead><tbody>';
+  for(const it of (bm.must||[])){
+    const cls=it.state==='有证据'?'has':it.state==='弱证据'?'weak':'gap';
+    h+='<tr><td class="nm">'+esc(it.skill)+'</td><td class="dim">'+esc(it.level)
+      +((it.why)?'<span class="note" style="display:block;margin-top:4px">'+esc(it.why)+'</span>':'')
+      +'</td>'
+      +'<td class="w"><span class="badge '+cls+'">'+esc(it.state_label||it.state||'—')+'</span></td></tr>';
+  }
+  h+='</tbody></table></div>';
+  if((bm.plus||[]).length){
+    h+='<p class="exam-status" style="margin-top:14px">加分项（区分候选人的地方）</p><div class="gap-chips">'
+      +(bm.plus||[]).map(function(p){return '<span class="gap-chip">'+esc(p)+'</span>';}).join('')+'</div>';
+  }
+  if((bm.red_lines||[]).length){
+    h+='<p class="exam-status" style="margin-top:14px">淘汰线（HR 最常见的否决点）</p><ul class="fs6-checks">'
+      +(bm.red_lines||[]).map(function(r){
+        return '<li><span class="no">✕</span><span>'+esc(r)+'</span><span></span></li>';
+      }).join('')+'</ul>';
+  }
+  if((bm.sources||[]).length){
+    h+='<p class="exam-status" style="margin-top:14px">来源（基准版本 '+esc(bm.version||'')+'，来源为公开页面，平台只做汇编）</p><ul class="fs6-src">'
+      +(bm.sources||[]).map(function(s){
+        return '<li><a href="'+esc(s.url)+'" target="_blank" rel="noopener">'+esc(s.name)+'</a>'
+          +((s.used)?' <span>· '+esc(s.used)+'</span>':'')+'</li>';
+      }).join('')+'</ul>';
+  }
+  if(bm.seniority_note)h+='<p class="note">'+esc(bm.seniority_note)+'</p>';
+  if(bm.note)h+='<p class="note">'+esc(bm.note)+'</p>';
+  h+='</section>';
+  return h;
+}
+
 // ---- counts / polling / actions
 // NOTE: flowGo() runs on page load (flowGo(1)) and calls fs6StopPoll() before
 // this block is evaluated. Keep this state `var` (hoisted as undefined) and
@@ -3552,7 +3603,22 @@ function fs6ReportText(){
     }
     L.push('');
   }
-  L.push('七、下一步');
+  const bm=rep.benchmark||{};
+  if(bm.title){
+    const bcov=bm.coverage||{};
+    L.push('七、岗位基准（行业配置，公开来源汇编）');
+    L.push('  '+bm.title+'；基准必备项已有证据 '+((bcov.covered)||0)+' / '+((bcov.total)||0)+'。');
+    L.push('  '+(bm.summary||''));
+    for(const it of (bm.must||[])){
+      L.push('  · '+it.skill+'（'+((it.state_label)||it.state||'—')+'）要什么水平：'+it.level);
+    }
+    if((bm.plus||[]).length)L.push('  加分项：'+(bm.plus||[]).join('；'));
+    if((bm.red_lines||[]).length)L.push('  淘汰线：'+(bm.red_lines||[]).join('；'));
+    const srcs=(bm.sources||[]);
+    if(srcs.length)L.push('  来源：'+srcs.map(function(s){return s.name+' '+s.url;}).join('；'));
+    L.push('');
+  }
+  L.push('八、下一步');
   for(const act of (sum.actions||[]))L.push('  - '+act.text);
   L.push('');
   L.push('说明：'+(sum.note||''));

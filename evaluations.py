@@ -18,6 +18,7 @@ import sqlite3
 import exam_bank
 import exam_protocol as ep
 import gap_report
+import benchmarks
 import seeker_archive
 import setup_codes
 import standard_jobs
@@ -2092,6 +2093,14 @@ def comprehensive_report(c, uid, me, lang, handler) -> dict:
     )
     slim_archive = dict(archive_eval)
     slim_archive.pop("gap_items", None)
+    # Industry benchmark for this job, with the candidate's state attached to
+    # each must-have. States come from the same gap report used by the archive
+    # card, so the two never disagree.
+    _missing_states = {str(it.get("id") or ""): str(it.get("state") or "")
+                       for it in (archive_eval.get("missing") or [])}
+    _bench = benchmarks.get_benchmark(job["id"], lang) if job else None
+    if _bench:
+        _bench = benchmarks.with_coverage(_bench, _missing_states, lang)
     return {
         "ok": True,
         "source": "platform",
@@ -2099,6 +2108,7 @@ def comprehensive_report(c, uid, me, lang, handler) -> dict:
         "generated_at": ep.utc_iso(),
         "job": {"id": job["id"], "title": job["title"], "family": job.get("family")} if job else None,
         "summary": summary,
+        "benchmark": _bench,
         "discipline": discipline_report(c, uid),
         "archive": slim_archive,
         "hexagon": {
