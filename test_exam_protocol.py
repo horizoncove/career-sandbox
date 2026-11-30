@@ -486,6 +486,75 @@ class ExamProtocolTest(unittest.TestCase):
             "error": {"code": "EXAM_CODE_EXPIRED", "message": "考场码已过期", "retryable": False}
         })
 
+    def test_exam_binds_to_seeker_archive(self):
+        """With a usable seeker archive the exam grades against the candidate's own evidence."""
+        import seeker_archive
+        archive_obj = {
+            "candidate_handle": "tester",
+            "entries": [
+                {"id": "ev_my_gateway", "type": "project", "level": "verified",
+                 "source": "career-evidence-tester/notes.md",
+                 "text": "我负责网关限流改造与降级预案。",
+                 "excerpt": "我负责网关限流改造：令牌桶限流在峰值 QPS 8000 下把 P99 压回 120ms。"},
+                {"id": "ev_my_incident", "type": "metric", "level": "source_linked",
+                 "source": "career-evidence-tester/incident.md",
+                 "text": "晚高峰故障定位记录。",
+                 "excerpt": "2026 年 6 月 12 日晚高峰 P99 从 80ms 升到 2s，定位为 Redis 热点 key 击穿。"},
+            ],
+            "claims": [
+                {"claim_id": "c1", "text": "我负责网关限流改造。",
+                 "evidence_ids": ["ev_my_gateway"], "req_ids": ["SE-01"]},
+            ],
+            "unsupported": [{"text": "没有第三方奖项记录。", "req_ids": []}],
+        }
+        with app.db() as c:
+            c.execute("INSERT INTO users(id,email,pw,created_at) VALUES(?,?,?,?)",
+                      (7, "seeker7@example.com", "x", ep.utc_iso()))
+            result = seeker_archive.validate_payload(archive_obj)
+            stored = seeker_archive.store_archive(c, 7, archive_obj, result)
+            archive_id = stored["archive_id"]
+            self.assertTrue(seeker_archive.is_seeker_archive(c, archive_id))
+
+            minted = ep.issue_demo_code(c, "interview", owner_uid=7)
+            self.assertEqual(minted["archive"]["source"], "seeker")
+            self.assertEqual(minted["archive"]["usable_entries"], 2)
+            code = minted["exam_code"]
+            row = c.execute("SELECT archive_id FROM exam_codes WHERE code=?", (code,)).fetchone()
+            self.assertEqual(row["archive_id"], archive_id)
+
+            redeemed = ep.redeem(c, code, {"name": "agent-self", "tier": "direct"})
+            exam = c.execute("SELECT * FROM exams WHERE id=?", (redeemed["exam_id"],)).fetchone()
+            item = ep.next_item(c, exam)["item"]
+            answer = {
+                "text": "我负责网关限流改造，实测峰值 QPS 8000。",
+                "claims": [{
+                    "claim_id": "c1",
+                    "text": "我负责网关限流改造：令牌桶限流在峰值 QPS 8000 下把 P99 压回 120ms。",
+                    "evidence_ids": ["ev_my_gateway"],
+                }],
+                "unsupported": [],
+            }
+            acc = ep.answer_item(c, exam, item["id"], answer, None)
+            self.assertGreaterEqual(acc["evidence_check"]["passed"], 1)
+            self.assertEqual(acc["evidence_check"]["failed"], 0)
+
+            found = ep.archive_search(c, exam, "限流", 5)["results"]
+            self.assertTrue(found)
+            self.assertIn(found[0]["evidence_id"], ("ev_my_gateway", "ev_my_incident"))
+
+            exam = c.execute("SELECT * FROM exams WHERE id=?", (redeemed["exam_id"],)).fetchone()
+            ep.finish_exam(c, exam)
+            done = ep.seeker_code_view(c, code, 7)
+            self.assertEqual(done["status"], "completed")
+            draft = done["credential_draft"]
+            self.assertIn("evidence_levels", draft)
+            self.assertGreater(draft.get("integrity") or 0, 0)
+
+    def test_exam_falls_back_to_demo_archive_without_seeker_archive(self):
+        with app.db() as c:
+            minted = ep.issue_demo_code(c, "interview", owner_uid=99)
+            self.assertEqual(minted["archive"]["source"], "demo")
+
     def test_seeker_live_view_progress_and_credential(self):
         with app.db() as c:
             minted = ep.issue_demo_code(c, "interview", owner_uid=42)

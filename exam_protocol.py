@@ -602,12 +602,48 @@ def issue_item(c, exam_row, question: dict, *, kind: str | None = None,
 
 # ---------------------------------------------------------------- redeem / next / answer
 
+def _archive_brief(c: sqlite3.Connection, archive_id: str) -> dict:
+    """Which archive this exam is graded against, in candidate-facing terms."""
+    import seeker_archive
+    if seeker_archive.is_seeker_archive(c, archive_id):
+        cur = {"usable": 0}
+        try:
+            row = c.execute(
+                "SELECT COUNT(*) AS n FROM seeker_archive_entries "
+                "WHERE archive_id=? AND usable=1 AND IFNULL(hidden,0)=0",
+                (archive_id,),
+            ).fetchone()
+            cur = {"usable": int(row["n"] or 0) if row else 0}
+        except Exception:
+            pass
+        return {"source": "seeker", "label": "候选人自己的档案", "usable_entries": cur["usable"]}
+    return {"source": "demo", "label": "平台演示档案", "usable_entries": None}
+
+
+def pick_exam_archive(c: sqlite3.Connection, uid: int | None) -> tuple[str, dict]:
+    """Use the candidate's own usable archive; fall back to the demo archive."""
+    if uid is not None:
+        try:
+            import seeker_archive
+            cur = seeker_archive.current_archive(c, int(uid))
+            aid = cur.get("archive_id")
+            if aid and int((cur.get("entry_counts") or {}).get("usable") or 0) > 0:
+                return aid, _archive_brief(c, aid)
+        except Exception:
+            pass
+    return exam_bank.DEMO_ARCHIVE_ID, _archive_brief(c, exam_bank.DEMO_ARCHIVE_ID)
+
+
 def issue_demo_code(c: sqlite3.Connection, exam_type: str, *,
                     archive_id: str | None = None,
                     owner_uid: int | None = None) -> dict:
     typ = (exam_type or "").strip()
     if typ not in EXAM_TYPES:
         _err("ANSWER_INVALID", "不支持的 exam_type", http=400)
+    if archive_id is None:
+        chosen, brief = pick_exam_archive(c, owner_uid)
+    else:
+        chosen, brief = archive_id, _archive_brief(c, archive_id)
     for _ in range(8):
         code = "CS-%s-%s" % (
             secrets.choice(("INTV", "ROLE", "HOME", "DEMO", "TEST", "SE01", "SE02", "EXAM")),
@@ -625,8 +661,7 @@ def issue_demo_code(c: sqlite3.Connection, exam_type: str, *,
             c.execute(
                 "INSERT INTO exam_codes(code,exam_type,role_profile_id,archive_id,expires_at,note,created_at) "
                 "VALUES(?,?,?,?,?,?,?)",
-                (code, typ, exam_bank.ROLE_PROFILE["id"],
-                 archive_id or exam_bank.DEMO_ARCHIVE_ID, None,
+                (code, typ, exam_bank.ROLE_PROFILE["id"], chosen, None,
                  "workspace-minted demo", utc_iso()),
             )
             if owner_uid is not None:
@@ -638,7 +673,7 @@ def issue_demo_code(c: sqlite3.Connection, exam_type: str, *,
                 except Exception:
                     pass
             return {"exam_code": code, "exam_type": typ, "protocol_version": PROTOCOL_VERSION,
-                    "role_profile": exam_bank.ROLE_PROFILE}
+                    "role_profile": exam_bank.ROLE_PROFILE, "archive": brief}
         except sqlite3.IntegrityError:
             continue
     _err("INTERNAL", "无法签发考场码", retryable=True, http=500)
@@ -784,6 +819,48 @@ def _we_only(text: str) -> bool:
     return has_we and not personal
 
 
+LEVEL_GRADE_HINT = {
+    "verified": "strong",
+    "source_linked": "medium",
+    "self_declared": "weak",
+}
+
+
+def evidence_row(c, archive_id: str, eid: str):
+    """Look up one evidence item in either archive kind.
+
+    Exams can be bound to the candidate's own seeker archive (the default when
+    they have one) or to the fictional demo archive. Both must expose the same
+    fields to grading: snippet, type, verified, grade_hint.
+    """
+    import seeker_archive
+    if seeker_archive.is_seeker_archive(c, archive_id):
+        row = c.execute(
+            "SELECT evidence_id,type,excerpt,source,level,IFNULL(hidden,0) AS hidden,"
+            "IFNULL(usable,1) AS usable FROM seeker_archive_entries "
+            "WHERE archive_id=? AND evidence_id=?",
+            (archive_id, eid),
+        ).fetchone()
+        if not row:
+            return None
+        if int(row["usable"] or 0) == 0 or int(row["hidden"] or 0) == 1:
+            return None
+        level = row["level"] or "self_declared"
+        return {
+            "evidence_id": row["evidence_id"],
+            "type": row["type"],
+            "snippet": row["excerpt"] or "",
+            "source": row["source"],
+            "verified": 1 if level == "verified" else 0,
+            "grade_hint": LEVEL_GRADE_HINT.get(level, "weak"),
+            "level": level,
+        }
+    return c.execute(
+        "SELECT * FROM exam_archive_items WHERE evidence_id=? AND archive_id=?",
+        (eid, archive_id),
+    ).fetchone()
+
+
 def check_claims(c, archive_id: str, claims: list, *, targeted=None) -> dict:
     checked = passed = failed = weakened = 0
     details = []
@@ -798,10 +875,7 @@ def check_claims(c, archive_id: str, claims: list, *, targeted=None) -> dict:
         grades = []
         ok_all = True
         for eid in eids:
-            ev = c.execute(
-                "SELECT * FROM exam_archive_items WHERE evidence_id=? AND archive_id=?",
-                (eid, archive_id),
-            ).fetchone()
+            ev = evidence_row(c, archive_id, eid)
             checked += 1
             if not ev:
                 failed += 1
@@ -1256,10 +1330,7 @@ def score_exam(c, exam_row) -> dict:
             claim_text = claim.get("text") or ""
             grades = []
             for eid in eids:
-                ev = c.execute(
-                    "SELECT * FROM exam_archive_items WHERE evidence_id=? AND archive_id=?",
-                    (eid, exam_row["archive_id"]),
-                ).fetchone()
+                ev = evidence_row(c, exam_row["archive_id"], eid)
                 if not ev:
                     grades.append("none")
                     continue
@@ -1348,10 +1419,7 @@ def score_single_answer(c, archive_id: str, question: dict, answer: dict) -> dic
         claim_text = claim.get("text") or ""
         grades = []
         for eid in eids:
-            ev = c.execute(
-                "SELECT * FROM exam_archive_items WHERE evidence_id=? AND archive_id=?",
-                (eid, archive_id),
-            ).fetchone()
+            ev = evidence_row(c, archive_id, eid)
             grade = _grade_pair(claim_text, ev)
             grades.append(grade)
             for prev_eid, prev_text in seen:
@@ -1598,6 +1666,7 @@ def seeker_view(c: sqlite3.Connection, code_row) -> dict:
         "created_at": code_row["created_at"],
         "status": "issued",
         "redeemed": False,
+        "archive": _archive_brief(c, code_row["archive_id"]),
     }
     exam_id = code_row["exam_id"]
     if not exam_id:
