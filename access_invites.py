@@ -45,7 +45,7 @@ QUIZ_TTL_SEC = 10 * 60
 # 失败冷却仍保留，防的是暴力猜答案，不挡正常连接。
 QUIZ_FAIL_LIMIT = 3
 QUIZ_FAIL_COOLDOWN_SEC = 3600
-DEFAULT_QUIZ_DAILY_CAP = 20
+DEFAULT_QUIZ_DAILY_CAP = 500  # 2026-11-30: 20/day 一上午就打满，接入量会增长；仍可用 CS_INVITE_QUIZ_DAILY_CAP 覆盖
 GENERIC_FAIL = "invite invalid or already used"
 COOKIE_NAME = "cs_invite"
 FLAG_COOKIE = "cs_invited"
