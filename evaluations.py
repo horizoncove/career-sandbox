@@ -1851,7 +1851,8 @@ def _fill_exam_profile(c, exam_id, buckets, facts) -> None:
     answered = len({s["item_id"] for s in subs})
     nexts = acts.count("next")
     if answered:
-        extra = max(0, nexts - answered)
+        # One GET /next per answer plus the final call that returns "done".
+        extra = max(0, nexts - answered - 1)
         buckets["probe"].append(_metric(
             "exam_fetch", "拉题次数", "%d 次 / 答 %d 题" % (nexts, answered),
             "warn" if extra else "ok",
