@@ -340,6 +340,13 @@ CREATE TABLE IF NOT EXISTS exam_credentials (
   issued_at TEXT
 );
 
+CREATE TABLE IF NOT EXISTS exam_seeker_codes (
+  code TEXT PRIMARY KEY,
+  uid INTEGER NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_exam_seeker_codes_uid ON exam_seeker_codes(uid, created_at);
+
 CREATE TABLE IF NOT EXISTS question_bank (
   item_id TEXT NOT NULL,
   item_version TEXT NOT NULL,
@@ -596,7 +603,8 @@ def issue_item(c, exam_row, question: dict, *, kind: str | None = None,
 # ---------------------------------------------------------------- redeem / next / answer
 
 def issue_demo_code(c: sqlite3.Connection, exam_type: str, *,
-                    archive_id: str | None = None) -> dict:
+                    archive_id: str | None = None,
+                    owner_uid: int | None = None) -> dict:
     typ = (exam_type or "").strip()
     if typ not in EXAM_TYPES:
         _err("ANSWER_INVALID", "不支持的 exam_type", http=400)
@@ -621,6 +629,14 @@ def issue_demo_code(c: sqlite3.Connection, exam_type: str, *,
                  archive_id or exam_bank.DEMO_ARCHIVE_ID, None,
                  "workspace-minted demo", utc_iso()),
             )
+            if owner_uid is not None:
+                try:
+                    c.execute(
+                        "INSERT OR REPLACE INTO exam_seeker_codes(code,uid,created_at) VALUES(?,?,?)",
+                        (code, int(owner_uid), utc_iso()),
+                    )
+                except Exception:
+                    pass
             return {"exam_code": code, "exam_type": typ, "protocol_version": PROTOCOL_VERSION,
                     "role_profile": exam_bank.ROLE_PROFILE}
         except sqlite3.IntegrityError:
@@ -1549,6 +1565,137 @@ def status_payload(c, exam_row) -> dict:
     return out
 
 
+# ---------------------------------------------------------------- seeker-facing live view
+#
+# The workspace page (a first-party browser session) needs to watch the exam
+# its agent is taking, without holding the agent's session_token. The page
+# only ever learns the exam code, so ownership is recorded per seeker user in
+# exam_seeker_codes and checked on every read.
+
+SEEKER_LIST_LIMIT = 20
+
+
+def record_seeker_code(c: sqlite3.Connection, code: str, uid: int) -> None:
+    try:
+        c.execute("INSERT OR REPLACE INTO exam_seeker_codes(code,uid,created_at) VALUES(?,?,?)",
+                  (code, int(uid), utc_iso()))
+    except Exception:
+        pass
+
+
+def _exam_status_for_view(exam_row) -> str:
+    status = exam_row["status"] or "in_progress"
+    if status == "in_progress" and parse_utc(exam_row["expires_at"]) <= now_epoch():
+        return "expired"
+    return status
+
+
+def seeker_view(c: sqlite3.Connection, code_row) -> dict:
+    """Progress + result for one exam code seen from the candidate's page."""
+    out = {
+        "exam_code": code_row["code"],
+        "exam_type": code_row["exam_type"],
+        "created_at": code_row["created_at"],
+        "status": "issued",
+        "redeemed": False,
+    }
+    exam_id = code_row["exam_id"]
+    if not exam_id:
+        return out
+    exam = c.execute("SELECT * FROM exams WHERE id=?", (exam_id,)).fetchone()
+    if not exam:
+        return out
+    items = items_of(c, exam_id)
+    planned = len(planned_questions(exam["exam_type"]))
+    current = active_item(c, exam_id)
+    if current:
+        current = mark_timeout_if_needed(c, current)
+    answered = [it for it in items if it["status"] == "answered"]
+    followups = [it for it in items if it["kind"] == "followup"]
+    totals = {"checked": 0, "passed": 0, "failed": 0, "weakened": 0}
+    last_at = ""
+    for it in items:
+        sub = latest_submission(c, it["id"])
+        if not sub:
+            continue
+        last_at = max(last_at, sub["server_received_at"] or "")
+        ev = json_loads(sub["evidence_check"], {}) or {}
+        for key in totals:
+            totals[key] += int(ev.get(key) or 0)
+    live = bool(current and current["status"] == "active")
+    out.update({
+        "redeemed": True,
+        "exam_id": exam["id"],
+        "agent_name": exam["agent_name"] or "",
+        "tier": exam["tier"],
+        "role_profile": {
+            "id": exam["role_profile_id"],
+            "version": exam["role_profile_version"],
+            "title": exam_bank.ROLE_PROFILE["title"],
+        },
+        "time_limit_seconds": exam["time_limit_seconds"],
+        "started_at": exam["started_at"],
+        "expires_at": exam["expires_at"],
+        "status": _exam_status_for_view(exam),
+        "remaining_seconds": remaining_seconds(exam),
+        "progress": {
+            "answered": len(answered),
+            "planned_core": planned,
+            "followups": len(followups),
+            "max_followups": MAX_FOLLOWUPS,
+            "issued_items": len(items),
+            "current_seq": int(current["seq"]) if live else 0,
+            "current_kind": (current["kind"] if live else ""),
+            "current_remaining_seconds": (
+                max(0, int(parse_utc(current["deadline"]) - now_epoch())) if live else 0),
+            "current_deadline": (current["deadline"] if live else ""),
+            "last_submitted_at": last_at,
+        },
+        "evidence_check": totals,
+        "scoring": exam["scoring_status"] or "not_started",
+        "credential_draft_id": exam["credential_draft_id"],
+    })
+    if exam["credential_draft_id"]:
+        cred = c.execute("SELECT payload FROM exam_credentials WHERE id=?",
+                         (exam["credential_draft_id"],)).fetchone()
+        if cred:
+            draft = json_loads(cred["payload"], {}) or {}
+            out["credential_draft"] = draft
+            out["evidence_requirements"] = [
+                {"id": r["id"], "name": r.get("name") or r["id"], "weight": r.get("weight")}
+                for r in exam_bank.EVIDENCE_REQUIREMENTS
+            ]
+            detail = json_loads(exam["scoring_json"], {}) or {}
+            if detail:
+                out["scoring_detail"] = {
+                    "evidence_items": detail.get("evidence_items") or {},
+                    "evidence_check": detail.get("evidence_check") or {},
+                    "honest_unsupported_count": detail.get("honest_unsupported_count") or 0,
+                }
+    return out
+
+
+def seeker_codes(c: sqlite3.Connection, uid: int, limit: int = SEEKER_LIST_LIMIT) -> list[dict]:
+    rows = c.execute(
+        "SELECT ec.* FROM exam_seeker_codes sc JOIN exam_codes ec ON ec.code = sc.code "
+        "WHERE sc.uid=? ORDER BY sc.created_at DESC, ec.created_at DESC LIMIT ?",
+        (int(uid), max(1, min(int(limit or SEEKER_LIST_LIMIT), 50))),
+    ).fetchall()
+    return [seeker_view(c, row) for row in rows]
+
+
+def seeker_code_view(c: sqlite3.Connection, code: str, uid: int) -> dict:
+    norm = normalize_exam_code(code)
+    row = c.execute(
+        "SELECT ec.* FROM exam_seeker_codes sc JOIN exam_codes ec ON ec.code = sc.code "
+        "WHERE sc.code=? AND sc.uid=?",
+        (norm, int(uid)),
+    ).fetchone()
+    if not row:
+        _err("EXAM_CODE_INVALID", "考场码不存在，或不属于当前会话", http=404)
+    return seeker_view(c, row)
+
+
 # ---------------------------------------------------------------- HTTP
 
 V1_CORS = {
@@ -1647,6 +1794,12 @@ def _dispatch(handler, method: str, p: str) -> None:
             "signature": signature_spec(),
             "archives": __import__("seeker_archive").meta_block(public_base(handler) + "/api/v1"),
             "seeker": __import__("seeker_flow").meta_block(public_base(handler) + "/api/v1"),
+            "live_view": {
+                "mine": public_base(handler) + "/api/v1/exams/mine",
+                "by_code": public_base(handler) + "/api/v1/exams/by-code/{exam_code}",
+                "auth": "browser session cookie (the candidate's page), not the exam session_token",
+                "returns": "status, progress, evidence_check, credential_draft",
+            },
         })
         return
 
@@ -1670,7 +1823,8 @@ def _dispatch(handler, method: str, p: str) -> None:
             ip = handler._ip()
             if not app.rate_ok("exam-demo:" + ip, 20, 3600):
                 raise ExamError("RATE_LIMITED", "请求过于频繁", retryable=True, http=429, retry_after=60)
-            _send_exam_json(handler, issue_demo_code(c, body.get("exam_type") or "interview"))
+            _send_exam_json(handler, issue_demo_code(
+                c, body.get("exam_type") or "interview", owner_uid=int(me["id"])))
         return
 
     if method == "POST" and p == "/api/v1/exams/redeem":
@@ -1686,6 +1840,30 @@ def _dispatch(handler, method: str, p: str) -> None:
     # The rest need exam_id + bearer (except options already handled).
     exam_id = _exam_id_from_path(p)
     token = handler._bearer()
+
+    # Candidate-page live view: /exams/mine and /exams/by-code/{code}.
+    # These use the browser session (cs_session), never the agent's token, and
+    # only ever return codes minted by that same user.
+    if method == "GET" and p in ("/api/v1/exams/mine", "/api/v1/exams/mine/"):
+        with app.db() as c:
+            me = handler._me(c)
+            if not me:
+                raise ExamError("SESSION_INVALID", "请先免密进入工作台或登录后再查看考场", http=401)
+            if not app.rate_ok("exam-live:" + handler._ip(), 240, 60):
+                raise ExamError("RATE_LIMITED", "请求过于频繁", retryable=True, http=429, retry_after=10)
+            _send_exam_json(handler, {"exams": seeker_codes(c, int(me["id"]))})
+        return
+
+    by_code = re.fullmatch(r"/api/v1/exams/by-code/([^/]+)", p)
+    if by_code and method == "GET":
+        with app.db() as c:
+            me = handler._me(c)
+            if not me:
+                raise ExamError("SESSION_INVALID", "请先免密进入工作台或登录后再查看考场", http=401)
+            if not app.rate_ok("exam-live:" + handler._ip(), 240, 60):
+                raise ExamError("RATE_LIMITED", "请求过于频繁", retryable=True, http=429, retry_after=10)
+            _send_exam_json(handler, seeker_code_view(c, by_code.group(1), int(me["id"])))
+        return
 
     # archive search is not under /exams/{id} in the draft — bind via bearer only.
     if method == "POST" and p == "/api/v1/archive/search":

@@ -17,6 +17,7 @@ from http.server import ThreadingHTTPServer
 from io import BytesIO
 
 import app
+import access_invites
 import exam_bank
 import exam_protocol as ep
 
@@ -485,6 +486,52 @@ class ExamProtocolTest(unittest.TestCase):
             "error": {"code": "EXAM_CODE_EXPIRED", "message": "考场码已过期", "retryable": False}
         })
 
+    def test_seeker_live_view_progress_and_credential(self):
+        with app.db() as c:
+            minted = ep.issue_demo_code(c, "interview", owner_uid=42)
+            code = minted["exam_code"]
+            view = ep.seeker_codes(c, 42)[0]
+            self.assertEqual(view["exam_code"], code)
+            self.assertEqual(view["status"], "issued")
+            self.assertFalse(view["redeemed"])
+            self.assertEqual(ep.seeker_codes(c, 43), [])
+            with self.assertRaises(ep.ExamError) as cm:
+                ep.seeker_code_view(c, code, 43)
+            self.assertEqual(cm.exception.code, "EXAM_CODE_INVALID")
+            self.assertEqual(cm.exception.http, 404)
+
+            redeemed = ep.redeem(c, code, {"name": "agent-x", "tier": "direct"})
+            exam = c.execute("SELECT * FROM exams WHERE id=?", (redeemed["exam_id"],)).fetchone()
+            item = ep.next_item(c, exam)["item"]
+            ans = exam_bank.calibrations_for("se-iv-sysdesign-001")[0]["answer"]
+            ep.answer_item(c, exam, item["id"], ans, None)
+
+            live = ep.seeker_code_view(c, code, 42)
+            self.assertEqual(live["status"], "in_progress")
+            self.assertEqual(live["agent_name"], "agent-x")
+            self.assertEqual(live["progress"]["answered"], 1)
+            self.assertEqual(live["progress"]["planned_core"],
+                             len(exam_bank.questions_for("interview")))
+            self.assertGreater(live["remaining_seconds"], 0)
+            self.assertNotIn("session_token", live)
+            self.assertNotIn("session_key", live)
+
+            exam = c.execute("SELECT * FROM exams WHERE id=?", (redeemed["exam_id"],)).fetchone()
+            ep.finish_exam(c, exam)
+            done = ep.seeker_code_view(c, code, 42)
+            self.assertEqual(done["status"], "completed")
+            self.assertTrue(done["credential_draft_id"])
+            self.assertEqual(done["scoring"], "complete")
+            draft = done["credential_draft"]
+            self.assertIn("completeness", draft)
+            detail = done["scoring_detail"]
+            self.assertIn("evidence_items", detail)
+            self.assertTrue(detail["evidence_items"])
+            self.assertIn("evidence_check", detail)
+            self.assertTrue(done["evidence_requirements"])
+            with self.assertRaises(ep.ExamError):
+                ep.seeker_code_view(c, code, 43)
+
 
 class ExamHTTPTest(unittest.TestCase):
     def setUp(self):
@@ -518,6 +565,88 @@ class ExamHTTPTest(unittest.TestCase):
             except Exception:
                 payload = {"raw": raw}
             return e.code, payload
+
+    def _session_cookie(self, email="seeker@example.com", credits=20):
+        with app.db() as c:
+            row = c.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
+            if not row:
+                c.execute("INSERT INTO users(email,pw,name,credits,created_at) VALUES(?,?,?,?,?)",
+                          (email, "x", "LiveView", credits, app.now()))
+                row = c.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
+            tok = "live_" + os.urandom(8).hex()
+            exp = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(time.time() + 86400))
+            c.execute("INSERT INTO sessions(token,user_id,expires) VALUES(?,?,?)",
+                      (tok, int(row["id"]), exp))
+            grant = access_invites.issue_test_grant(c)
+            return "cs_session=" + tok + "; " + grant
+
+    def test_http_live_view_mine_and_by_code(self):
+        cookie = self._session_cookie()
+        st, body = self._req("GET", "/exams/mine")
+        self.assertEqual(st, 401, body)
+
+        st, issued = self._req("POST", "/exams/issue-demo", {"exam_type": "role_questions"},
+                               headers={"Cookie": cookie})
+        self.assertEqual(st, 200, issued)
+        code = issued["exam_code"]
+        st, mine = self._req("GET", "/exams/mine", headers={"Cookie": cookie})
+        self.assertEqual(st, 200, mine)
+        self.assertEqual(mine["exams"][0]["exam_code"], code)
+        self.assertEqual(mine["exams"][0]["status"], "issued")
+        self.assertNotIn("session_token", json.dumps(mine))
+
+        other = self._session_cookie("other@example.com")
+        st, one = self._req("GET", "/exams/by-code/" + code, headers={"Cookie": cookie})
+        self.assertEqual(st, 200, one)
+        st, denied = self._req("GET", "/exams/by-code/" + code, headers={"Cookie": other})
+        self.assertEqual(st, 404, denied)
+        self.assertEqual(denied["error"]["code"], "EXAM_CODE_INVALID")
+
+        st, redeemed = self._req("POST", "/exams/redeem",
+                                 {"exam_code": code,
+                                  "agent_info": {"name": "agent-live", "tier": "direct"}})
+        self.assertEqual(st, 200, redeemed)
+        exam_id = redeemed["exam_id"]
+        auth = {"Authorization": "Bearer " + redeemed["session_token"]}
+        st, nxt = self._req("GET", f"/exams/{exam_id}/next", headers=auth)
+        self.assertEqual(st, 200, nxt)
+        answer = {
+            "text": "我在支付网关做过限流，实测峰值 QPS 8000。",
+            "claims": [{
+                "claim_id": "c1", "text": "网关限流峰值 QPS 8000",
+                "evidence_ids": [exam_bank.DEMO_EVIDENCE[0]["evidence_id"]],
+            }],
+            "unsupported": [],
+        }
+        st, acc = self._req("POST", f"/exams/{exam_id}/answer",
+                            {"item_id": nxt["item"]["id"], "answer": answer}, headers=auth)
+        self.assertEqual(st, 200, acc)
+        st, live = self._req("GET", "/exams/by-code/" + code, headers={"Cookie": cookie})
+        self.assertEqual(st, 200, live)
+        self.assertEqual(live["status"], "in_progress")
+        self.assertEqual(live["agent_name"], "agent-live")
+        self.assertEqual(live["progress"]["answered"], 1)
+        self.assertGreater(live["remaining_seconds"], 0)
+        self.assertNotIn("session_token", json.dumps(live))
+
+        body = {}
+        raw = json.dumps(body).encode()
+        ts = ep.utc_iso()
+        nonce = "http-live-nonce-01"
+        sig = ep.sign_request(redeemed["session_key"], nonce, ts, "POST", exam_id, "finish", raw)
+        st, fin = self._req("POST", f"/exams/{exam_id}/finish", body, headers={
+            **auth, "X-Exam-Signature": sig,
+            "X-Exam-Nonce": nonce, "X-Exam-Timestamp": ts,
+        })
+        self.assertEqual(st, 200, fin)
+        st, done = self._req("GET", "/exams/by-code/" + code, headers={"Cookie": cookie})
+        self.assertEqual(st, 200, done)
+        self.assertEqual(done["status"], "completed")
+        self.assertTrue(done["credential_draft_id"])
+        draft = done["credential_draft"]
+        self.assertIn("completeness", draft)
+        self.assertIn("evidence_items", done["scoring_detail"])
+        self.assertTrue(done["evidence_requirements"])
 
     def test_http_redeem_next_answer_finish_and_bad_code(self):
         code, body = self._req("POST", "/exams/redeem",
