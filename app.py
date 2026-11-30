@@ -1670,6 +1670,24 @@ class Handler(BaseHTTPRequestHandler):
                 with db() as c:
                     me = self._me(c)
                 if not me:
+                    # If gate is passed (cs_invite valid), auto-create preview user
+                    if self._has_invite_grant():
+                        with db() as c:
+                            import secrets as _sec
+                            preview_email = "preview-" + _sec.token_hex(8) + "@preview.invalid"
+                            c.execute(
+                                "INSERT INTO users(email,pw,name,is_preview,credits,plan,created_at) "
+                                "VALUES(?,'','',1,9999,'FREE',?)",
+                                (preview_email, now()),
+                            )
+                            uid = c.execute("SELECT last_insert_rowid()").fetchone()[0]
+                            c.commit()
+                            cookie = self._set_session(c, uid)
+                        return self._html(ui.page("Workspace — Career Sandbox", ui.WORKSPACE_BODY,
+                                                  logged_in=True, name="Preview",
+                                                  extra_js=ui.WORKSPACE_JS, title_key="title_ws",
+                                                  preview=True),
+                                          cookie=cookie)
                     login = (BASE or "") + "/login"
                     qs = parse_qs(urlparse(self.path).query)
                     extra = []
