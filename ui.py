@@ -281,6 +281,18 @@ table.gaps{width:100%;border-collapse:collapse}
 .fs6-check{display:flex;align-items:center;gap:8px;border:1px solid var(--line-2);border-radius:999px;padding:8px 12px;font:400 13px/1 var(--mono);color:var(--dim);cursor:pointer}
 .fs6-check.on{border-color:var(--teal);color:var(--teal)}
 .fs6-check input{margin:0}
+/* execution profile: time / calls / search quality */
+.fs6-prof-head{font:400 13px/1.6 var(--mono);color:var(--ink);margin:4px 0 10px}
+.fs6-prof{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:6px}
+.fs6-prof-group{border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:var(--paper)}
+.fs6-prof-title{display:block;font:600 12px/1.4 var(--mono);color:var(--mute);letter-spacing:.04em;margin-bottom:6px}
+.fs6-prof-row{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:6px 0;border-top:1px dashed var(--line)}
+.fs6-prof-row:first-of-type{border-top:0}
+.fs6-prof-row .p-label{font:400 12px/1.5 var(--sans);color:var(--dim)}
+.fs6-prof-row b{font:600 13px/1.5 var(--mono);color:var(--ink);text-align:right}
+.fs6-prof-row i{grid-column:1/-1;font:400 11px/1.5 var(--mono);color:var(--mute);font-style:normal}
+.fs6-prof-row.warn b{color:#D9A62E}
+@media(max-width:760px){.fs6-prof{grid-template-columns:1fr}}
 .flow-status{font:400 13px/1.6 var(--mono);color:var(--dim);margin-top:12px}
 .flow-status.ok{color:var(--teal)}
 .flow-status.err{color:var(--red)}
@@ -3060,6 +3072,7 @@ function fs6Sig(){
     t.session_id||'',t.status||'',((t.score||{}).score),
     inv.authorized?1:0,inv.submitted_at||'',inv.empty_reason||'',
     ((r.discipline||{}).score),((r.discipline||{}).total),
+    (((r.discipline||{}).profile||{}).headline)||'',
     ((fs6State.stress||{}).setup_code)||'',((fs6State.task||{}).setup_code)||'',
     fs6State.inventoryCode||''].join('|');
 }
@@ -3360,6 +3373,19 @@ function fs6InventoryHtml(){
         if((vf.unbacked_names||[]).length){
           h+='<p class="exam-status">档案里找不到依据的名字：'+esc(vf.unbacked_names.join('、'))+'</p>';
         }
+        const sn=vf.snapshot||{};
+        if(sn.count){
+          h+='<div class="gap-chips" style="margin-top:8px">'
+            +'<span class="gap-chip '+(sn.covered===vf.items?'has':'weak')+'">快照覆盖 '+esc(String(sn.covered||0))+' / '+esc(String(vf.items||0))+'</span>'
+            +'<span class="gap-chip">快照 '+esc(String(sn.count))+' 项</span>'
+            +'<span class="gap-chip">sha256 '+esc(String(sn.sha256||'').slice(0,12))+'…</span></div>';
+          if((sn.unmatched||[]).length){
+            h+='<p class="exam-status">快照里对不上的名字：'+esc((sn.unmatched||[]).join('、'))+'</p>';
+          }
+          if(sn.note)h+='<p class="note">'+esc(sn.note)+'</p>';
+        }else{
+          h+='<p class="exam-status">没有提交清单快照，目录内容无法复核。</p>';
+        }
         if(vf.note)h+='<p class="note">'+esc(vf.note)+'</p>';
       }
       if(q.index_formula)h+='<p class="note">'+esc(q.index_formula)+'</p>';
@@ -3399,6 +3425,20 @@ function fs6ReportHtml(){
     h+='<div class="gap-chips">'+((disc.signals||[]).map(function(s){
       return '<span class="gap-chip '+(s.ok?'has':'gap')+'">'+esc(s.label)+'</span>';
     }).join(''))+'</div>';
+    const prof=disc.profile||{};
+    if(prof.available){
+      h+='<p class="exam-status" style="margin-top:16px">执行画像</p>';
+      h+='<p class="fs6-prof-head">'+esc(prof.headline||'')+'</p>';
+      h+='<div class="fs6-prof">'+((prof.groups||[]).map(function(g){
+        return '<div class="fs6-prof-group"><span class="fs6-prof-title">'+esc(g.label)+'</span>'
+          +((g.metrics||[]).map(function(m){
+            return '<div class="fs6-prof-row '+esc(m.status||'info')+'">'
+              +'<span class="p-label">'+esc(m.label)+'</span><b>'+esc(m.value)+'</b>'
+              +(m.detail?'<i>'+esc(m.detail)+'</i>':'')+'</div>';
+          }).join(''))+'</div>';
+      }).join(''))+'</div>';
+      if(prof.note)h+='<p class="note">'+esc(prof.note)+'</p>';
+    }
     if(disc.note)h+='<p class="note">'+esc(disc.note)+'</p>';
   }
   const actions=sum.actions||[];
@@ -3491,12 +3531,25 @@ function fs6ReportText(){
   if(vf.items){
     L.push('  · 档案可核验 '+vf.backed+' / '+vf.items
       +((vf.unbacked_names&&vf.unbacked_names.length)?('；未核验：'+vf.unbacked_names.join('、')):''));
+    const sn=vf.snapshot||{};
+    if(sn.count)L.push('  · 清单快照 '+sn.count+' 项，覆盖 '+sn.covered+' / '+vf.items
+      +'，sha256 '+String(sn.sha256||'').slice(0,12)+'…');
+    else L.push('  · 没有提交清单快照，目录内容无法复核。');
   }
   L.push('');
   const disc=rep.discipline||{};
   if(disc.available){
     L.push('六、执行纪律：'+(disc.score!=null?disc.score+'/100':'—')
       +'（'+((disc.signals||[]).map(function(x){return x.label+(x.ok?' ✓':' ✕');}).join('；'))+'）');
+    const prof=disc.profile||{};
+    if(prof.available){
+      L.push('执行画像：'+(prof.headline||''));
+      for(const g of (prof.groups||[])){
+        L.push('  · '+g.label+'：'+((g.metrics||[]).map(function(m){
+          return m.label+' '+m.value+(m.detail?('（'+m.detail+'）'):'');
+        }).join('；')));
+      }
+    }
     L.push('');
   }
   L.push('七、下一步');

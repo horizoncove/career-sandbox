@@ -259,6 +259,55 @@ class EvaluationsTest(unittest.TestCase):
         self.assertIn("区块链审计平台", vf["unbacked_names"])
         self.assertLess(score["quality"]["index"], 100)
 
+    def test_inventory_snapshot_hashes_and_covers_items(self):
+        snapshot = {
+            "generated_at": "2026-11-30T10:00:00Z",
+            "root": "D:/agent/skills",
+            "items": [
+                {"name": "网关限流改造", "type": "skill",
+                 "path": "D:/agent/skills/gateway.md", "sha256": "a" * 64},
+                {"name": "监控周报", "type": "knowledge_base",
+                 "path": "D:/agent/kb/ops.md"},
+            ],
+        }
+        norm = evaluations._normalize_snapshot(snapshot, [])
+        self.assertEqual(norm["count"], 2)
+        self.assertEqual(len(norm["sha256"]), 64)
+        # Same content hashes the same way; paths and hashes are kept verbatim.
+        self.assertEqual(norm["sha256"], evaluations._normalize_snapshot(snapshot, [])["sha256"])
+        score = evaluations.score_inventory(
+            [{"name": "网关限流改造", "description": "令牌桶与降级预案", "updated_at": "2026-10-01"},
+             {"name": "监控周报", "description": "每周复盘监控指标与阈值", "updated_at": "2026-10-02"}],
+            [], [], snapshot=norm)
+        sn = score["verification"]["snapshot"]
+        self.assertIsNotNone(sn)
+        self.assertEqual(sn["covered"], 2, sn)
+        self.assertEqual(sn["ratio"], 1.0)
+        self.assertEqual(sn["unmatched"], [])
+        self.assertFalse(any("快照里有" in g for g in score["quality"]["gaps"]),
+                         score["quality"]["gaps"])
+
+    def test_inventory_snapshot_flags_catalog_mismatch(self):
+        norm = evaluations._normalize_snapshot(
+            {"items": [{"name": "网关限流改造", "type": "skill"}]}, [])
+        score = evaluations.score_inventory(
+            [{"name": "网关限流改造", "description": "令牌桶与降级预案", "updated_at": "2026-10-01"},
+             {"name": "不存在的目录", "description": "agent 口头声称的条目", "updated_at": "2026-10-01"}],
+            [], [], snapshot=norm)
+        sn = score["verification"]["snapshot"]
+        self.assertEqual(sn["covered"], 1, sn)
+        self.assertIn("不存在的目录", sn["unmatched"])
+        self.assertTrue(any("快照里有" in g for g in score["quality"]["gaps"]),
+                        score["quality"]["gaps"])
+
+    def test_inventory_snapshot_drops_secret_fields(self):
+        stripped = []
+        norm = evaluations._normalize_snapshot(
+            {"items": [{"name": "s", "path": "D:/x", "api_key": "sk-123"}]}, stripped)
+        self.assertEqual(norm["count"], 1)
+        self.assertNotIn("api_key", norm["items"][0])
+        self.assertTrue(stripped)
+
     def test_verified_source_downgraded_when_unverifiable(self):
         obj = {
             "entries": [
@@ -304,6 +353,35 @@ class EvaluationsTest(unittest.TestCase):
             rep = evaluations.discipline_report(c, 12)
         self.assertFalse(rep["available"])
         self.assertIsNone(rep["score"])
+        self.assertFalse(rep["profile"]["available"], rep)
+
+    def test_discipline_profile_explains_time_and_retries(self):
+        with app.db() as c:
+            c.execute("INSERT INTO users(id,email,pw,created_at) VALUES(?,?,?,?)",
+                      (13, "profile@example.com", "x", ep.utc_iso()))
+            minted = ep.issue_demo_code(c, "interview", owner_uid=13)
+            red = ep.redeem(c, minted["exam_code"], {"name": "agent", "tier": "direct"})
+            exam_id = red["exam_id"]
+            exam = c.execute("SELECT * FROM exams WHERE id=?", (exam_id,)).fetchone()
+            item = ep.next_item(c, exam)["item"]
+            ep.log_agent_event(c, exam_id, "exam", "search")
+            ep.log_agent_event(c, exam_id, "exam", "next")
+            ep.answer_item(c, exam, item["id"],
+                           {"text": "这是一段足够长的回答正文，用来验证执行画像。",
+                            "claims": [], "unsupported": ["档案没有这方面的记录。"]}, None)
+            ep.log_agent_event(c, exam_id, "exam", "answer")
+            rep = evaluations.discipline_report(c, 13)
+            prof = rep["profile"]
+            self.assertTrue(prof["available"], prof)
+            groups = {g["id"]: g for g in prof["groups"]}
+            self.assertEqual(set(groups), {"time", "probe", "evidence"})
+            metrics = {m["id"]: m for g in prof["groups"] for m in g["metrics"]}
+            self.assertIn("exam_time", metrics)
+            self.assertIn("exam_fetch", metrics)
+            self.assertEqual(metrics["exam_retry"]["value"], "0 次")
+            self.assertEqual(metrics["exam_retry"]["status"], "ok")
+            self.assertIn("1 条", metrics["exam_unsupported"]["value"])
+            self.assertTrue(prof["headline"], prof)
 
     # ------------------------------------------------------------------ #
     # Comprehensive summary: deterministic, grounded in platform payloads

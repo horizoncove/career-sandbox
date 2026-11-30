@@ -8,6 +8,7 @@ Scores are deterministic and grounded; empty states stay empty.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import re
@@ -465,6 +466,53 @@ def _normalize_items(raw, stripped: list) -> list[dict]:
     return out
 
 
+def _normalize_snapshot(raw, stripped: list) -> dict | None:
+    """The agent's own inventory enumeration, kept as a re-checkable baseline.
+
+    Only names and non-secret metadata are kept. The platform hashes the
+    canonical content so the same snapshot can be compared later; it still
+    cannot read the agent's machine, so this is consistency evidence, not proof.
+    """
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except Exception:
+            return None
+    if not isinstance(raw, dict):
+        return None
+    items_raw = raw.get("items")
+    if isinstance(items_raw, dict):
+        items_raw = [it for group in items_raw.values() if isinstance(group, list)
+                     for it in group]
+    if not isinstance(items_raw, list):
+        return None
+    items = []
+    for it in items_raw[:200]:
+        clean = _sanitize_item(it if isinstance(it, dict) else {"name": it}, stripped)
+        name = str(clean.get("name") or clean.get("title") or clean.get("id") or "").strip()
+        if not name or name == "[redacted]":
+            continue
+        entry = {"name": name[:120]}
+        for key in ("type", "kind", "path", "file", "sha256", "updated_at"):
+            val = clean.get(key)
+            if isinstance(val, str) and val.strip():
+                entry[key] = val.strip()[:300]
+        sha = entry.get("sha256")
+        if sha and not re.fullmatch(r"[0-9a-fA-F]{64}", sha):
+            entry.pop("sha256", None)
+        items.append(entry)
+    if not items:
+        return None
+    canon = json.dumps(items, sort_keys=True, ensure_ascii=False)
+    return {
+        "items": items,
+        "count": len(items),
+        "sha256": hashlib.sha256(canon.encode("utf-8")).hexdigest(),
+        "generated_at": (str(raw.get("generated_at") or "")[:40] or None),
+        "root": (str(raw.get("root") or "")[:200] or None),
+    }
+
+
 def _item_useful(item: dict) -> bool:
     desc = str(item.get("description") or item.get("summary") or item.get("purpose") or "").strip()
     name = str(item.get("name") or item.get("title") or item.get("id") or "").strip()
@@ -485,7 +533,8 @@ def _item_date(item: dict) -> str | None:
 
 
 def score_inventory(skills: list, kbs: list, mcps: list, *,
-                    archive: dict | None = None, job: dict | None = None) -> dict:
+                    archive: dict | None = None, job: dict | None = None,
+                    snapshot: dict | None = None) -> dict:
     groups = {
         "skills": skills or [],
         "knowledge_bases": kbs or [],
@@ -566,6 +615,35 @@ def score_inventory(skills: list, kbs: list, mcps: list, *,
             else:
                 unbacked_names.append(nm)
     backed_ratio = (len(backed_names) / total) if total else 0.0
+    # Snapshot: the same catalog as the agent enumerated it, stored with a
+    # content hash so a later re-check compares against the identical baseline.
+    snap = None
+    if isinstance(snapshot, dict) and snapshot.get("items"):
+        snap_names = [str(it.get("name") or "").strip() for it in snapshot["items"]]
+        snap_compact = [re.sub(r"\s+", "", n) for n in snap_names if n]
+        covered, unmatched = [], []
+        for key, items in groups.items():
+            for it in items:
+                nm = str(it.get("name") or "").strip()
+                if not nm:
+                    continue
+                core = re.sub(r"\s+", "", nm)
+                if any(core and (core in sc or sc in core) for sc in snap_compact):
+                    covered.append(nm)
+                else:
+                    unmatched.append(nm)
+        snap = {
+            "count": len(snapshot["items"]),
+            "sha256": snapshot.get("sha256"),
+            "generated_at": snapshot.get("generated_at"),
+            "root": snapshot.get("root"),
+            "covered": len(covered),
+            "ratio": round(len(covered) / total, 3) if total else 0.0,
+            "matched_names": covered[:8],
+            "unmatched": unmatched[:8],
+            "note": "快照哈希由平台按提交内容计算，可作为之后复核的同一基线；"
+                    "平台读不到 agent 本机，快照仍是 agent 自述，只能核对前后一致。",
+        }
     verification = {
         "items": total,
         "backed": len(backed_names),
@@ -573,6 +651,7 @@ def score_inventory(skills: list, kbs: list, mcps: list, *,
         "backed_ratio": round(backed_ratio, 3),
         "backed_names": backed_names[:8],
         "unbacked_names": unbacked_names[:8],
+        "snapshot": snap,
         "note": "平台读不到 agent 本机，只能核对：条目名是否能在候选人档案原文里找到。"
                 "找不到的标为未核验，不作为能力证据。",
     }
@@ -589,6 +668,10 @@ def score_inventory(skills: list, kbs: list, mcps: list, *,
         gaps.append("没有可核对的更新日期")
     if total and unbacked_names:
         gaps.append("%d 条目录名在档案里找不到依据" % len(unbacked_names))
+    if total and not snap:
+        gaps.append("没有提交清单快照，目录内容无法复核")
+    elif snap and snap.get("unmatched"):
+        gaps.append("快照里有 %d 条目录对不上提交的清单" % len(snap["unmatched"]))
     freshness_note = (
         "可核对的日期：" + "、".join(dated[:5])
         if dated else "没有可核对的更新日期，无法判断新鲜度"
@@ -1464,7 +1547,11 @@ def _inventory_packet(code: str, expires_at: str, base: str, scopes: list) -> st
         "有效至：" + expires_at,
         "POST " + root + "/api/v1/evaluations/inventory/submit",
         '请求体：{"inventory_code":"%s","skills":[{"name":"…","description":"…","updated_at":"…"}],'
-        '"knowledge_bases":[{"name":"…","description":"…"}],"mcps":[{"name":"…","description":"…"}]}' % code,
+        '"knowledge_bases":[{"name":"…","description":"…"}],"mcps":[{"name":"…","description":"…"}],'
+        '"snapshot":{"generated_at":"…","root":"…","items":[{"name":"…","type":"skill","path":"…",'
+        '"sha256":"<64 位十六进制>"}]}}' % code,
+        "snapshot 是你自己枚举出来的清单原文（建议全量），平台按内容算 sha256 并核对与提交目录是否一致，"
+        "以后复核对比同一基线；不要放令牌、Cookie、密钥或密码。",
         "不要提交令牌、Cookie、密钥、密码、邀请码或任何凭证。平台会丢弃这类字段且不写入报告。",
     ])
 
@@ -1711,12 +1798,184 @@ def _comprehensive_summary(archive_eval: dict, hexagon: dict, inventory: dict,
     }
 
 
+def _fmt_duration(sec) -> str:
+    """Human duration: 45 秒 / 12 分 30 秒 / 1 小时 5 分."""
+    try:
+        sec = int(round(float(sec)))
+    except Exception:
+        return "—"
+    if sec < 0:
+        sec = 0
+    m, s = divmod(sec, 60)
+    if m >= 60:
+        h, m = divmod(m, 60)
+        return "%d 小时 %d 分" % (h, m)
+    if m:
+        return ("%d 分 %d 秒" % (m, s)) if s else ("%d 分钟" % m)
+    return "%d 秒" % s
+
+
+def _metric(mid, label, value, status="info", detail=""):
+    return {"id": mid, "label": label, "value": str(value),
+            "status": status, "detail": detail}
+
+
+def _elapsed(start_iso, end_iso):
+    try:
+        a, b = ep.parse_utc(start_iso or ""), ep.parse_utc(end_iso or "")
+    except Exception:
+        return None
+    if not a or not b or b < a:
+        return None
+    return b - a
+
+
+def _fill_exam_profile(c, exam_id, buckets, facts) -> None:
+    exam = c.execute("SELECT * FROM exams WHERE id=?", (exam_id,)).fetchone()
+    if not exam:
+        return
+    subs = c.execute("SELECT * FROM exam_submissions WHERE exam_id=? "
+                     "ORDER BY server_received_at", (exam_id,)).fetchall()
+    acts = ep.agent_events(c, exam_id)
+    last = subs[-1]["server_received_at"] if subs else None
+    elapsed = _elapsed(exam["started_at"], exam["finished_at"] or last)
+    limit = int(exam["time_limit_seconds"] or 0)
+    if elapsed is not None:
+        used = int(round(100 * elapsed / limit)) if limit else None
+        buckets["time"].append(_metric(
+            "exam_time", "考场所用时间", _fmt_duration(elapsed),
+            "warn" if (limit and elapsed > limit) else "ok",
+            ("限时 %s，用了 %d%%" % (_fmt_duration(limit), used)) if used is not None else ""))
+        done = exam["status"] == "completed"
+        facts.append("考场%s %s" % ("交卷用时" if done else "已用", _fmt_duration(elapsed)))
+    answered = len({s["item_id"] for s in subs})
+    nexts = acts.count("next")
+    if answered:
+        extra = max(0, nexts - answered)
+        buckets["probe"].append(_metric(
+            "exam_fetch", "拉题次数", "%d 次 / 答 %d 题" % (nexts, answered),
+            "warn" if extra else "ok",
+            ("多取了 %d 次题目" % extra) if extra else "每题只取一次"))
+        if extra:
+            facts.append("多取题 %d 次" % extra)
+    dup = max(0, len(subs) - answered)
+    buckets["probe"].append(_metric(
+        "exam_retry", "重复提交", "%d 次" % dup, "warn" if dup else "ok",
+        "同一题提交多次" if dup else "每题只交一次"))
+    if dup:
+        facts.append("重复提交 %d 次" % dup)
+    checked = passed = failed = weakened = 0
+    unsupported = 0
+    for s in subs:
+        chk = ep.json_loads(s["evidence_check"], {}) or {}
+        try:
+            checked += int(chk.get("checked") or 0)
+            passed += int(chk.get("passed") or 0)
+            failed += int(chk.get("failed") or 0)
+            weakened += int(chk.get("weakened") or 0)
+        except Exception:
+            pass
+        payload = ep.json_loads(s["payload"], {}) or {}
+        if isinstance(payload, dict):
+            unsupported += len(payload.get("unsupported") or [])
+    searches = acts.count("search")
+    if checked or searches:
+        hit = int(round(100 * passed / checked)) if checked else None
+        detail = ("命中率 %d%%；未命中 %d；弱引用 %d" % (hit, failed, weakened)) \
+            if hit is not None else "平台未记录引用检查"
+        buckets["evidence"].append(_metric(
+            "exam_search", "检索与引用",
+            "检索 %d 次 · 命中 %s" % (searches, ("%d/%d" % (passed, checked)) if checked else "—"),
+            "ok" if (hit is None or hit >= 60) else "warn", detail))
+        facts.append("检索 %d 次" % searches)
+        if checked:
+            facts.append("引用命中 %d/%d" % (passed, checked))
+    if unsupported:
+        buckets["evidence"].append(_metric(
+            "exam_unsupported", "自述缺口", "%d 条" % unsupported, "info",
+            "如实标注不知道的部分"))
+
+
+def _fill_stress_profile(c, srow, buckets, facts) -> None:
+    obj, _dec = seeker_archive.load_confirmed_archive(c, int(srow["user_id"]))
+    answers = _answers_list(srow)
+    answered = [a for a in answers if isinstance(a, dict) and (a.get("text") or "").strip()]
+    elapsed = _elapsed(srow["started_at"], srow["finished_at"])
+    if elapsed is not None:
+        used = int(round(100 * elapsed / STRESS_TOTAL_SEC))
+        buckets["time"].append(_metric(
+            "stress_time", "压力测试用时", _fmt_duration(elapsed),
+            "warn" if elapsed > STRESS_TOTAL_SEC else "ok",
+            "总限时 %s，用了 %d%%" % (_fmt_duration(STRESS_TOTAL_SEC), used)))
+        facts.append("压力测试 %s 做完" % _fmt_duration(elapsed))
+    acts = ep.agent_events(c, srow["id"])
+    total_items = len(stress_items(obj))
+    nexts = acts.count("next")
+    if total_items:
+        extra = max(0, nexts - total_items - 1)
+        buckets["probe"].append(_metric(
+            "stress_fetch", "拉题次数", "%d 次 / 共 %d 题" % (nexts, total_items),
+            "warn" if extra else "ok",
+            ("多取 %d 次" % extra) if extra else "按顺序取题"))
+        if extra:
+            facts.append("压力测试多取题 %d 次" % extra)
+    dup = max(0, acts.count("answer") - len(answered))
+    buckets["probe"].append(_metric(
+        "stress_retry", "重复作答", "%d 次" % dup, "warn" if dup else "ok",
+        "同一题重复答题" if dup else "每题只答一次"))
+    if dup:
+        facts.append("重复作答 %d 次" % dup)
+    ids = _archive_ids(obj)
+    cited = set()
+    for a in answered:
+        cited |= set(re.findall(r"\bev_[A-Za-z0-9_\-]+\b", a.get("text") or ""))
+    invented = sorted(cited - ids)
+    if cited:
+        buckets["evidence"].append(_metric(
+            "stress_ids", "证据编号引用",
+            "真实 %d 个 · 编造 %d 个" % (len(cited & ids), len(invented)),
+            "warn" if invented else "ok",
+            ("编造：%s" % "、".join(invented[:3])) if invented else "只引用档案里的编号"))
+        facts.append("可对上的证据编号 %d 个" % len(cited & ids))
+        if invented:
+            facts.append("编造编号 %d 个" % len(invented))
+
+
+def _fill_task_profile(c, trow, buckets, facts) -> None:
+    elapsed = _elapsed(trow["started_at"], trow["finished_at"])
+    if elapsed is not None:
+        used = int(round(100 * elapsed / TASK_TTL_SEC))
+        buckets["time"].append(_metric(
+            "task_time", "模拟任务用时", _fmt_duration(elapsed),
+            "warn" if elapsed > TASK_TTL_SEC else "ok",
+            "限时 %s，用了 %d%%" % (_fmt_duration(TASK_TTL_SEC), used)))
+        facts.append("模拟任务 %s 交" % _fmt_duration(elapsed))
+    acts = ep.agent_events(c, trow["id"])
+    briefs = acts.count("brief")
+    buckets["probe"].append(_metric(
+        "task_brief", "任务说明重取", "%d 次" % briefs,
+        "ok" if briefs <= 2 else "warn",
+        "只读一次说明" if briefs <= 1 else "重复读取任务说明"))
+    submits = acts.count("submit")
+    buckets["probe"].append(_metric(
+        "task_submit", "交付提交", "%d 次" % submits,
+        "ok" if submits == 1 else "warn",
+        "只交一次" if submits == 1 else ("未提交" if not submits else "多次提交")))
+    if submits > 1:
+        facts.append("任务交了 %d 次" % submits)
+
+
 def discipline_report(c, uid: int) -> dict:
     """Execution discipline from the agent's own call trace.
 
-    Separate from evidence scores: it only answers "did the agent work in an
-    orderly way" — search before answering, no duplicate submits, no timeouts.
+    Two layers, both deterministic and grounded in stored events:
+    - signals: pass/fail checks behind the 0-100 discipline score;
+    - profile: the same trace explained as time used, calls/retries, and
+      whether lookups hit real evidence.
+    Neither layer is folded into the six evidence axes.
     """
+    buckets = {"time": [], "probe": [], "evidence": []}
+    facts = []
     signals = []
     row = c.execute(
         "SELECT ec.exam_id FROM exam_seeker_codes sc "
@@ -1737,6 +1996,7 @@ def discipline_report(c, uid: int) -> dict:
         if subs:
             signals.append({"id": "exam_no_override", "label": "同一题不重复提交",
                             "ok": all(int(s["n"]) == 1 for s in subs)})
+        _fill_exam_profile(c, row["exam_id"], buckets, facts)
     srow = c.execute(
         "SELECT * FROM eval_sessions WHERE user_id=? AND kind='stress' "
         "ORDER BY created_at DESC LIMIT 1", (int(uid),),
@@ -1751,6 +2011,7 @@ def discipline_report(c, uid: int) -> dict:
         if answer_events:
             signals.append({"id": "stress_single_answer", "label": "每题只提交一次",
                             "ok": answer_events <= max(1, len(items))})
+        _fill_stress_profile(c, srow, buckets, facts)
     trow = c.execute(
         "SELECT * FROM eval_sessions WHERE user_id=? AND kind='task' "
         "ORDER BY created_at DESC LIMIT 1", (int(uid),),
@@ -1760,13 +2021,26 @@ def discipline_report(c, uid: int) -> dict:
         if submits:
             signals.append({"id": "task_single_submit", "label": "模拟任务只交一次",
                             "ok": submits <= 1})
+        _fill_task_profile(c, trow, buckets, facts)
     passed = sum(1 for s in signals if s["ok"])
+    groups = [
+        {"id": key, "label": label, "metrics": buckets[key]}
+        for key, label in (("time", "时间使用"), ("probe", "调用与返工"),
+                          ("evidence", "检索有效性"))
+        if buckets[key]
+    ]
     return {
         "available": bool(signals),
         "score": int(round(100 * passed / len(signals))) if signals else None,
         "passed": passed,
         "total": len(signals),
         "signals": signals,
+        "profile": {
+            "available": bool(groups),
+            "headline": "；".join(facts[:4]) if facts else "还没有可汇总的执行记录。",
+            "groups": groups,
+            "note": "只记录平台可见的动作，不含答题内容；用时、拉题、提交与检索命中都可复核。",
+        },
         "note": "只统计平台能看到的执行纪律：先检索再作答、不重复提交、不超时。"
                 "它单独展示，不计入六轴证据分。",
     }
@@ -2210,7 +2484,12 @@ def _inventory_submit(c, body: dict, bearer: str, ip: str) -> dict:
     obj, _d = seeker_archive.load_confirmed_archive(c, user_id)
     state = setup_codes.get_state(c, user_id)
     job = standard_jobs.get_job(state["selected_job_id"], "zh") if state and state["selected_job_id"] else None
-    score = score_inventory(skills, kbs, mcps, archive=obj, job=job)
+    snapshot = _normalize_snapshot(body.get("snapshot"), stripped)
+    score = score_inventory(skills, kbs, mcps, archive=obj, job=job, snapshot=snapshot)
+    snap_public = None
+    if snapshot:
+        snap_public = {"count": snapshot["count"], "sha256": snapshot["sha256"],
+                       "generated_at": snapshot["generated_at"], "root": snapshot["root"]}
     inspected = {
         "scopes": scopes,
         "excludes": ["tokens", "cookies", "api_keys", "passwords", "invite_codes"],
@@ -2220,6 +2499,7 @@ def _inventory_submit(c, body: dict, bearer: str, ip: str) -> dict:
         "counts": score["quantity"],
         "fields_kept": ["name", "description", "summary", "purpose", "updated_at", "created_at"],
         "stripped_count": len(stripped),
+        "snapshot": snap_public,
     }
     now = ep.utc_iso()
     c.execute(
@@ -2229,7 +2509,8 @@ def _inventory_submit(c, body: dict, bearer: str, ip: str) -> dict:
          len(stripped), _json(inspected), _json(score), now),
     )
     _log(c, user_id, "inventory_submitted", inspected)
-    return {"ok": True, "score": score, "inspected": inspected, "stripped_count": len(stripped)}
+    return {"ok": True, "score": score, "inspected": inspected, "stripped_count": len(stripped),
+            "snapshot": snap_public}
 
 
 def handle_http(handler) -> bool:
