@@ -480,8 +480,11 @@ class EmployerEntryTest(unittest.TestCase):
         self.assertIn("/feedback", html)
         self.assertIn("留言板", html)
 
-    def test_every_page_has_home_button_in_top_right(self):
-        for path in ("/", "/jobs", "/jobs/se-backend", "/feedback", "/employer"):
+    def test_home_button_on_every_page_except_home(self):
+        status, home = self._get("/")
+        self.assertEqual(status, 200)
+        self.assertNotIn('data-i18n="top_home"', home)
+        for path in ("/jobs", "/jobs/se-backend", "/feedback", "/employer"):
             status, html = self._get(path)
             self.assertEqual(status, 200, path)
             self.assertIn('data-i18n="top_home"', html, path)

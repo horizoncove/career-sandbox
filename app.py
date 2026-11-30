@@ -1717,7 +1717,8 @@ class Handler(BaseHTTPRequestHandler):
             if p in ("/", "/index.html"):
                 return self._html(
                     ui.page("Career Sandbox", ui.new_landing_body(granted=self._has_invite_grant()),
-                            extra_js=ui.NEW_LANDING_JS, title_key="title_landing"),
+                            extra_js=ui.NEW_LANDING_JS, title_key="title_landing",
+                            home_link=False),
                     cookie=self._legacy_clear_cookies() if self._legacy_auth() else None)
             if p.startswith("/static/logos/"):
                 return self._logo_svg(p)

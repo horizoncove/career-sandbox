@@ -1028,17 +1028,19 @@ def _langs() -> str:
 
 
 def _top(logged_in: bool, credits: int = 0, name: str = "", preview: bool = False,
-         invite_gate: bool = False) -> str:
+         invite_gate: bool = False, home_link: bool = True) -> str:
     if logged_in and not invite_gate:
         right = f'<a href="{href("/workspace")}" data-i18n="workspace">Workspace</a>'
     else:
         right = ""
+    home = ('<a class="home" href="%s" data-i18n="top_home">返回首页</a>' % href("/")
+            if home_link else "")
     return f"""<div class="top">
   <a class="name" href="{href("/")}" aria-label="Career Sandbox">
     <img class="mark" src="{href("/static/mark.svg")}" width="28" height="28" alt="">
     <span class="brand"><b>Career Sandbox</b></span>
   </a>
-  <div class="acts"><a class="home" href="{href('/')}" data-i18n="top_home">返回首页</a>{_langs()}{right}</div>
+  <div class="acts">{home}{_langs()}{right}</div>
 </div>"""
 
 
@@ -1047,7 +1049,8 @@ def esc_attr(s: str) -> str:
 
 
 def page(title: str, body: str, logged_in: bool = False, name: str = "", extra_js: str = "",
-         title_key: str = "", preview: bool = False, invite_gate: bool = False) -> str:
+         title_key: str = "", preview: bool = False, invite_gate: bool = False,
+         home_link: bool = True) -> str:
     tk = f' data-title="{esc_attr(title_key)}"' if title_key else ""
     import os
     i18n_origin = esc_attr((os.environ.get("CS_ORIGIN") or "https://zhidaoflow.cn").rstrip("/"))
@@ -1068,7 +1071,7 @@ window.CS_BASE="{BASE}";
 window.CS_ORIGIN="{i18n_origin}";
 </script></head>
 <body>
-{_top(logged_in, name=name, preview=preview, invite_gate=invite_gate)}
+{_top(logged_in, name=name, preview=preview, invite_gate=invite_gate, home_link=home_link)}
 {body}
 <div id="toast"></div>
 <script>{i18n.I18N_JS}{BASE_JS}{I18N_RUNTIME}{extra_js}</script>
