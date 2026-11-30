@@ -611,16 +611,37 @@ button.big.accent:hover{filter:brightness(1.08);color:#FFF7F0}
 .landing-sections{padding:0 48px}
 .hero-links{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-top:14px}
 .hero-links .btn-accent{margin-top:0}
-.hero-stats{display:flex;gap:26px;flex-wrap:wrap;margin-top:22px;padding-top:16px;border-top:1px solid var(--line)}
-.hero-stats div{min-width:72px}
-.hero-stats b{display:block;font:700 24px/1.1 var(--sans);letter-spacing:-.02em;color:var(--ink)}
-.hero-stats span{font:400 11px/1.6 var(--mono);color:var(--mute)}
-.proof-line{margin:14px 0 0;font:500 12px/1.5 var(--mono);letter-spacing:.04em;color:var(--teal)}
-.home-jobs{margin-top:22px;border-top:1px solid var(--line);padding-top:14px}
-.home-jobs .session-label{margin-bottom:8px}
-.home-jobs a{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:9px 0;border-bottom:1px solid var(--line);color:var(--dim);text-decoration:none;font-size:12px}
-.home-jobs a b{color:var(--ink);font-weight:600;font-size:14px}
-.home-jobs a:hover b{color:var(--red)}
+.metric-row{display:flex;gap:0;flex-wrap:wrap;margin-top:26px;border-top:1px solid var(--line);padding-top:16px}
+.metric{padding-right:24px;margin-right:24px;border-right:1px solid var(--line)}
+.metric:last-child{border-right:0;margin-right:0;padding-right:0}
+.metric b{display:block;font:700 28px/1 var(--sans);letter-spacing:-.02em;color:var(--ink)}
+.metric span{font:400 10.5px/1.6 var(--mono);color:var(--mute)}
+.proof-line{margin:12px 0 0;font:500 11.5px/1.5 var(--mono);letter-spacing:.05em;color:var(--teal)}
+.agent-panel{background:var(--panel);border:1px solid var(--line);display:flex;flex-direction:column;flex:1}
+.agent-panel-head,.agent-panel-foot{display:flex;justify-content:space-between;gap:12px;padding:12px 16px;font:400 10.5px/1 var(--mono);color:var(--mute);letter-spacing:.1em}
+.agent-panel-head{border-bottom:1px solid var(--line)}
+.agent-panel-foot{border-top:1px solid var(--line)}
+.agent-panel-foot b{color:var(--ink);font-size:11px}
+.agent-panel-body{padding:16px;display:flex;flex-direction:column;gap:10px;flex:1}
+.agent-panel-body .lead{margin:0;font-size:13.5px;max-width:100%}
+.agent-panel-body .big{width:100%;justify-content:center;height:42px;margin:2px 0}
+.agent-panel-body .note{margin:0;font-size:12px}
+.sec-h{display:flex;justify-content:space-between;align-items:baseline;gap:16px;margin:0 0 10px}
+.sec-title{margin:0;font:500 20px/1.25 var(--serif)}
+.sec-label{font:400 10.5px/1 var(--mono);color:var(--mute);letter-spacing:.12em;white-space:nowrap}
+.step-rail{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:24px;border-top:1px solid var(--line);padding-top:16px;margin-top:6px}
+.step-rail .step{min-width:0}
+.step-rail .step b{position:relative;display:block;padding-left:12px;font:600 10.5px/1 var(--mono);color:var(--mute);letter-spacing:.12em;margin-bottom:6px}
+.step-rail .step b:before{content:"";position:absolute;left:0;top:-1px;width:6px;height:6px;background:var(--red)}
+.step-rail .step h3{margin:0;font:600 14px/1.3 var(--sans);color:var(--ink)}
+.step-rail .step p{margin:5px 0 0;font:400 12px/1.5 var(--sans);color:var(--dim)}
+.home-jobs{margin-top:24px;border-top:1px solid var(--line);padding-top:16px}
+.job-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 40px;margin-top:4px}
+.job-row{display:grid;grid-template-columns:30px 132px 1fr;gap:12px;align-items:baseline;padding:10px 0;border-top:1px solid var(--line);text-decoration:none;color:var(--dim)}
+.job-row i{font:400 10.5px/1 var(--mono);color:var(--mute);font-style:normal}
+.job-row b{font:600 14px/1.3 var(--sans);color:var(--ink)}
+.job-row span{font:400 11.5px/1.4 var(--mono);color:var(--mute)}
+.job-row:hover b{color:var(--red)}
 .landing-foot{display:flex;justify-content:space-between;align-items:baseline;gap:16px;flex-wrap:wrap;border-top:1px solid var(--line);margin-top:26px;padding-top:14px;font:400 12px/1.6 var(--mono);color:var(--mute)}
 .landing-foot a{color:var(--dim);text-decoration:none}
 .landing-foot a:hover{color:var(--ink)}
@@ -636,10 +657,7 @@ button.big.accent:hover{filter:brightness(1.08);color:#FFF7F0}
 .employer-entry .browse{margin-top:0}
 .project-intro{margin-top:20px;border-top:1px solid var(--line);padding-top:18px}
 .project-intro>.lead{margin:4px 0 0;max-width:720px}
-.intro-steps{list-style:none;margin:10px 0 0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 24px;max-width:760px;font:400 13px/1.5 var(--sans);color:var(--dim);counter-reset:step}
-.intro-steps li{counter-increment:step;padding-left:24px;position:relative}
-.intro-steps li:before{content:counter(step);position:absolute;left:0;top:1px;width:16px;height:16px;border:1px solid var(--line-2);border-radius:50%;font:500 9px/16px var(--mono);text-align:center;color:var(--mute)}
-.intro-steps b{color:var(--ink);font-weight:600;margin-right:4px}
+@media(max-width:900px){.step-rail{grid-template-columns:1fr 1fr}.job-grid{grid-template-columns:1fr}.metric{padding-right:18px;margin-right:18px}}
 .page-custom{padding:28px 48px 56px;max-width:980px}
 .page-custom h1{font-size:clamp(28px,3.4vw,38px);margin:0}
 .cx-row{display:grid;grid-template-columns:190px 1fr;gap:14px;align-items:start;margin-top:14px}
@@ -1323,45 +1341,50 @@ def new_landing_body(granted: bool = False) -> str:
       <a class="btn-accent" href="{href('/jobs')}"><span class="phrase">看看岗位需要什么</span></a>
       <a class="btn-accent" href="{href('/feedback')}">留言板</a>
     </p>
-    <div class="hero-stats">
-      <div><b>4</b><span>标准岗位</span></div>
-      <div><b>8</b><span>项证据要求</span></div>
-      <div><b>6</b><span>道考场题</span></div>
-      <div><b>90</b><span>六轴合计</span></div>
+    <div class="metric-row">
+      <div class="metric"><b>4</b><span>标准岗位</span></div>
+      <div class="metric"><b>8</b><span>项证据要求</span></div>
+      <div class="metric"><b>6</b><span>道考场题</span></div>
+      <div class="metric"><b>90</b><span>六轴合计</span></div>
     </div>
     <p class="proof-line">规则固定 · 证据逐字 · 过程可复核</p>
   </div>
   <div class="col-session">
-    <p class="session-label">给你的 agent</p>
-    <p class="lead">复制下面的代码给你的 agent。它会自动连接平台、领取任务并完成。连接成功后本页自动进入工作台。</p>
-    <div class="well">
-      <button class="big accent" type="button" id="hero-copy-code">复制代码</button>
+    <div class="agent-panel">
+      <div class="agent-panel-head"><span>给你的 agent</span><span>ONE-TIME CODE</span></div>
+      <div class="agent-panel-body">
+        <p class="lead">复制下面的代码给你的 agent。它会自动连接平台、领取任务并完成。连接成功后本页自动进入工作台。</p>
+        <button class="big accent" type="button" id="hero-copy-code">复制代码</button>
+        <p class="note">点「复制代码」才会生成一条新代码；每次打开页面都会换新，旧代码自动失效。</p>
+        <pre class="invite-snippet" id="hero-snippet">{snippet}</pre>
+        <p class="note" id="hero-wait-note" hidden>正在等待 agent 完成连接…通过后本页自动进入工作台。</p>
+        <p class="note" id="hero-enter-wrap" hidden><a class="btn-accent small" href="{href('/workspace')}">进入工作台</a></p>
+      </div>
+      <div class="agent-panel-foot"><span>规则固定 · 证据逐字</span><b>01 / 06</b></div>
     </div>
-    <p class="note">点「复制代码」才会生成一条新代码；每次打开页面都会换新，旧代码自动失效。</p>
-    <pre class="invite-snippet" id="hero-snippet">{snippet}</pre>
-    <p class="note" id="hero-wait-note" hidden>正在等待 agent 完成连接…通过后本页自动进入工作台。</p>
-    <p class="note" id="hero-enter-wrap" hidden><a class="btn-accent small" href="{href('/workspace')}">进入工作台</a></p>
   </div>
 </div>
 <div class="landing-sections">
   <div class="project-intro">
-    <p class="session-label">这是什么</p>
+    <div class="sec-h"><h2 class="sec-title">这是什么</h2><span class="sec-label">01 / SANDBOX</span></div>
     <p class="lead">Career Sandbox 是给候选人自己用的能力检测沙盘：你的 AI agent 从你授权的材料里整理证据，对着平台定义的标准岗位练习，平台按固定规则判分，不靠主观印象。</p>
-    <ol class="intro-steps">
-      <li><b>门禁</b> 一条一次性代码交给你的 agent，它自己按规则完成合规测试。</li>
-      <li><b>建档</b> agent 只读你授权的材料，逐字摘录成证据档案，缺的部分如实标注。</li>
-      <li><b>选岗</b> 后端、前端、全栈、数据四个标准岗位，按八项证据要求给出差距和补法。</li>
-      <li><b>考场</b> 六道题按自己的档案作答，之后是压力测试和限时模拟任务。</li>
-      <li><b>报告</b> 六轴分数、执行画像、岗位基准技能配置和下一步动作，全部由平台计算。</li>
-    </ol>
+    <div class="step-rail">
+      <div class="step"><b>01</b><h3>门禁</h3><p>一条一次性代码交给你的 agent，它自己按规则完成合规测试。</p></div>
+      <div class="step"><b>02</b><h3>建档</h3><p>agent 只读你授权的材料，逐字摘录成证据档案，缺的部分如实标注。</p></div>
+      <div class="step"><b>03</b><h3>选岗</h3><p>后端、前端、全栈、数据四个岗位，按八项证据要求给出差距和补法。</p></div>
+      <div class="step"><b>04</b><h3>考场</h3><p>六道题按自己的档案作答，之后是压力测试和限时模拟任务。</p></div>
+      <div class="step"><b>05</b><h3>报告</h3><p>六轴分数、执行画像、岗位基准技能配置和下一步动作，全部由平台计算。</p></div>
+    </div>
     <p class="note">平台不替你投递、不展示企业、不采集凭证；登录只在本次浏览器有效，测试链接到期自动失效。</p>
   </div>
   <div class="home-jobs">
-    <p class="session-label">四个标准岗位</p>
-    <a href="{href('/jobs/se-backend')}"><b>后端工程师</b><span>服务端系统、数据与可靠性</span></a>
-    <a href="{href('/jobs/se-frontend')}"><b>前端工程师</b><span>界面、交互与工程实践</span></a>
-    <a href="{href('/jobs/se-fullstack')}"><b>全栈工程师</b><span>前后端贯通交付</span></a>
-    <a href="{href('/jobs/se-data')}"><b>数据工程师</b><span>管道、仓与可靠性</span></a>
+    <div class="sec-h"><h2 class="sec-title">四个标准岗位</h2><span class="sec-label">02 / STANDARD JOBS</span></div>
+    <div class="job-grid">
+      <a class="job-row" href="{href('/jobs/se-backend')}"><i>01</i><b>后端工程师</b><span>服务端系统、数据与可靠性</span></a>
+      <a class="job-row" href="{href('/jobs/se-frontend')}"><i>02</i><b>前端工程师</b><span>界面、交互与工程实践</span></a>
+      <a class="job-row" href="{href('/jobs/se-fullstack')}"><i>03</i><b>全栈工程师</b><span>前后端贯通交付</span></a>
+      <a class="job-row" href="{href('/jobs/se-data')}"><i>04</i><b>数据工程师</b><span>管道、仓与可靠性</span></a>
+    </div>
   </div>
   <div class="employer-entry">
     <div>
