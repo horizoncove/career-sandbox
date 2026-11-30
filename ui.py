@@ -1503,6 +1503,9 @@ WORKSPACE_BODY = """
       <h2>档案构建</h2>
       <p class="subtitle">你的 agent 根据授权材料整理证据。档案是证据集合，不是简历。</p>
       <div class="agent-msg" id="fs3-agent-msg">等待 agent 提交档案…</div>
+      <p class="note">复制的这段是建档规则（条目格式与校验要求），不是材料。材料要你自己交给 agent：在下面写下本地路径、仓库地址或文档链接，一起复制给它；也可以直接在下方上传整理好的 archive.json。</p>
+      <label for="fs3-materials" style="margin-top:12px">候选人的材料位置（可选，一行一个）</label>
+      <textarea id="fs3-materials" rows="3" placeholder="例如 C:\work\project  /  https://github.com/me/repo  /  https://docs.example.com/spec"></textarea>
       <div class="flow-actions" style="margin-top:16px">
         <button class="big" type="button" id="fs3-copy-packet">复制建档指令</button>
       </div>
@@ -1517,6 +1520,7 @@ WORKSPACE_BODY = """
           <button class="line" type="button" id="fs3-upload">上传并校验</button>
         </div>
         <p class="note" id="fs3-upload-note"></p>
+        <ul class="exam-reqs" id="fs3-upload-errors"></ul>
       </details>
       <div id="fs3-entries" hidden style="margin-top:16px"></div>
       <div class="flow-actions">
@@ -2328,7 +2332,10 @@ if(fs3CopyPacket)fs3CopyPacket.onclick=async()=>{
   try{
     const prompt=await loadArchPrompt();
     if(!prompt){toast('暂时取不到建档指令，请刷新重试');return;}
-    const text=archPacketText(prompt);
+    let text=archPacketText(prompt);
+    const matsEl=$('#fs3-materials');
+    const mats=((matsEl&&matsEl.value)||'').trim();
+    if(mats)text+='\n\n候选人给你的材料（只读取这些，其它一律不看）：\n'+mats;
     const box=$('#fs3-packet-box'),pre=$('#fs3-packet');
     if(box)box.hidden=false;if(pre)pre.textContent=text;
     try{await navigator.clipboard.writeText(text);toast('建档指令已复制，交给你的 agent');}
@@ -2345,7 +2352,14 @@ if(fs3Upload)fs3Upload.onclick=async()=>{
   try{
     const obj=JSON.parse(await f.text());
     const j=await archApi('POST','/archives',obj);
-    if(note)note.textContent='已上传：条目 '+(j.entry_count||0)+' · 主张 '+(j.claim_count||0)+' · 缺口 '+(j.unsupported_count||0);
+    const errs=(j.errors||[]);
+    const warns=(j.warnings||[]);
+    if(note)note.textContent='已上传：条目 '+(j.entry_count||0)+' · 主张 '+(j.claim_count||0)
+      +' · 缺口 '+(j.unsupported_count||0)+' · 错误 '+errs.length+' · 警告 '+warns.length;
+    const list=$('#fs3-upload-errors');
+    if(list)list.innerHTML=errs.slice(0,6).map(x=>'<li>'+esc(String(x))+'</li>').join('');
+    if(errs.length)toast('上传完成，但有 '+errs.length+' 处不符合，见下方');
+    else toast('档案已上传并通过校验');
     flowLoadArchive();
   }catch(e){toast(e.message||'上传失败');}
   finally{fs3Upload.disabled=false;}
