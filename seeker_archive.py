@@ -8,6 +8,7 @@ that pass are marked usable and eligible for interview search.
 from __future__ import annotations
 
 import json
+import os
 import re
 import sqlite3
 
@@ -423,6 +424,60 @@ def search_seeker_entries(c: sqlite3.Connection, archive_id: str, query: str, li
     return [s[1] for s in scored[:limit]]
 
 
+MATERIAL_MAX_BYTES = 200 * 1024
+MATERIAL_MAX_FILES = 100
+
+
+def _materials_dir(user_id: int) -> str:
+    import app
+    path = os.path.join(app.DATA, "materials", str(int(user_id)))
+    os.makedirs(path, exist_ok=True)
+    return path
+
+
+def _safe_material_name(raw: str) -> str:
+    name = re.sub(r"[^\w.\-]+", "_", (raw or "").strip())[:80]
+    if not name or name in (".", ".."):
+        raise ep.ExamError("MATERIAL_NAME_INVALID", "文件名不合法", http=400)
+    return name
+
+
+def save_material(user_id: int, name: str, text) -> dict:
+    clean = _safe_material_name(name)
+    if not isinstance(text, str) or not text.strip():
+        raise ep.ExamError("MATERIAL_EMPTY", "材料内容为空", http=400)
+    blob = text.encode("utf-8")
+    if len(blob) > MATERIAL_MAX_BYTES:
+        raise ep.ExamError("MATERIAL_TOO_BIG", "单个材料超过 200KB", http=413)
+    folder = _materials_dir(user_id)
+    existing = [f for f in os.listdir(folder) if os.path.isfile(os.path.join(folder, f))]
+    if clean not in existing and len(existing) >= MATERIAL_MAX_FILES:
+        raise ep.ExamError("MATERIAL_LIMIT", "材料目录已满（100 个文件）", http=400)
+    with open(os.path.join(folder, clean), "w", encoding="utf-8") as fh:
+        fh.write(text)
+    return {"ok": True, "name": clean, "bytes": len(blob)}
+
+
+def list_materials(user_id: int) -> list[dict]:
+    folder = _materials_dir(user_id)
+    out = []
+    for f in sorted(os.listdir(folder)):
+        p = os.path.join(folder, f)
+        if os.path.isfile(p):
+            out.append({"name": f, "bytes": os.path.getsize(p)})
+    return out
+
+
+def read_material(user_id: int, name: str) -> dict:
+    clean = _safe_material_name(name)
+    p = os.path.join(_materials_dir(user_id), clean)
+    if not os.path.isfile(p):
+        raise ep.ExamError("MATERIAL_NOT_FOUND", "没有这份材料", http=404)
+    with open(p, encoding="utf-8") as fh:
+        text = fh.read()
+    return {"ok": True, "name": clean, "text": text}
+
+
 def _agent_session_by_token(c: sqlite3.Connection, raw: str):
     if not raw:
         return None
@@ -447,7 +502,19 @@ def _handle_agent_archive(handler, method: str, p: str):
         if not sess:
             raise ep.ExamError("AGENT_TOKEN_INVALID", "agent 令牌无效或已失效，请重新走门禁", http=401)
         uid = int(sess["user_id"])
-        if method == "GET" and path == "/api/v1/agent/archive/rules":
+        if path == "/api/v1/agent/materials":
+            if method == "GET":
+                out = {"ok": True, "materials": list_materials(uid)}
+            elif method == "POST":
+                data = body if isinstance(body, dict) else {}
+                out = save_material(uid, str(data.get("name") or ""), data.get("text"))
+            else:
+                raise ep.ExamError("NOT_FOUND", "未知端点", http=404)
+        elif path.startswith("/api/v1/agent/materials/"):
+            if method != "GET":
+                raise ep.ExamError("NOT_FOUND", "未知端点", http=404)
+            out = read_material(uid, path.rsplit("/", 1)[-1])
+        elif method == "GET" and path == "/api/v1/agent/archive/rules":
             scopes = ep.json_loads(sess["scopes_json"], []) or []
             granted = ep.json_loads(sess["granted_json"], None)
             out = {
@@ -457,6 +524,11 @@ def _handle_agent_archive(handler, method: str, p: str):
                 "scopes": scopes,
                 "granted": granted,
                 "note": "granted 为 null 表示候选人还没确认授权范围；先等待再重试，只读取 granted 范围。",
+                "materials": {
+                    "list": "/api/v1/agent/materials",
+                    "read": "/api/v1/agent/materials/<name>",
+                    "note": "候选人上传到平台的材料也在这里，优先逐字读取。",
+                },
             }
         elif method == "GET" and path == "/api/v1/agent/archive":
             out = current_archive(c, uid)
@@ -471,7 +543,7 @@ def _handle_agent_archive(handler, method: str, p: str):
 
 def handle_dispatch(handler, method: str, p: str) -> bool:
     """Handle /api/v1/archives* workspace-session routes. True if consumed."""
-    if p.startswith("/api/v1/agent/archive"):
+    if p.startswith("/api/v1/agent/"):
         out, code = _handle_agent_archive(handler, method, p)
         ep._send_exam_json(handler, out, code)
         return True

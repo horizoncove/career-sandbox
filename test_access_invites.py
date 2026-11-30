@@ -235,6 +235,36 @@ class AccessInviteHTTPTest(unittest.TestCase):
         with _opener(True).open(req, timeout=10) as r:
             return r.status, json.loads(r.read().decode() or "{}")
 
+    def test_platform_materials_shared_between_workspace_and_agent(self):
+        # 候选人把材料传到平台，agent 用 Bearer 通过接口读同一份。
+        status, wait, cookies = self._req("POST", "/api/v1/invite/wait", {})
+        self.assertEqual(status, 200, wait)
+        jar = self._cookie_from(cookies)
+        status, quiz, _ = self._req("POST", "/api/v1/invite/quiz/start", {"wait_id": wait["wait_id"]})
+        status, sub, _ = self._req("POST", "/api/v1/invite/quiz/submit", {
+            "quiz_id": quiz["quiz_id"],
+            "answers": self._official_answers(quiz["quiz_id"]),
+            "wait_id": wait["wait_id"],
+        })
+        self.assertEqual(status, 200, sub)
+        token = sub.get("agent_token")
+        status, poll, poll_cookies = self._req("POST", "/api/v1/invite/wait/poll", {}, cookie=jar)
+        self.assertTrue(poll.get("granted"), poll)
+        grant_jar = self._cookie_from(poll_cookies)
+        self._req("GET", "/api/v1/setup", cookie=grant_jar)
+        status, up, _ = self._req("POST", "/api/v1/setup/materials",
+                               {"name": "note.md", "text": "示例材料原文"}, cookie=grant_jar)
+        self.assertEqual(status, 200, up)
+        status, lst, _ = self._req("GET", "/api/v1/setup/materials", cookie=grant_jar)
+        self.assertEqual(status, 200)
+        self.assertEqual([m["name"] for m in lst.get("materials") or []], ["note.md"])
+        status, alist = self._req_bearer("GET", "/api/v1/agent/materials", token)
+        self.assertEqual(status, 200, alist)
+        self.assertEqual([m["name"] for m in alist.get("materials") or []], ["note.md"])
+        status, one = self._req_bearer("GET", "/api/v1/agent/materials/note.md", token)
+        self.assertEqual(status, 200, one)
+        self.assertEqual(one.get("text"), "示例材料原文")
+
     def test_agent_brief_gives_connected_agent_a_token(self):
         # 已经连上的 agent 可以补一段继续指令（含新 token），自己完成建档。
         status, body, cookies = self._req("POST", "/api/v1/invite/redeem",

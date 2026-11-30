@@ -148,6 +148,13 @@ def _route(c, handler, method, p, body, me, ip, lang):
             c, uid, me, base=_base(handler), archive=archive_obj
         ), 200
 
+    if method == "GET" and p == "/api/v1/setup/materials":
+        return {"ok": True, "materials": seeker_archive.list_materials(uid)}, 200
+
+    if method == "POST" and p == "/api/v1/setup/materials":
+        data = body if isinstance(body, dict) else {}
+        return seeker_archive.save_material(uid, str(data.get("name") or ""), data.get("text")), 200
+
     if method == "POST" and p == "/api/v1/setup/revoke":
         return setup_codes.revoke(c, uid), 200
 

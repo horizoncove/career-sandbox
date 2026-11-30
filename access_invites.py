@@ -778,7 +778,10 @@ def agent_snippet(base: str | None = None, wait_id: str = "") -> str:
         "   a. GET %s/api/v1/agent/archive/rules with 'Authorization: Bearer "
         "<agent_token>'. While 'granted' is null the candidate has not confirmed "
         "the read scope yet: sleep 5s and retry (up to ~10 minutes).\n"
-        "   b. Once granted, create a material folder for this candidate on the "
+        "   b. The candidate may also upload material to the platform: list it with "
+        "GET %s/api/v1/agent/materials, read one file with "
+        "GET %s/api/v1/agent/materials/<name>. Read those first. Otherwise create "
+        "a material folder for this candidate on the "
         "candidate's machine (e.g. ./career-evidence-<handle>/). Copy (never move, "
         "never modify) the material you are authorized to read into it: project "
         "files, repo checkouts, docs, saved links. Record each copy in "
@@ -843,7 +846,7 @@ def agent_snippet(base: str | None = None, wait_id: str = "") -> str:
         "    # print(get('/api/v1/agent/archive', token)['entry_counts']['total'])\n"
         "# The candidate's invite page enters the homepage by itself; step 03 updates by itself.\n"
         "# Do not print or paste grant_url, and do not ask the candidate to open it.\n"
-        "```\n" % (root, root, root, root, root, wid)
+        "```\n" % (root, root, root, root, root, root, root, wid)
     )
 
 
