@@ -275,7 +275,7 @@ def issue_test_grant(c: sqlite3.Connection) -> str:
     row = lookup_unused(c, code)
     if not row or not consume_invite(c, int(row["id"]), "test"):
         raise RuntimeError("test grant failed")
-    return COOKIE_NAME + "=" + create_session(c, int(row["id"]))
+    return COOKIE_NAME + "=" + create_session(c, int(row["id"])) + "; cs_live=1"
 
 
 def _rate(handler, kind: str, limit: int, seconds: int) -> bool:
@@ -304,6 +304,9 @@ def cookie_header(handler, raw: str) -> list[str]:
     return [
         f"{COOKIE_NAME}={raw}; Path={path}; HttpOnly; SameSite=Lax{secure}",
         f"{FLAG_COOKIE}=1; Path={path}; SameSite=Lax{secure}",
+        # Marks cookies minted after the session-only change; landing uses it
+        # to clear older persistent cookies instead of trusting them.
+        f"cs_live=1; Path={path}; HttpOnly; SameSite=Lax{secure}",
     ]
 
 

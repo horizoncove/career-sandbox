@@ -1251,6 +1251,7 @@ def new_landing_body() -> str:
     <p class="note">点「复制代码」才会生成一条新代码；每次打开页面都会换新，旧代码自动失效。</p>
     <pre class="invite-snippet" id="hero-snippet">{snippet}</pre>
     <p class="note" id="hero-wait-note" hidden>正在等待 agent 完成连接…通过后本页自动进入工作台。</p>
+    <p class="note" id="hero-enter-wrap" hidden><a class="browse" href="{href('/workspace')}">进入工作台</a> 这个浏览器里已有一次通过记录。</p>
   </div>
 </div>
 <div class="employer-entry">
@@ -1346,9 +1347,14 @@ NEW_LANDING_JS = r"""
     pollSetup();
   };
   // Resume only what this browser session already had: no session, no code,
-  // nothing to do. Never creates a login on load.
+  // nothing to do. Never creates a login on load. If this browser already
+  // passed the gate, show an explicit entry instead of jumping to step 01.
+  function showEnter(){
+    const wrap=$('#hero-enter-wrap');if(wrap)wrap.hidden=false;
+    waitNote('这个浏览器里已有一次通过的记录，点「进入工作台」继续。');
+  }
   api('/api/v1/invite/wait/poll',{}).then(j=>{
-    if(j&&j.granted){goWorkspace();return;}
+    if(j&&j.granted){showEnter();return;}
     if(j&&j.waiting)waitNote('正在等待 agent 连接…');
   }).catch(()=>{});
 })();

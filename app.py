@@ -1504,14 +1504,15 @@ class Handler(BaseHTTPRequestHandler):
         return ""
 
     def _me(self, c: sqlite3.Connection):
-        tok = self._cookie("cs_session")
+        legacy = self._legacy_auth()
+        tok = "" if legacy else self._cookie("cs_session")
         if tok:
             row = c.execute("SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id "
                             "WHERE s.token = ? AND s.expires > ?", (tok, now())).fetchone()
             if row:
                 return row
         # No session needed. If gate is passed, ensure a preview user exists.
-        if self._has_invite_grant():
+        if not legacy and self._has_invite_grant():
             import secrets as _sec
             # Reuse existing preview user for this invite session, or create one
             invite_hash = hashlib.sha256((self._cookie("cs_invite") or "").encode()).hexdigest()[:16]
@@ -1556,18 +1557,42 @@ class Handler(BaseHTTPRequestHandler):
     def _ip(self) -> str:
         return (self.headers.get("X-Forwarded-For") or self.client_address[0]).split(",")[0].strip()
 
-    def _set_session(self, c, uid: int) -> str:
+    def _set_session(self, c, uid: int) -> list[str]:
         tok = secrets.token_urlsafe(32)
         exp = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(time.time() + SESSION_DAYS * 86400))
         c.execute("INSERT INTO sessions(token,user_id,expires) VALUES(?,?,?)", (tok, uid, exp))
         path = (BASE or "") + "/"
-        # Browser-session cookie: closing the browser logs the visitor out.
-        # The DB row keeps the TTL; the cookie itself is not persisted.
-        return f"cs_session={tok}; Path={path}; HttpOnly; SameSite=Lax"
+        # Browser-session cookies: closing the browser logs the visitor out.
+        # cs_live marks cookies minted after the session-only change, so legacy
+        # persistent cookies can be told apart and cleared.
+        return [
+            f"cs_session={tok}; Path={path}; HttpOnly; SameSite=Lax",
+            f"cs_live=1; Path={path}; HttpOnly; SameSite=Lax",
+        ]
 
     def _preview_cookie(self, token: str) -> str:
         path = (BASE or "") + "/"
         return f"cs_preview={token}; Path={path}; HttpOnly; SameSite=Lax"
+
+    AUTH_COOKIES = ("cs_session", "cs_invite", "cs_invited", "cs_preview", "cs_invite_wait")
+
+    def _legacy_auth(self) -> bool:
+        """True when auth cookies predate the session-only change.
+
+        Old builds wrote 30-day cs_session / cs_invite and 365-day cs_preview
+        cookies. Browsers keep sending those, so without a marker a reopened
+        browser still looked authorized. Cookies minted now carry cs_live;
+        anything else is treated as logged out and cleared.
+        """
+        if self._cookie("cs_live"):
+            return False
+        return bool(self._cookie("cs_session") or self._cookie("cs_invite")
+                    or self._cookie("cs_preview") or self._cookie("cs_invited"))
+
+    def _legacy_clear_cookies(self) -> list[str]:
+        path = (BASE or "") + "/"
+        return [f"{name}=; Path={path}; Max-Age=0; HttpOnly; SameSite=Lax"
+                for name in self.AUTH_COOKIES]
 
     def _has_invite_grant(self) -> bool:
         return access_invites.has_grant(self)
@@ -1679,8 +1704,10 @@ class Handler(BaseHTTPRequestHandler):
             if p in ("/invite", "/invite/"):
                 return self._redirect((BASE or "") + "/")
             if p in ("/", "/index.html"):
-                return self._html(ui.page("Career Sandbox", ui.new_landing_body(),
-                                          extra_js=ui.NEW_LANDING_JS, title_key="title_landing"))
+                return self._html(
+                    ui.page("Career Sandbox", ui.new_landing_body(),
+                            extra_js=ui.NEW_LANDING_JS, title_key="title_landing"),
+                    cookie=self._legacy_clear_cookies() if self._legacy_auth() else None)
             if p.startswith("/static/logos/"):
                 return self._logo_svg(p)
             if p.startswith("/static/fonts/"):
@@ -1693,7 +1720,9 @@ class Handler(BaseHTTPRequestHandler):
                 with db() as c:
                     me = self._me(c)
                 if not me:
-                    return self._redirect((BASE or "") + "/")
+                    return self._redirect(
+                        (BASE or "") + "/",
+                        cookie=self._legacy_clear_cookies() if self._legacy_auth() else None)
                 preview = bool(me["is_preview"]) if "is_preview" in me.keys() else False
                 return self._html(ui.page("Workspace — Career Sandbox", ui.WORKSPACE_BODY,
                                           logged_in=True, name=me["name"] or me["email"] or "Agent",
@@ -1863,10 +1892,11 @@ class Handler(BaseHTTPRequestHandler):
         with db() as c:
             uid = upsert_oauth_user(c, col=col, sub=sub, email=email, name=name,
                                     extra=extra, reason="signup bonus (%s)" % provider)
-            cookie = self._set_session(c, uid)
+            cookies = self._set_session(c, uid)
         self.send_response(302)
         self.send_header("Location", BASE + "/workspace")
-        self.send_header("Set-Cookie", cookie)
+        for item in cookies:
+            self.send_header("Set-Cookie", item)
         self.end_headers()
 
     def _google_callback(self):
@@ -2130,7 +2160,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(
                         {"ok": True, "next": (BASE or "") + "/workspace",
                          "credits": 20, "preview": True},
-                        cookie=[self._set_session(c, uid), self._preview_cookie(token)])
+                        cookie=list(self._set_session(c, uid)) + [self._preview_cookie(token)])
 
                 if p == "/api/auth/request-code":
                     email = normalize_email(b.get("email"))
