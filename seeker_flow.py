@@ -248,3 +248,19 @@ def _gap(c, uid, me, lang, handler, *, for_public: bool) -> dict:
             ) or "无",
         )
     return report
+
+
+def handle_http(handler) -> bool:
+    """Entry point compatible with app.py's handle_http(self) pattern."""
+    p = handler._path()
+    if not handles(p):
+        return False
+    method = handler.command
+    try:
+        return handle_dispatch(handler, method, p)
+    except Exception:
+        import traceback
+        import app as appmod
+        appmod.log("seeker_flow error:\n" + traceback.format_exc())
+        ep._send_exam_json(handler, {"error": "INTERNAL", "message": "服务端错误"}, 500)
+        return True
