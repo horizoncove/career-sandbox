@@ -2512,9 +2512,16 @@ async function flowLoadExam(){
   try{
     const r=await seekerApi('GET','/exams/mine');
     const list=(r&&r.exams)||[];
-    const live=list.find(e=>e.status==='in_progress'||e.status==='issued');
-    const done=list.find(e=>e.status==='completed');
-    const pick=live||done||list[0];
+    const now=Date.now();
+    // Only resume something from the last day; older codes are dead weight.
+    const fresh=list.filter(e=>{
+      const t=Date.parse(e.created_at||'');
+      return isNaN(t)||now-t<24*3600*1000;
+    });
+    const running=fresh.find(e=>e.status==='in_progress');
+    const issued=fresh.find(e=>e.status==='issued');
+    const done=fresh.find(e=>e.status==='completed');
+    const pick=running||issued||done;
     if(pick)fs5ShowExam(pick);
   }catch(e){}
 }
