@@ -10,7 +10,7 @@ CSS = r"""
 :root{
   --paper:#121110; --ink:#EFE9DA; --red:#E4351E; --teal:#45B5A8; --dim:#B4AB96;
   --mute:#7A7468; --line:#2A2824; --line-2:#3A3732; --panel:#161513;
-  --orange:#E8871E;
+  --orange:#E4351E;
   --mono:"IBM Plex Mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace;
   --sans:"Archivo","PingFang SC","Hiragino Sans GB","Noto Sans SC","Microsoft YaHei","Heiti SC",-apple-system,"Segoe UI","Helvetica Neue",Arial,sans-serif;
   --serif:"Noto Serif SC","Songti SC","STSong","SimSun","Noto Serif CJK SC",serif;
@@ -599,16 +599,36 @@ html[lang="zh-Hans"] body,html[lang="ja"] body,html[lang="ko"] body{
 /* —— B Agent 现场 —— */
 .browse{display:inline-block;margin-top:14px;font-size:13px;color:var(--ink);border-bottom:1px solid var(--line-2);text-decoration:none;line-height:1.4;background:none;padding:0;cursor:pointer;font-family:inherit}
 .btn-accent{display:inline-flex;align-items:center;justify-content:center;gap:6px;
-  background:var(--orange);border:1px solid var(--orange);color:#191714;
+  background:var(--orange);border:1px solid var(--orange);color:#FFF7F0;
   font:600 13px/1 var(--sans);height:38px;padding:0 18px;border-radius:4px;
-  text-decoration:none;cursor:pointer;transition:filter .15s ease}
-.btn-accent:hover{filter:brightness(1.08);color:#191714}
+  text-decoration:none;cursor:pointer;transition:filter .15s ease,transform .15s ease}
+.btn-accent:hover{filter:brightness(1.08);color:#FFF7F0;transform:translateY(-1px)}
 .btn-accent.small{height:34px;padding:0 14px;font-size:12px}
-button.big.accent{background:var(--orange);border-color:var(--orange);color:#191714}
-button.big.accent:hover{filter:brightness(1.08);color:#191714}
+button.big.accent{background:var(--orange);border-color:var(--orange);color:#FFF7F0}
+button.big.accent:hover{filter:brightness(1.08);color:#FFF7F0}
 .landing-sections{padding:0 48px}
 .hero-links{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-top:14px}
 .hero-links .btn-accent{margin-top:0}
+.hero-stats{display:flex;gap:26px;flex-wrap:wrap;margin-top:22px;padding-top:16px;border-top:1px solid var(--line)}
+.hero-stats div{min-width:72px}
+.hero-stats b{display:block;font:700 24px/1.1 var(--sans);letter-spacing:-.02em;color:var(--ink)}
+.hero-stats span{font:400 11px/1.6 var(--mono);color:var(--mute)}
+.proof-line{margin:14px 0 0;font:500 12px/1.5 var(--mono);letter-spacing:.04em;color:var(--teal)}
+.home-jobs{margin-top:22px;border-top:1px solid var(--line);padding-top:14px}
+.home-jobs .session-label{margin-bottom:8px}
+.home-jobs a{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:9px 0;border-bottom:1px solid var(--line);color:var(--dim);text-decoration:none;font-size:12px}
+.home-jobs a b{color:var(--ink);font-weight:600;font-size:14px}
+.home-jobs a:hover b{color:var(--red)}
+.landing-foot{display:flex;justify-content:space-between;align-items:baseline;gap:16px;flex-wrap:wrap;border-top:1px solid var(--line);margin-top:26px;padding-top:14px;font:400 12px/1.6 var(--mono);color:var(--mute)}
+.landing-foot a{color:var(--dim);text-decoration:none}
+.landing-foot a:hover{color:var(--ink)}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.split>.col>*, .split>.col-session>*{animation:rise .45s ease both}
+.split>.col>*:nth-child(2),.split>.col-session>*:nth-child(2){animation-delay:.05s}
+.split>.col>*:nth-child(3),.split>.col-session>*:nth-child(3){animation-delay:.1s}
+.split>.col>*:nth-child(4),.split>.col-session>*:nth-child(4){animation-delay:.15s}
+.split>.col>*:nth-child(5),.split>.col-session>*:nth-child(5){animation-delay:.2s}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 .employer-entry{display:flex;justify-content:flex-start;align-items:center;gap:18px;flex-wrap:wrap;border-top:1px solid var(--line);margin-top:18px;padding-top:16px}
 .employer-entry .lead{margin:2px 0 0;max-width:640px;font-size:13px;color:var(--dim)}
 .employer-entry .browse{margin-top:0}
@@ -1289,15 +1309,22 @@ def new_landing_body(granted: bool = False) -> str:
     return f"""
 <div class="split">
   <div class="col">
+    <p class="kicker">Career Sandbox · 邀请制能力沙盘</p>
     <h1><span class="phrase">整理证据，</span><br><span class="phrase">对着标准岗位练习</span></h1>
     <p class="sub phrase">你的 agent 来做，你来授权和决定</p>
     <p class="lead">你的 agent 根据你授权的材料整理证据，对照平台定义的标准岗位做模拟练习。平台负责规则、考场和裁判。</p>
     <p class="dont">不替你投递，也不编造经历。</p>
-    <p class="lead" style="margin-top:24px">四个标准岗位：后端工程师、前端工程师、全栈工程师、数据工程师。每个岗位有独立的证据权重，合计 90。</p>
     <p class="hero-links">
       <a class="btn-accent" href="{href('/jobs')}"><span class="phrase">看看岗位需要什么</span></a>
       <a class="btn-accent" href="{href('/feedback')}">留言板</a>
     </p>
+    <div class="hero-stats">
+      <div><b>4</b><span>标准岗位</span></div>
+      <div><b>8</b><span>项证据要求</span></div>
+      <div><b>6</b><span>道考场题</span></div>
+      <div><b>90</b><span>六轴合计</span></div>
+    </div>
+    <p class="proof-line">规则固定 · 证据逐字 · 过程可复核</p>
   </div>
   <div class="col-session">
     <p class="session-label">给你的 agent</p>
@@ -1324,6 +1351,13 @@ def new_landing_body(granted: bool = False) -> str:
     </ol>
     <p class="note">平台不替你投递、不展示企业、不采集凭证；登录只在本次浏览器有效，测试链接到期自动失效。</p>
   </div>
+  <div class="home-jobs">
+    <p class="session-label">四个标准岗位</p>
+    <a href="{href('/jobs/se-backend')}"><b>后端工程师</b><span>服务端系统、数据与可靠性</span></a>
+    <a href="{href('/jobs/se-frontend')}"><b>前端工程师</b><span>界面、交互与工程实践</span></a>
+    <a href="{href('/jobs/se-fullstack')}"><b>全栈工程师</b><span>前后端贯通交付</span></a>
+    <a href="{href('/jobs/se-data')}"><b>数据工程师</b><span>管道、仓与可靠性</span></a>
+  </div>
   <div class="employer-entry">
     <div>
       <p class="session-label" data-i18n="emp_entry_label">企业认领</p>
@@ -1331,6 +1365,10 @@ def new_landing_body(granted: bool = False) -> str:
     </div>
     <a class="btn-accent small" href="{href('/employer')}" data-i18n="emp_entry_link">了解企业认领</a>
   </div>{builder_entry}
+  <div class="landing-foot">
+    <span>Career Sandbox · 规则、考场与裁判</span>
+    <span><a href="{href('/jobs')}">岗位</a> · <a href="{href('/feedback')}">留言板</a> · <a href="{href('/employer')}">企业认领</a></span>
+  </div>
 </div>
 """
 
