@@ -197,6 +197,34 @@ table.gaps{width:100%;border-collapse:collapse}
 .mark-tr{width:0;height:0;border-left:13px solid transparent;border-right:13px solid transparent;border-bottom:24px solid var(--teal)}
 .panel{display:none;padding:28px 0 40px}
 .panel.on{display:block}
+
+/* ── Flow mode: full-screen horizontal workflow ── */
+.flow{position:fixed;inset:0;background:var(--paper);color:var(--ink);z-index:100;display:flex;flex-direction:column;overflow:hidden}
+.flow-progress{height:4px;background:var(--line);flex:none}
+.flow-progress-bar{height:100%;background:var(--teal);transition:width .4s ease}
+.flow-header{padding:20px 48px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);flex:none}
+.flow-header .brand{display:flex;align-items:center;gap:12px;color:var(--red)}
+.flow-header .mark{width:28px;height:28px}
+.flow-header .wordmark{font:500 15px/1 var(--sans);letter-spacing:.02em;color:var(--ink)}
+.flow-steps{display:flex;gap:4px;font:400 12px/1 var(--mono);color:var(--dim)}
+.flow-steps span{padding:6px 10px;border-radius:4px;white-space:nowrap}
+.flow-steps span.active{background:var(--ink);color:var(--paper)}
+.flow-steps span.done{color:var(--teal)}
+.flow-body{flex:1;overflow-y:auto;padding:48px;max-width:960px;margin:0 auto;width:100%}
+.flow-step{display:none;animation:flowIn .3s ease}
+.flow-step.on{display:block}
+@keyframes flowIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+.flow-step h2{font-size:clamp(28px,3.5vw,44px);line-height:1.1;letter-spacing:-.04em;font-weight:800;margin:0 0 16px}
+.flow-step .subtitle{font:400 16px/1.6 var(--sans);color:var(--dim);margin:0 0 32px;max-width:640px}
+.flow-step .agent-msg{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:20px 24px;margin:0 0 24px;font:400 14px/1.7 var(--mono);color:var(--dim)}
+.flow-step .agent-msg b{color:var(--ink);font-weight:600}
+.flow-step .platform-msg{border-left:3px solid var(--teal);padding:12px 20px;margin:0 0 24px;font:400 14px/1.7 var(--sans);color:var(--ink)}
+.flow-actions{margin-top:32px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.flow-next{display:none}
+.flow-next.on{display:inline-flex}
+.flow-status{font:400 13px/1.6 var(--mono);color:var(--dim);margin-top:12px}
+.flow-status.ok{color:var(--teal)}
+.flow-status.err{color:var(--red)}
 .exam-reqs{margin:10px 0 0;padding-left:18px;font:400 13px/1.6 var(--mono);color:var(--dim)}
 .exam-status{font:400 13px/1.6 var(--mono);color:var(--dim);margin-top:10px}
 .exam-status b{color:var(--ink);font-weight:600}
@@ -1254,7 +1282,105 @@ JOBS_JS = r"""
 
 # ---------------------------------------------------------------- workspace
 WORKSPACE_BODY = """
-<div class="ws">
+<!-- Flow mode: full-screen horizontal workflow -->
+<div class="flow" id="ws-flow" hidden>
+  <div class="flow-progress"><div class="flow-progress-bar" id="flow-bar" style="width:16.6%"></div></div>
+  <div class="flow-header">
+    <div class="brand"><svg class="mark" viewBox="0 0 28 28"><use href="#mark-def"/></svg><span class="wordmark">Career Sandbox</span></div>
+    <div class="flow-steps" id="flow-steps">
+      <span class="active" data-step="1">01 唤醒</span>
+      <span data-step="2">02 选岗</span>
+      <span data-step="3">03 建档</span>
+      <span data-step="4">04 差距</span>
+      <span data-step="5">05 考场</span>
+      <span data-step="6">06 测评</span>
+    </div>
+  </div>
+  <div class="flow-body">
+
+    <!-- Step 01: Wake agent -->
+    <div class="flow-step on" id="fs-1">
+      <h2>唤醒你的 agent</h2>
+      <p class="subtitle">把一次性设置码交给你自己的 agent。它会前来连接。平台不会改用托管的 agent。</p>
+      <div class="agent-msg" id="fs1-agent-msg">等待 agent 连接…</div>
+      <div id="fs1-code-area" hidden>
+        <p class="platform-msg">设置码已签发。复制下面的代码交给你的 agent。</p>
+        <div class="snippet-box"><pre class="quote contract" id="fs1-code"></pre></div>
+        <div class="flow-actions">
+          <button class="big" type="button" id="fs1-copy">复制代码</button>
+        </div>
+      </div>
+      <div id="fs1-scope" hidden style="margin-top:24px">
+        <p class="platform-msg"><b>Agent 已连接。</b>请确认它可以读取的范围。</p>
+        <p class="note" id="fs1-intro"></p>
+        <div class="scope-list" id="fs1-scopes"></div>
+        <div class="flow-actions">
+          <button class="big" type="button" id="fs1-authorize" disabled style="opacity:0.4;cursor:not-allowed">确认授权</button>
+        </div>
+      </div>
+      <div class="flow-status" id="fs1-status"></div>
+    </div>
+
+    <!-- Step 02: Choose job -->
+    <div class="flow-step" id="fs-2">
+      <h2>选择标准岗位</h2>
+      <p class="subtitle">标准岗位由平台统一定义，企业只能认领，不能修改要求。选择一个最接近你目标的岗位。</p>
+      <div class="job-list" id="fs2-job-list"></div>
+      <div id="fs2-detail" hidden style="margin-top:24px">
+        <div class="platform-msg" id="fs2-selected"></div>
+        <div class="ruler-head" style="margin-top:16px"><span>证据要求</span><span class="total phrase" id="fs2-req-total"></span></div>
+        <table class="req-table" id="fs2-req-table"><thead><tr><th>编号</th><th class="w">权重</th><th>能力</th><th>判定标准</th></tr></thead><tbody></tbody></table>
+      </div>
+      <div class="flow-status" id="fs2-status"></div>
+    </div>
+
+    <!-- Step 03: Build archive -->
+    <div class="flow-step" id="fs-3">
+      <h2>档案构建</h2>
+      <p class="subtitle">你的 agent 根据授权材料整理证据。档案是证据集合，不是简历。</p>
+      <div class="agent-msg" id="fs3-agent-msg">等待 agent 提交档案…</div>
+      <div id="fs3-entries" hidden style="margin-top:16px"></div>
+      <div class="flow-actions">
+        <button class="line" type="button" id="fs3-refresh">刷新状态</button>
+      </div>
+      <div class="flow-status" id="fs3-status"></div>
+    </div>
+
+    <!-- Step 04: Gap report -->
+    <div class="flow-step" id="fs-4">
+      <h2>差距报告</h2>
+      <p class="subtitle">平台对照标准岗位的证据要求，给出差距分析。评分由平台计算。</p>
+      <div id="fs4-hexagon" style="text-align:center;margin:16px 0"></div>
+      <div id="fs4-gap-table"></div>
+      <div class="flow-status" id="fs4-status"></div>
+    </div>
+
+    <!-- Step 05: Exam (placeholder) -->
+    <div class="flow-step" id="fs-5">
+      <h2>协议考场</h2>
+      <p class="subtitle">后续开放。当前版本标为「后续」。</p>
+      <div class="agent-msg">协议考场 v0.1 将在后续版本中上线。</div>
+      <div class="flow-actions">
+        <button class="line" type="button" onclick="flowGo(6)">跳过，进入综合测评</button>
+      </div>
+    </div>
+
+    <!-- Step 06: Comprehensive evaluation -->
+    <div class="flow-step" id="fs-6">
+      <h2>综合测评</h2>
+      <p class="subtitle">档案评估、六边形匹配、压力测试、模拟任务、清单授权、综合报告。</p>
+      <div class="flow-actions">
+        <button class="big" type="button" id="fs6-run">生成测评</button>
+      </div>
+      <div id="fs6-content" hidden style="margin-top:24px"></div>
+      <div class="flow-status" id="fs6-status"></div>
+    </div>
+
+  </div>
+</div>
+
+<!-- Legacy workspace (hidden when flow is active) -->
+<div class="ws" id="ws-legacy" hidden>
   <aside class="ws-rail">
     <div class="rail-status"><span class="dot" id="ws-dot"></span><span id="ws-status"></span></div>
     <p class="rail-credits" id="credits" data-i18n="credits_n" data-i18n-vars='{"n":20}'>20 credits</p>
@@ -1826,6 +1952,213 @@ WORKSPACE_BODY = """
 """
 
 WORKSPACE_JS = r"""
+// ── Flow mode state machine ───────────────────────────────────────────
+let flowStep=1;
+const FLOW_STEPS=6;
+function flowGo(n){
+  if(n<1||n>FLOW_STEPS)return;
+  flowStep=n;
+  for(let i=1;i<=FLOW_STEPS;i++){
+    const el=$('#fs-'+i);if(el)el.classList.toggle('on',i===n);
+  }
+  const bar=$('#flow-bar');if(bar)bar.style.width=(n/FLOW_STEPS*100)+'%';
+  const steps=$('#flow-steps');
+  if(steps){
+    steps.querySelectorAll('span').forEach(s=>{
+      const sn=parseInt(s.getAttribute('data-step'));
+      s.classList.toggle('active',sn===n);
+      s.classList.toggle('done',sn<n);
+    });
+  }
+  // Load step data
+  if(n===1)flowLoadSetup();
+  if(n===2)flowLoadJobs();
+  if(n===3)flowLoadArchive();
+  if(n===4)flowLoadGap();
+  if(n===6)flowLoadEval();
+}
+// Enter flow mode on workspace load
+(function(){
+  const flow=$('#ws-flow'),legacy=$('#ws-legacy');
+  if(flow&&legacy){flow.hidden=false;legacy.hidden=true;}
+  flowGo(1);
+})();
+
+// Step 01: Setup / wake agent
+let _flowSetupPoll=null;
+async function flowLoadSetup(){
+  const msg=$('#fs1-agent-msg'),codeArea=$('#fs1-code-area'),scope=$('#fs1-scope');
+  const status=$('#fs1-status');
+  try{
+    let j=await seekerApi('GET','/setup');
+    if(!j.setup_code&&!j.connected){
+      j=await seekerApi('POST','/setup/codes',{});
+    }
+    if(j.packet||j.setup_code){
+      if(msg)msg.hidden=true;
+      if(codeArea){codeArea.hidden=false;$('#fs1-code').textContent=j.packet||j.setup_code||'';}
+    }
+    if(j.connected){
+      if(msg){msg.innerHTML='<b>Agent 已连接。</b>';}
+      if(codeArea)codeArea.hidden=true;
+      if(scope){
+        scope.hidden=false;
+        const intro=$('#fs1-intro');if(intro)intro.textContent=j.intro||'';
+        const list=$('#fs1-scopes');
+        if(list){
+          const granted=j.granted||[];
+          list.innerHTML=(j.scopes||[]).map(s=>{
+            const on=granted.length?granted.indexOf(s.id)>=0:true;
+            return '<label><input type="checkbox" data-scope="'+esc(s.id)+'"'+(on?' checked':'')+'>'+esc(s.label)+'</label>';
+          }).join('');
+        }
+        const btn=$('#fs1-authorize');
+        const canAuth=j.status_v02==='connected'||j.status_v02==='input-required';
+        if(btn){btn.disabled=!canAuth;btn.style.opacity=canAuth?'1':'0.4';btn.style.cursor=canAuth?'pointer':'not-allowed';}
+      }
+      if(j.status_v02==='working'||j.status_v02==='reading'||j.status_v02==='done'){
+        if(status){status.className='flow-status ok';status.textContent='授权完成，进入下一步…';}
+        setTimeout(()=>flowGo(2),1000);
+      }
+    }
+    // Poll while waiting for connection
+    if(!j.connected||j.status_v02==='connected'||j.status_v02==='input-required'){
+      if(!_flowSetupPoll)_flowSetupPoll=setInterval(flowLoadSetup,3000);
+    }else{
+      if(_flowSetupPoll){clearInterval(_flowSetupPoll);_flowSetupPoll=null;}
+    }
+  }catch(e){
+    if(status){status.className='flow-status err';status.textContent=e.message||'加载失败';}
+  }
+}
+// Copy code button
+const fs1Copy=$('#fs1-copy');
+if(fs1Copy)fs1Copy.onclick=async()=>{
+  const code=$('#fs1-code');
+  if(code&&code.textContent){try{await navigator.clipboard.writeText(code.textContent);toast('已复制');}catch(e){toast(code.textContent);}}
+};
+// Authorize button
+const fs1Auth=$('#fs1-authorize');
+if(fs1Auth)fs1Auth.onclick=async()=>{
+  const granted=[...document.querySelectorAll('#fs1-scopes input[type=checkbox]:checked')].map(i=>i.getAttribute('data-scope'));
+  if(!granted.length){toast('请至少选择一项');return;}
+  fs1Auth.disabled=true;
+  try{
+    const j=await seekerApi('POST','/setup/authorize',{granted:granted});
+    const status=$('#fs1-status');
+    if(status){status.className='flow-status ok';status.textContent='授权成功，进入下一步…';}
+    setTimeout(()=>flowGo(2),1000);
+  }catch(e){toast(e.message);fs1Auth.disabled=false;}
+};
+
+// Step 02: Choose job
+async function flowLoadJobs(){
+  const list=$('#fs2-job-list'),detail=$('#fs2-detail'),status=$('#fs2-status');
+  try{
+    const lang=window.CS_lang||localStorage.getItem(CS_LANG_KEY)||'zh';
+    const data=await seekerApi('GET','/standard-jobs?lang='+lang);
+    const state=await seekerApi('GET','/seeker/state');
+    const selected=(state.setup&&state.setup.selected_job_id)||'';
+    if(list){
+      list.innerHTML=(data.jobs||[]).map(job=>{
+        const isSel=job.id===selected;
+        return '<a href="#" data-job-id="'+esc(job.id)+'"'+(isSel?' class="job-selected"':'')+'>'
+          +'<b class="phrase">'+esc(job.title)+'</b>'
+          +(isSel?'<span class="tag phrase" style="margin-left:6px">已选</span>':'')
+          +'<span>'+(job.blurb||'').split('。')[0]+'。</span></a>';
+      }).join('');
+    }
+    if(selected&&detail){
+      detail.hidden=false;
+      const job=(data.jobs||[]).find(j=>j.id===selected);
+      const selEl=$('#fs2-selected');if(selEl)selEl.textContent='已选: '+(job?job.title:selected);
+      // Show requirements with job-specific weights
+      const jobDetail=await seekerApi('GET','/standard-jobs/'+selected+'?lang='+lang).catch(()=>null);
+      const reqs=(jobDetail&&jobDetail.evidence_requirements)||data.evidence_requirements||[];
+      const tbody=$('#fs2-req-table tbody');
+      if(tbody)tbody.innerHTML=reqs.map(r=>'<tr><td class="id">'+esc(r.id)+'</td><td class="w">'+r.weight+'</td><td>'+esc(r.name)+'</td><td class="dim">'+esc(r.criterion||'')+'</td></tr>').join('');
+      const tot=$('#fs2-req-total');if(tot)tot.textContent='权重合计 '+((jobDetail&&jobDetail.evidence_weight_total)||90);
+      if(status){status.className='flow-status ok';status.textContent='岗位已选，即将进入下一步…';}
+      setTimeout(()=>flowGo(3),1500);
+    }
+  }catch(e){if(status){status.className='flow-status err';status.textContent=e.message||'';}}
+}
+// Job click handler in flow
+const fs2List=$('#fs2-job-list');
+if(fs2List)fs2List.addEventListener('click',async ev=>{
+  ev.preventDefault();
+  const a=ev.target.closest('a[data-job-id]');if(!a)return;
+  try{
+    await seekerApi('POST','/standard-jobs/select',{job_id:a.getAttribute('data-job-id')});
+    toast('已选择');
+    flowLoadJobs();
+  }catch(e){toast(e.message);}
+});
+
+// Step 03: Archive
+async function flowLoadArchive(){
+  const msg=$('#fs3-agent-msg'),entries=$('#fs3-entries'),status=$('#fs3-status');
+  try{
+    const arch=await seekerApi('GET','/evaluations/archive').catch(()=>null);
+    if(arch&&arch.entry_count>0){
+      if(msg)msg.innerHTML='<b>档案已有 '+arch.entry_count+' 条证据。</b>'+(arch.claim_count?' '+arch.claim_count+' 条主张。':'')+(arch.unsupported_count?' '+arch.unsupported_count+' 条缺口。':'');
+      if(status){status.className='flow-status ok';status.textContent='档案就绪，进入差距分析…';}
+      setTimeout(()=>flowGo(4),1500);
+    }else{
+      if(msg)msg.textContent='等待 agent 提交档案。请把建档指令交给你的 agent。';
+      if(status){status.className='flow-status';status.textContent='每 5 秒自动刷新…';}
+      setTimeout(flowLoadArchive,5000);
+    }
+  }catch(e){
+    if(msg)msg.textContent='等待 agent 提交档案…';
+    setTimeout(flowLoadArchive,5000);
+  }
+}
+const fs3Refresh=$('#fs3-refresh');
+if(fs3Refresh)fs3Refresh.onclick=()=>flowLoadArchive();
+
+// Step 04: Gap report
+async function flowLoadGap(){
+  const hexC=$('#fs4-hexagon'),gapDiv=$('#fs4-gap-table'),status=$('#fs4-status');
+  try{
+    const [hex,gap]=await Promise.all([
+      apiGet('/api/v1/evaluations/hexagon'),
+      seekerApi('GET','/gap-report')
+    ]);
+    if(hex&&hex.svg&&hexC)hexC.innerHTML=hex.svg;
+    if(gap&&gap.items&&gapDiv){
+      let h='<table class="req-table"><thead><tr><th>编号</th><th>能力</th><th>对照结果</th></tr></thead><tbody>';
+      for(const it of gap.items){
+        const cls=it.state==='有证据'?'st-has':it.state==='弱证据'?'st-weak':'st-gap';
+        h+='<tr><td class="id">'+esc(it.id)+'</td><td>'+esc(it.name)+'</td><td class="'+cls+'">'+esc(it.state)+'</td></tr>';
+      }
+      h+='</tbody></table>';
+      gapDiv.innerHTML=h;
+    }
+    if(status){status.className='flow-status ok';status.textContent='差距分析完成。';}
+  }catch(e){if(status){status.className='flow-status err';status.textContent=e.message||'';}}
+}
+
+// Step 06: Comprehensive eval (reuse existing eval logic)
+async function flowLoadEval(){
+  const content=$('#fs6-content'),status=$('#fs6-status');
+  const runBtn=$('#fs6-run');
+  if(runBtn)runBtn.onclick=async()=>{
+    if(content)content.innerHTML='<p class="note">生成中…</p>';
+    content.hidden=false;
+    try{
+      const [hex,arch]=await Promise.all([apiGet('/api/v1/evaluations/hexagon'),apiGet('/api/v1/evaluations/archive')]);
+      let h='';
+      if(hex&&hex.svg)h+='<div style="text-align:center;margin:16px 0">'+hex.svg+'</div>';
+      if(hex){const axes=hex.axes||[];const total=axes.reduce((s,a)=>s+(a.score||0),0);h+='<p class="platform-msg">六边形得分: '+total+' / '+(hex.axis_weight_total||90)+'</p>';}
+      if(arch)h+='<p class="note">条目: '+(arch.entry_count||0)+' · 主张: '+(arch.claim_count||0)+' · 缺口: '+(arch.unsupported_count||0)+'</p>';
+      if(content)content.innerHTML=h;
+      if(status){status.className='flow-status ok';status.textContent='测评完成。';}
+    }catch(e){if(content)content.innerHTML='<p class="note">'+(e.message||'生成失败')+'</p>';}
+  };
+}
+
+// ── Legacy state (kept for compatibility) ──
 let state={jd:'',runId:null,round:0,credits:0,hasResume:false,answers:0,byoaUrl:'',byoaModel:'',byoaConnected:false};
 let mockGen=0,mockInFlight=null;
 const SAMPLE_JD=`Associate Product Manager (Growth & Onboarding)
