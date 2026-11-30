@@ -107,6 +107,7 @@ a{color:var(--ink)}
 .job-list a{display:block;padding:22px 20px;border-right:1px solid var(--ink);border-bottom:1px solid var(--ink);color:var(--ink);text-decoration:none}
 .job-list a:nth-child(2n){border-right:0}
 .job-list a:hover{background:rgba(239,233,218,.06)}
+.job-list a.job-selected{background:rgba(69,181,168,.15);border-color:var(--teal)}
 .job-list b{display:block;font-size:20px;letter-spacing:-.03em}
 .job-list span{display:block;margin-top:8px;font:400 14px/1.6 var(--mono);color:var(--dim)}
 .req-table{width:100%;border-collapse:collapse;margin:0 0 28px}
@@ -3227,7 +3228,11 @@ async function loadJobs(){
       list.innerHTML=(data.jobs||[]).map(job=>{
         let blurb=job.blurb||'';
         if(blurb.indexOf('。')>=0)blurb=blurb.split('。')[0]+'。';
-        return '<a href="#" data-job-id="'+esc(job.id)+'"><b class="phrase">'+esc(job.title)+'</b><span>'+esc(blurb)+'</span></a>';
+        const isSel=job.id===selected;
+        return '<a href="#" data-job-id="'+esc(job.id)+'"'+(isSel?' class="job-selected"':'')+'>'
+          +'<b class="phrase">'+esc(job.title)+'</b>'
+          +(isSel?'<span class="tag phrase" style="margin-left:6px">已选</span>':'')
+          +'<span>'+esc(blurb)+'</span></a>';
       }).join('');
     }
     const reqBody=$('#ws-req-table tbody'), totEl=$('#ws-req-total');
@@ -3265,6 +3270,8 @@ if(wsJobList)wsJobList.addEventListener('click',async ev=>{
     const j=await seekerApi('POST','/standard-jobs/select',{job_id:a.getAttribute('data-job-id')});
     toast(t('jobs_selected',{title:(j.job&&j.job.title)||''}));
     loadJobs();
+    // Auto-advance to step 03 (archive) after short delay
+    setTimeout(()=>{selectTab('archive');},800);
   }catch(e){toast(e.message);}
 });
 
