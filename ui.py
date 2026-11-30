@@ -1323,7 +1323,7 @@ WORKSPACE_BODY = """
 <div class="flow" id="ws-flow" hidden>
   <div class="flow-progress"><div class="flow-progress-bar" id="flow-bar" style="width:16.6%"></div></div>
   <div class="flow-header">
-    <div class="brand"><svg class="mark" viewBox="0 0 28 28"><use href="#mark-def"/></svg><span class="wordmark">Career Sandbox</span></div>
+    <div class="brand"><svg class="mark" viewBox="0 0 512 512" fill="none" width="28" height="28"><path fill="#E4351E" fill-rule="evenodd" d="M475.42 209.115A212 212 0 1 0 475.42 302.885L410.189 302.885A116.192 116.192 0 1 1 410.189 209.115Z"/></svg><span class="wordmark">Career Sandbox</span></div>
     <div class="flow-steps" id="flow-steps">
       <span class="active" data-step="1">01 唤醒</span>
       <span data-step="2">02 选岗</span>
