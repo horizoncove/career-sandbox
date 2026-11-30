@@ -994,6 +994,15 @@ def _purge_old(c: sqlite3.Connection) -> None:
     c.execute("DELETE FROM invite_grant_tickets WHERE expires_at < ?", (now,))
 
 
+def purge_links(c: sqlite3.Connection) -> None:
+    """Drop used/expired agent links and grant URLs immediately.
+
+    Called from app startup as well as on every invite request, so links never
+    sit in the database waiting for someone to remember to clean them.
+    """
+    _purge_old(c)
+
+
 def handle_challenge(handler) -> None:
     if not _rate(handler, "invite_challenge_min", 10, 60) or not _rate(
         handler, "invite_challenge_hour", 30, 3600

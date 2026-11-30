@@ -257,6 +257,8 @@ CREATE INDEX IF NOT EXISTS idx_agent_tokens_run ON agent_tokens(run_id);
         access_invites.init_schema(c)
         evaluations.init_schema(c)
         seeker_flow.init_schema(c)
+        # Startup cleanup: used or expired agent links must not survive a restart.
+        access_invites.purge_links(c)
 
 
 def now() -> str:
