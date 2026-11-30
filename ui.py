@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Career Sandbox — 页面与样式（几何构成方向定稿版）。
 
-设计令牌与 dir-3 一致：近黑底 / 暖白字 / 朱红 / 青 / 48px 网格 / 3px 分隔 / 零圆角。
+视觉正本为 B「Agent 现场」（2026-11-30 整稿）：近黑底 / 暖白字 / 朱红 / 青；无网格墙纸。字体经 /static/fonts 提供，不引用本机 /usr/share/fonts。
 """
 
 import i18n
@@ -9,16 +9,18 @@ import i18n
 CSS = r"""
 :root{
   --paper:#121110; --ink:#EFE9DA; --red:#E4351E; --teal:#45B5A8; --dim:#B4AB96;
-  --grid:rgba(239,233,218,.03); --line:rgba(239,233,218,.22);
-  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
-  --sans:"Archivo",-apple-system,"Segoe UI","Helvetica Neue",Arial,sans-serif;
+  --mute:#7A7468; --line:#2A2824; --line-2:#3A3732; --panel:#161513;
+  --mono:"IBM Plex Mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --sans:"Archivo","PingFang SC","Hiragino Sans GB","Noto Sans SC","Microsoft YaHei","Heiti SC",-apple-system,"Segoe UI","Helvetica Neue",Arial,sans-serif;
+  --serif:"Noto Serif SC","Songti SC","STSong","SimSun","Noto Serif CJK SC",serif;
 }
+@font-face{font-family:"Archivo";src:url("__CS_BASE__/static/fonts/archivo-latin.woff") format("woff");font-weight:100 900;font-style:normal;font-display:swap}
+@font-face{font-family:"IBM Plex Mono";src:url("__CS_BASE__/static/fonts/ibm-plex-mono-regular.woff") format("woff");font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:"IBM Plex Mono";src:url("__CS_BASE__/static/fonts/ibm-plex-mono-medium.woff") format("woff");font-weight:500;font-style:normal;font-display:swap}
 *{box-sizing:border-box}
-html{-webkit-text-size-adjust:100%}
-body{margin:0;color:var(--ink);font:400 15px/1.6 var(--sans);background-color:var(--paper);
-  background-image:linear-gradient(to right,var(--grid) 1px,transparent 1px),
-                   linear-gradient(to bottom,var(--grid) 1px,transparent 1px);
-  background-size:48px 48px}
+html{-webkit-text-size-adjust:100%;line-break:strict}
+body{margin:0;color:var(--ink);font:400 15px/1.6 var(--sans);background:var(--paper)}
+.phrase{white-space:nowrap}
 a{color:var(--ink)}
 .frame{max-width:1280px;margin:0 auto;padding:0 28px}
 .rule{border-top:3px solid var(--ink);margin:0}
@@ -27,19 +29,20 @@ a{color:var(--ink)}
 .bad{color:var(--red)} .good{color:var(--teal)}
 
 /* top bar */
-.top{display:flex;align-items:stretch;border-bottom:3px solid var(--ink)}
-.top .name{flex:1;display:flex;align-items:center;gap:12px;
-  padding:18px 0 16px 28px;min-height:44px;color:var(--ink);text-decoration:none}
-.top .name .mark{width:36px;height:36px;flex:0 0 36px;display:block}
+.top{display:flex;align-items:center;justify-content:space-between;height:72px;padding:0 56px;
+  border-bottom:1px solid var(--line)}
+.top .name{display:flex;align-items:center;gap:12px;color:var(--ink);text-decoration:none}
+.top .name .mark{width:28px;height:28px;flex:0 0 28px;display:block}
 .top .name .brand{display:block;min-width:0}
-.top .name b{display:block;font-size:16px;letter-spacing:-.01em}
-.top .name .tagline{font:400 14px/1.8 var(--mono);color:var(--dim);display:block}
-.top .acts{display:flex;align-items:stretch}
+.top .name b{display:block;font-family:"Archivo",var(--sans);font-weight:500;font-size:15px;letter-spacing:.02em}
+.top .name .tagline{display:none}
+.top .acts{display:flex;align-items:center;gap:8px}
 .top .acts a,.top .acts button{display:flex;align-items:center;background:none;border:0;
-  border-left:3px solid var(--ink);color:var(--ink);font:600 14px/1 var(--sans);
-  padding:0 18px;cursor:pointer;text-decoration:none}
-.top .acts a:hover,.top .acts button:hover{background:rgba(239,233,218,.08)}
-.top .sq{width:72px;border-left:3px solid var(--ink);background:var(--red)}
+  color:var(--dim);font:400 13px/1 var(--sans);
+  padding:0 12px;cursor:pointer;text-decoration:none;height:72px}
+.top .acts a:hover,.top .acts button:hover{color:var(--ink)}
+.top .acts a.current,.top .acts button.current{color:var(--ink)}
+.top .sq{display:none}
 
 /* hero */
 .hero{position:relative;padding:54px 0 40px;overflow:hidden}
@@ -122,7 +125,7 @@ a{color:var(--ink)}
 .gap-item{border-bottom:1px solid var(--line);padding:12px 0}
 .gap-item summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;gap:12px;align-items:baseline}
 .gap-item summary::-webkit-details-marker{display:none}
-.st-has{color:var(--teal)}
+.st-has{color:var(--ink)}
 .st-weak{color:var(--ink)}
 .st-gap{color:var(--red)}
 .powers{display:flex;flex-wrap:wrap;gap:12px;margin:0 0 16px}
@@ -444,6 +447,86 @@ html[lang="zh-Hans"] body,html[lang="ja"] body,html[lang="ko"] body{
 .invite-gate pre.invite-snippet{margin:12px 0;padding:14px 16px;border:1px solid var(--line);
   font:400 12px/1.55 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;
   max-height:280px;overflow:auto;background:rgba(239,233,218,.04)}
+
+/* —— B Agent 现场 —— */
+.browse{display:inline-block;margin-top:14px;font-size:13px;color:var(--ink);border-bottom:1px solid var(--line-2);text-decoration:none;line-height:1.4;background:none;padding:0;cursor:pointer;font-family:inherit}
+.split{display:grid;grid-template-columns:1fr 1fr;min-height:calc(100vh - 72px)}
+.split>.col{padding:40px 56px 36px;min-width:0}
+.split>.col-session{background:var(--panel);border-left:1px solid var(--line);padding:40px 48px 36px;display:flex;flex-direction:column}
+.kicker{font-family:"Archivo",var(--sans);font-size:11px;font-weight:500;letter-spacing:.08em;color:var(--mute);margin:0 0 18px}
+.split h1{margin:0;font-family:var(--sans);font-weight:500;font-size:clamp(32px,4.2vw,44px);line-height:1.18;letter-spacing:-.01em}
+.sub{margin:16px 0 0;font-size:18px;font-weight:500;line-height:1.5;color:var(--ink)}
+.lead{margin:18px 0 0;font-size:14px;line-height:1.7;color:var(--dim);max-width:36em}
+.dont{margin:12px 0 0;font-size:13px;line-height:1.6;color:var(--teal)}
+.session-label{font-family:"Archivo",var(--sans);font-size:11px;font-weight:500;letter-spacing:.08em;color:var(--mute);margin:0 0 16px}
+.session-status{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--dim);margin:0 0 20px}
+.dot{width:6px;height:6px;border-radius:50%;background:var(--mute);flex:none}
+.dot.on{background:var(--teal)}
+.dot.warn{background:var(--red)}
+.well{margin-top:auto;padding-top:24px}
+.meta{margin:10px 0 0;font-size:12px;line-height:1.6;color:var(--mute)}
+button.big{font:500 14px/1 var(--sans);background:var(--red);color:var(--paper);border:1px solid var(--red);padding:0 18px;height:40px;cursor:pointer}
+button.big:hover{background:var(--red);border-color:var(--red);color:var(--paper);filter:brightness(1.05)}
+button.line{background:transparent;color:var(--ink);border:1px solid var(--line-2);font:400 14px/1 var(--sans);padding:0 18px;height:40px;cursor:pointer}
+button.line:hover{background:transparent;color:var(--ink)}
+.field-row{display:flex;gap:10px;align-items:stretch}
+.field-row input{flex:1;height:40px;background:var(--paper);border:1px solid var(--line-2);padding:0 12px;font-family:var(--mono);font-size:13px;color:var(--ink)}
+.agent-block{margin-top:28px;padding-top:24px;border-top:1px solid var(--line)}
+.agent-block h2{margin:0 0 8px;font-size:13px;font-weight:500;color:var(--ink)}
+pre.invite-snippet,.snippet-box pre,pre.quote{margin:0 0 12px;max-height:220px;overflow:auto;background:var(--paper);border:1px solid var(--line);padding:12px 14px;font-family:var(--mono);font-size:11px;line-height:1.55;color:var(--dim);white-space:pre-wrap}
+h1.serif,h2.serif,.job-title,.page-jobs .job-list a b{font-family:var(--serif);font-weight:500}
+.page-jobs,.page-job{padding:32px 56px 48px}
+.jobs-grid{display:grid;grid-template-columns:380px 1fr;gap:48px;margin-top:22px;align-items:start}
+.page-jobs .job-list{display:block;border-top:0;margin:0;grid-template-columns:none}
+.page-jobs .job-list a{padding:14px 0;border-top:1px solid var(--line);border-right:0;border-bottom:0}
+.page-jobs .job-list a:last-child{border-bottom:1px solid var(--line)}
+.req-table{width:100%;border-collapse:collapse;font-size:12.5px}
+.req-table th{text-align:left;font-weight:500;font-size:11px;color:var(--mute);letter-spacing:.04em;border-bottom:1px solid var(--line-2);padding:0 12px 6px 0;white-space:nowrap}
+.req-table td{padding:6px 12px 6px 0;border-bottom:1px solid var(--line);vertical-align:top}
+.req-table .id,.req-table .w{font-family:var(--mono);font-variant-numeric:tabular-nums;color:var(--dim);white-space:nowrap}
+.req-table .w{text-align:right;padding-right:16px;width:3.2em}
+.req-table .nm{white-space:nowrap}
+.req-table .dim{color:var(--dim)}
+.ruler-head{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:8px;font-size:12px;color:var(--dim)}
+.ruler-head .total{font-family:var(--mono);font-variant-numeric:tabular-nums;color:var(--mute);font-size:11px}
+.claim-empty{border:0;border-top:1px solid var(--line);padding:14px 0;margin:16px 0 0}
+.page-job h1,.page-jobs h1{font-size:36px;margin:0}
+.text-link{background:none;border:0;padding:0;color:var(--mute);font:400 12px/1.4 var(--sans);cursor:pointer}
+.text-link:hover{color:var(--ink)}
+.ws{display:flex;min-height:calc(100vh - 72px);align-items:stretch}
+.ws-rail{width:236px;flex:none;border-right:1px solid var(--line);padding:24px 20px 20px;display:flex;flex-direction:column;min-width:0;overflow:hidden}
+.rail-status{font-size:13px;color:var(--ink);display:flex;align-items:center;gap:8px;margin:0 0 6px}
+.rail-credits{font-size:12px;color:var(--mute);margin:0 0 22px}
+.ws-rail .shapes{display:block;border:0}
+.ws-rail .shapes button{display:grid;grid-template-columns:22px 1fr;gap:8px;align-items:baseline;width:100%;background:none;border:0;border-right:0;padding:8px 0;text-align:left;color:var(--mute);cursor:pointer}
+.ws-rail .shapes button .step{font-family:var(--mono);font-size:11px;color:var(--mute);padding:0}
+.ws-rail .shapes button b{font-size:13px;font-weight:400;color:inherit}
+.ws-rail .shapes button small{display:none}
+.ws-rail .shapes button[aria-selected=true]{background:none;color:var(--ink)}
+.ws-rail .shapes button[aria-selected=true] .step{color:var(--red)}
+.ws-rail .shapes button[aria-selected=true] b{color:var(--ink)}
+.ws-rail .shapes button .tag{font-size:11px;color:var(--mute);letter-spacing:.04em;margin-left:6px;font-weight:400}
+.drawer{margin-top:auto;border-top:1px solid var(--line);padding-top:12px}
+.drawer summary{list-style:none;font-size:13px;color:var(--dim);cursor:pointer}
+.drawer summary::-webkit-details-marker{display:none}
+.drawer:not([open]) > *:not(summary){display:none}
+.ws-rail .shapes.more{padding-top:8px}
+.ws-main{flex:1;min-width:0;padding:28px 40px 48px 44px}
+.ws-main .powers{display:flex;gap:20px;margin:0 0 22px}
+.ws-main>.stagehead{display:none}
+.code-block{margin:16px 0 0;padding:16px 18px;background:var(--panel);border:1px solid var(--line)}
+.code-block .code{font-family:var(--mono);font-size:20px;letter-spacing:.04em;color:var(--ink);margin:0 0 8px}
+.code-kicker{font-family:"Archivo",var(--sans);font-size:11px;font-weight:500;letter-spacing:.08em;color:var(--mute);margin:0 0 10px}
+.err-box{margin:0 0 14px;padding-left:12px;border-left:2px solid var(--red);font-size:14px;line-height:1.75;color:var(--ink)}
+@media(max-width:900px){
+  .split{grid-template-columns:1fr}
+  .split>.col-session{border-left:0;border-top:1px solid var(--line)}
+  .jobs-grid{grid-template-columns:1fr}
+  .ws{flex-direction:column}
+  .ws-rail{width:auto;border-right:0;border-bottom:1px solid var(--line)}
+  .top{padding:0 24px}
+  .split>.col,.page-jobs,.page-job{padding-left:24px;padding-right:24px}
+}
 """
 
 BASE_JS = r"""
@@ -718,18 +801,19 @@ def _top(logged_in: bool, credits: int = 0, name: str = "", preview: bool = Fals
     elif invite_gate:
         right = ""
     else:
-        right = (
-            f'<a href="{href("/login")}" data-i18n="sign_in">Sign in</a>'
-            f'<a class="get20" href="{href("/register")}" data-i18n="get_20">Get 20 credits</a>'
+        right = f'<a href="{href("/login")}" data-i18n="sign_in">Sign in</a>'
+    if logged_in:
+        right = right.replace(
+            f'<a href="{href("/workspace")}" data-i18n="workspace">Workspace</a>',
+            f'<a class="current" href="{href("/workspace")}" data-i18n="workspace">Workspace</a>',
+            1,
         )
     return f"""<div class="top">
   <a class="name" href="{href("/")}" aria-label="Career Sandbox">
-    <img class="mark" src="{href("/static/mark.svg")}" width="36" height="36" alt="">
-    <span class="brand"><b>Career Sandbox</b>
-    <span class="tagline" data-i18n="tagline">work samples, not keywords</span></span>
+    <img class="mark" src="{href("/static/mark.svg")}" width="28" height="28" alt="">
+    <span class="brand"><b>Career Sandbox</b></span>
   </a>
   <div class="acts">{_langs()}{right}</div>
-  <div class="sq"></div>
 </div>"""
 
 
@@ -748,7 +832,7 @@ def page(title: str, body: str, logged_in: bool = False, name: str = "", extra_j
 <title>{esc_attr(title)}</title>
 <link rel="icon" type="image/svg+xml" href="{href("/static/mark.svg")}">
 <link rel="apple-touch-icon" href="{href("/static/apple-touch-icon.png")}">
-<style>{CSS}</style>
+<style>{CSS.replace('__CS_BASE__', BASE or '')}</style>
 <script>
 (function(){{var k='cs_lang',v=null;
 try{{v=localStorage.getItem(k);}}catch(e){{}}
@@ -788,37 +872,28 @@ def invite_gate_body() -> str:
     import access_invites
     snippet = esc_attr(access_invites.agent_snippet())
     return f"""
-<div class="frame">
-  <div class="hero-dialog">
-    <div class="dialog invite-gate">
-      <div class="dialog-head">
-        <div class="dialog-geo" aria-hidden="true"><div class="c"></div><div class="bite"></div></div>
-        <h1 data-i18n="invite_h">邀请测试</h1>
-      </div>
-      <div class="dialog-log">
-        <div class="bubble">
-          <p data-i18n="invite_p">本站目前仅向获邀测试者开放。输入邀请码，或把下面的代码复制给你自己的 agent。</p>
-        </div>
-      </div>
-      <div class="invite-fields">
-        <label for="invite-code" data-i18n="invite_access_label">测试邀请码</label>
-        <div class="mono-input">
-          <input type="text" id="invite-code" autocomplete="off" spellcheck="false"
-                 data-i18n-placeholder="invite_ph" placeholder="CS-INVITE-…">
-          <button class="big" type="button" id="invite-go" data-i18n="invite_enter">进入</button>
-        </div>
-      </div>
-      <div class="invite-agent">
-        <h2 data-i18n="invite_agent_h">解读：复制给自己的 agent</h2>
-        <p class="note" data-i18n="invite_agent_p">你的 agent 会在需要时向你索取邀请码，向服务器申请挑战、自行生成令牌并完成匹配。成功后会得到一个链接，请在浏览器中打开以进入。</p>
-        <pre class="invite-snippet" id="invite-snippet">{snippet}</pre>
-        <div class="row"><button class="line" type="button" id="invite-copy" data-i18n="invite_copy">复制代码</button></div>
-      </div>
+<div class="split">
+  <div class="col">
+    <h1 data-i18n="invite_h">邀请测试</h1>
+    <p class="sub" data-i18n="invite_p">本站目前仅向获邀测试者开放。输入邀请码，或把下面的代码复制给你自己的 agent。</p>
+    <p class="lead" data-i18n="invite_after">通过后进入当前首页。预览仍然免密，不用再注册。</p>
+  </div>
+  <div class="col-session">
+    <p class="session-label" data-i18n="invite_access_label">测试邀请码</p>
+    <div class="field-row">
+      <input type="text" id="invite-code" autocomplete="off" spellcheck="false"
+             data-i18n-placeholder="invite_ph" placeholder="CS-INVITE-…" aria-label="测试邀请码">
+      <button class="big" type="button" id="invite-go" data-i18n="invite_enter">进入</button>
+    </div>
+    <div class="agent-block">
+      <h2 data-i18n="invite_agent_h">解读：复制给自己的 agent</h2>
+      <p class="lead" data-i18n="invite_agent_p">这段代码会向本站申请一次挑战，用发起人已绑定的一次性代码计算匹配值，成功后打开返回的 grant_url。使用发起人签发的已绑定一次性代码；不要让候选人在聊天里贴邀请码。</p>
+      <pre class="invite-snippet" id="invite-snippet">{snippet}</pre>
+      <button class="line" type="button" id="invite-copy" data-i18n="invite_copy">复制代码</button>
     </div>
   </div>
 </div>
 """
-
 
 INVITE_JS = r"""
 (function(){
@@ -886,72 +961,26 @@ def _logo_items() -> str:
 
 def landing_body() -> str:
     return f"""
-<div class="frame">
-  <section class="hero-dialog" aria-labelledby="hero-slogan">
-    <div class="dialog">
-      <div class="dialog-head">
-        <div class="dialog-geo" aria-hidden="true"><div class="c"></div><div class="bite"></div></div>
-        <h1 id="hero-slogan" data-i18n="hero_slogan">整理证据，对着标准岗位练习</h1>
-      </div>
-      <div class="dialog-log">
-        <div class="bubble">
-          <b data-i18n="hero_role_product">做什么</b>
-          <p data-i18n="hero_q">你的 agent 根据你授权的材料整理证据，对照平台定义的标准岗位做模拟练习。平台负责规则、考场和裁判。</p>
-        </div>
-        <div class="bubble agent">
-          <b data-i18n="hero_role_not">不做什么</b>
-          <p data-i18n="hero_a">不替你投递，也不编造经历。</p>
-        </div>
-      </div>
-      <div class="dialog-cta">
-        <button class="big" type="button" id="hero-setup" data-i18n="hero_setup_cta">复制设置码给自己的 agent</button>
-        <button class="line" type="button" id="hero-browse" data-i18n="hero_browse_jobs">看看这个岗位需要什么</button>
-        <span class="note" data-i18n="hero_cta_note">预览免密进入，不用注册。</span>
-        <a class="quiet" href="{href('/workspace')}" id="hero-enter-link" data-i18n="hero_preview_link">免密进入工作台</a>
-      </div>
+<div class="split">
+  <div class="col">
+    <p class="kicker phrase" data-i18n="hero_cta_note">预览免密进入，不用注册。</p>
+    <h1 id="hero-slogan"><span class="phrase" data-i18n="hero_slogan_l1">整理证据，</span><br><span class="phrase" data-i18n="hero_slogan_l2">对着标准岗位练习</span></h1>
+    <p class="sub phrase" data-i18n="hero_sub">你的 agent 来做，你来授权和决定</p>
+    <p class="lead" data-i18n="hero_q">你的 agent 根据你授权的材料整理证据，对照平台定义的标准岗位做模拟练习。平台负责规则、考场和裁判。</p>
+    <p class="dont" data-i18n="hero_a">不替你投递，也不编造经历。</p>
+    <p class="lead" data-i18n="hero_jobs_pointer">四个标准岗位共用同一套证据要求，可在目录里逐条查看。</p>
+    <a class="browse" href="{href('/jobs')}" id="hero-browse"><span class="phrase" data-i18n="hero_browse_jobs">看看这个岗位需要什么</span></a>
+  </div>
+  <div class="col-session">
+    <p class="session-label" data-i18n="session_label">现场</p>
+    <div class="session-status"><span class="dot"></span><span data-i18n="session_idle">还没有连接你的 agent</span></div>
+    <p class="lead" data-i18n="setup_empty">把一次性设置码交给你自己的 agent。它会前来连接。平台不会改用托管的 agent。</p>
+    <div class="well">
+      <button class="big" type="button" id="hero-setup" data-i18n="hero_setup_cta">复制设置码给自己的 agent</button>
     </div>
-  </section>
-  <div class="stagehead"><h2 data-i18n="land_steps_h">你的 agent 来做，你来授权和决定</h2>
-    <span class="k" data-i18n-html="how_k_new">证据整理与模拟练习<br>平台做裁判</span></div>
-  <div class="land-steps">
-    <div><span class="step">01</span><h3 data-i18n="land_s1">唤醒你的 agent</h3><p data-i18n="land_s1p">复制一次性设置码，粘贴给你自己的 agent。</p></div>
-    <div><span class="step">02</span><h3 data-i18n="land_s2">选择标准岗位</h3><p data-i18n="land_s2p">岗位由平台定义。企业只能认领，不能改要求。</p></div>
-    <div><span class="step">03</span><h3 data-i18n="land_s3">建立档案</h3><p data-i18n="land_s3p">档案是证据集合。没有依据的内容不会被写成经历。</p></div>
-    <div><span class="step">04</span><h3 data-i18n="land_s4">查看差距报告</h3><p data-i18n="land_s4p">平台对照 8 项证据要求，指出有证据、弱证据和缺口。</p></div>
   </div>
 </div>
-<div class="frame">
-<div class="stagehead"><h2 data-i18n="credits_h">Credits.</h2><span class="k" data-i18n-html="credits_k">preview entry is unlimited<br>accounts are metered</span></div>
-  <div class="pricegrid">
-    <div>
-      <h3 data-i18n="plan_start">Start</h3>
-      <div class="amount" data-i18n="plan_start_amt">free</div>
-      <p class="note" data-i18n="plan_start_note">Preview entry has unlimited credits</p>
-      <ul><li data-i18n="plan_start_1">Enter the workspace without a password</li><li data-i18n="plan_start_2">About 6 resume evaluations</li><li data-i18n="plan_start_3">Public credential page</li></ul>
-      <button class="big" type="button" id="plan-enter" data-i18n="preview_enter">Enter without a password</button>
-    </div>
-    <div>
-      <h3 data-i18n="plan_pack">Credit pack</h3>
-      <div class="amount" data-i18n-html="plan_pack_amt">60<small> credits</small></div>
-      <p class="note" data-i18n="plan_pack_note">one-off, no subscription</p>
-      <ul><li data-i18n="plan_pack_1">About 20 resume evaluations</li><li data-i18n="plan_pack_2">Or 10 pressure rounds</li><li data-i18n="plan_pack_3">Never expires</li></ul>
-      <button class="big" data-plan="pack" id="buy-pack" data-i18n="buy_pack">Buy pack</button>
-    </div>
-    <div>
-      <h3 data-i18n="plan_pass">Season pass</h3>
-      <div class="amount" data-i18n-html="plan_pass_amt">400<small> credits</small></div>
-      <p class="note" data-i18n="plan_pass_note">for one recruiting season</p>
-      <ul><li data-i18n="plan_pass_1">Everything above</li><li data-i18n="plan_pass_2">Enough for a full search</li><li data-i18n="plan_pass_3">Priority on new rounds</li></ul>
-      <button class="big" data-plan="pass" id="buy-pass" data-i18n="buy_pass">Buy pass</button>
-    </div>
-  </div>
-  <div style="padding:26px 0 60px">
-    <p class="note" id="paynote" data-i18n="paynote_off">Payments switch on once the store is connected. Invite codes can be redeemed in the workspace.</p>
-  </div>
-</div>
-<footer data-i18n="landing_footer">No invented employers, no partnership wall · a failed call is not charged</footer>
 """
-
 
 LANDING_JS = r"""
 async function enterWorkspace(btn){
@@ -978,17 +1007,8 @@ async function enterThen(path, btn, resetKey){
     if(btn){btn.disabled=false;setT(btn,resetKey);}
   }
 }
-const heroEnter=$('#hero-enter');
-if(heroEnter)heroEnter.onclick=()=>enterWorkspace(heroEnter);
-const heroEnterLink=$('#hero-enter-link');
-if(heroEnterLink)heroEnterLink.onclick=function(ev){
-  ev.preventDefault();
-  enterThen('/workspace', null, 'hero_preview_link');
-};
 const heroSetup=$('#hero-setup');
 if(heroSetup)heroSetup.onclick=()=>enterThen('/workspace?setup=1', heroSetup, 'hero_setup_cta');
-const heroBrowse=$('#hero-browse');
-if(heroBrowse)heroBrowse.onclick=()=>go('/jobs');
 const planEnter=$('#plan-enter');
 if(planEnter)planEnter.onclick=()=>enterWorkspace(planEnter);
 
@@ -1001,8 +1021,8 @@ async function buy(plan){
     toast(e.message);
   }
 }
-$('#buy-pack').onclick=()=>buy('pack');
-$('#buy-pass').onclick=()=>buy('pass');
+if($('#buy-pack'))$('#buy-pack').onclick=()=>buy('pack');
+if($('#buy-pass'))$('#buy-pass').onclick=()=>buy('pass');
 
 (async()=>{
   try{
@@ -1020,87 +1040,104 @@ def jobs_index_body() -> str:
     data = standard_jobs.list_jobs("zh")
     cards = []
     for job in data["jobs"]:
+        blurb = job.get("blurb") or ""
+        # Distinctive first sentence only; shared requirements are stated once.
+        if "。" in blurb:
+            blurb = blurb.split("。", 1)[0] + "。"
         cards.append(
             f'<a href="{href("/jobs/" + job["id"])}" data-job-id="{esc_attr(job["id"])}">'
-            f'<b data-job-title>{esc_attr(job["title"])}</b>'
-            f'<span data-job-blurb>{esc_attr(job["blurb"])}</span></a>'
+            f'<b data-job-title class="phrase">{esc_attr(job["title"])}</b>'
+            f'<span data-job-blurb>{esc_attr(blurb)}</span></a>'
         )
     reqs = []
     for r in data["evidence_requirements"]:
         reqs.append(
-            "<tr data-req-id=\"%s\"><td>%s</td><td class=\"w\">%s</td>"
-            "<td data-req-name>%s</td><td data-req-criterion>%s</td></tr>" % (
+            "<tr data-req-id=\"%s\"><td class=\"id\">%s</td><td class=\"w\">%s</td>"
+            "<td class=\"nm\" data-req-name>%s</td><td class=\"dim\" data-req-criterion>%s</td></tr>" % (
                 esc_attr(r["id"]), esc_attr(r["id"]), esc_attr(str(r["weight"])),
                 esc_attr(r["name"]), esc_attr(r["criterion"]),
             )
         )
+    total = int(data.get("evidence_weight_total") or sum(int(r["weight"]) for r in data["evidence_requirements"]))
     return f"""
-<div class="frame">
-  <div class="stagehead">
-    <h2 data-i18n="jobs_h">标准岗位</h2>
-    <span class="k" data-i18n="jobs_family">软件工程</span>
+<div class="page-jobs">
+  <p class="kicker" data-i18n="jobs_family">软件工程</p>
+  <h1 class="serif" data-i18n="jobs_h">标准岗位</h1>
+  <p class="lead" data-i18n="jobs_lead">选择一个标准岗位。标准岗位由平台统一定义，企业只能认领，不能修改要求。</p>
+  <p class="meta"><span class="phrase" data-i18n="jobs_browse_note">只看标准岗位，不必建档。</span> <span data-i18n="jobs_claims_empty">目前还没有企业认领，标准岗位仍然可以使用</span></p>
+  <div class="jobs-grid">
+    <div class="job-list" id="job-list">{"".join(cards)}</div>
+    <div>
+      <div class="ruler-head">
+        <span data-i18n="jobs_reqs_h">证据要求</span>
+        <span class="total phrase" data-i18n="jobs_total" data-i18n-vars='{{"n":{total}}}'>权重合计 {total}</span>
+      </div>
+      <table class="req-table" id="req-table">
+        <thead><tr>
+          <th data-i18n="jobs_id">编号</th>
+          <th class="w" data-i18n="jobs_weight">权重</th>
+          <th data-i18n="jobs_ability">能力</th>
+          <th data-i18n="jobs_criterion">判定标准</th>
+        </tr></thead>
+        <tbody>{"".join(reqs)}</tbody>
+      </table>
+    </div>
   </div>
-  <p data-i18n="jobs_lead">选择一个标准岗位。标准岗位由平台统一定义，企业只能认领，不能修改要求。</p>
-  <p class="note" data-i18n="jobs_browse_note">只看标准岗位，不必建档。</p>
-  <div class="job-list" id="job-list">{"".join(cards)}</div>
-  <h3 data-i18n="jobs_reqs_h">证据要求</h3>
-  <table class="req-table" id="req-table">
-    <thead><tr>
-      <th>ID</th>
-      <th data-i18n="jobs_weight">权重</th>
-      <th></th>
-      <th data-i18n="jobs_criterion">判定标准</th>
-    </tr></thead>
-    <tbody>{"".join(reqs)}</tbody>
-  </table>
 </div>
-<footer data-i18n="jobs_browse_note">只看标准岗位，不必建档。</footer>
 """
 
 
 def job_detail_body(job: dict) -> str:
     req_rows = []
     for r in job.get("evidence_requirements") or []:
-        accepted = "、".join(r.get("accepted") or [])
         req_rows.append(
-            "<tr data-req-id=\"%s\"><td>%s</td><td class=\"w\">%s</td>"
-            "<td data-req-name>%s</td><td data-req-criterion>%s</td>"
-            "<td data-req-accepted>%s</td></tr>" % (
+            "<tr data-req-id=\"%s\"><td class=\"id\">%s</td><td class=\"w\">%s</td>"
+            "<td class=\"nm\" data-req-name>%s</td><td class=\"dim\" data-req-criterion>%s</td></tr>" % (
                 esc_attr(r["id"]), esc_attr(r["id"]), esc_attr(str(r["weight"])),
-                esc_attr(r["name"]), esc_attr(r["criterion"]), esc_attr(accepted),
+                esc_attr(r["name"]), esc_attr(r["criterion"]),
             )
         )
     methods = []
     for m in job.get("assessment_methods") or []:
         covers = ", ".join(m.get("covers") or [])
         methods.append(f"<li><b data-method-name>{esc_attr(m['name'])}</b> · {esc_attr(covers)}</li>")
-    claims = job.get("claimed_companies") or {}
+    blurb = job.get("blurb") or ""
+    if "。" in blurb:
+        blurb = blurb.split("。", 1)[0] + "。"
+    reqs = job.get("evidence_requirements") or []
+    total = int(job.get("evidence_weight_total") or sum(int(r.get("weight") or 0) for r in reqs))
     return f"""
-<div class="frame">
-  <div class="stagehead">
-    <h2 data-job-title>{esc_attr(job.get("title") or "")}</h2>
-    <span class="k"><a href="{href("/jobs")}" data-i18n="jobs_back">全部标准岗位</a></span>
-  </div>
-  <p class="note" data-job-family>{esc_attr(job.get("family") or "")}</p>
-  <p data-job-blurb>{esc_attr(job.get("blurb") or "")}</p>
-  <h3 data-i18n="jobs_levels">适用级别</h3>
-  <p data-job-levels>{esc_attr(job.get("levels") or "")}</p>
-  <h3 data-i18n="jobs_methods">常见的评估方式</h3>
-  <ul class="exam-reqs" id="job-methods">{"".join(methods)}</ul>
-  <h3 data-i18n="jobs_reqs_h">证据要求</h3>
-  <table class="req-table">
-    <thead><tr>
-      <th>ID</th>
-      <th data-i18n="jobs_weight">权重</th>
-      <th></th>
-      <th data-i18n="jobs_criterion">判定标准</th>
-      <th data-i18n="jobs_accepted">可接受证据</th>
-    </tr></thead>
-    <tbody>{"".join(req_rows)}</tbody>
-  </table>
-  <h3 data-i18n="jobs_claims_h">已认领此岗位的企业（认领不代表正在招聘）</h3>
-  <div class="claim-empty">
-    <p data-i18n="jobs_claims_empty">目前还没有企业认领，标准岗位仍然可以使用</p>
+<div class="page-job">
+  <p class="meta"><a href="{href("/jobs")}" data-i18n="jobs_back">全部标准岗位</a></p>
+  <div class="jobs-grid" style="grid-template-columns:300px 1fr;gap:36px">
+    <div>
+      <h1 class="serif job-title phrase" data-job-title>{esc_attr(job.get("title") or "")}</h1>
+      <p class="meta" data-job-family>{esc_attr(job.get("family") or "")}</p>
+      <p class="lead" data-job-blurb>{esc_attr(blurb)}</p>
+      <h3 data-i18n="jobs_levels">适用级别</h3>
+      <p class="lead" data-job-levels>{esc_attr(job.get("levels") or "")}</p>
+      <h3 data-i18n="jobs_methods">常见的评估方式</h3>
+      <ul class="exam-reqs" id="job-methods">{"".join(methods)}</ul>
+      <div class="claim-empty">
+        <h3 data-i18n="jobs_claims_h">已认领此岗位的企业（认领不代表正在招聘）</h3>
+        <p data-i18n="jobs_claims_empty">目前还没有企业认领，标准岗位仍然可以使用</p>
+      </div>
+    </div>
+    <div>
+      <div class="ruler-head">
+        <span data-i18n="jobs_reqs_h">证据要求</span>
+        <span class="total phrase" data-i18n="jobs_total" data-i18n-vars='{{"n":{total}}}'>权重合计 {total}</span>
+      </div>
+      <table class="req-table">
+        <thead><tr>
+          <th data-i18n="jobs_id">编号</th>
+          <th class="w" data-i18n="jobs_weight">权重</th>
+          <th data-i18n="jobs_ability">能力</th>
+          <th data-i18n="jobs_criterion">判定标准</th>
+        </tr></thead>
+        <tbody>{"".join(req_rows)}</tbody>
+      </table>
+    </div>
   </div>
 </div>
 """
@@ -1120,7 +1157,7 @@ JOBS_JS = r"""
       const t=document.querySelector('[data-job-title]');
       if(t)t.textContent=data.title||t.textContent;
       const b=document.querySelector('[data-job-blurb]');
-      if(b)b.textContent=data.blurb||b.textContent;
+      if(b){const x=data.blurb||b.textContent;b.textContent=(x&&x.indexOf('。')>=0)?x.split('。')[0]+'。':x;}
       const f=document.querySelector('[data-job-family]');
       if(f)f.textContent=data.family||f.textContent;
       const l=document.querySelector('[data-job-levels]');
@@ -1141,7 +1178,7 @@ JOBS_JS = r"""
         const a=document.querySelector('a[data-job-id="'+job.id+'"]');
         if(!a)return;
         const t=a.querySelector('[data-job-title]'); if(t)t.textContent=job.title;
-        const b=a.querySelector('[data-job-blurb]'); if(b)b.textContent=job.blurb;
+        const b=a.querySelector('[data-job-blurb]'); if(b){const x=job.blurb||'';b.textContent=(x.indexOf('。')>=0)?x.split('。')[0]+'。':x;}
       });
       (data.evidence_requirements||[]).forEach(req=>{
         const row=document.querySelector('tr[data-req-id="'+req.id+'"]');
@@ -1157,10 +1194,46 @@ JOBS_JS = r"""
 
 # ---------------------------------------------------------------- workspace
 WORKSPACE_BODY = """
-<div class="frame">
-  <div class="stagehead">
-    <h2 data-i18n="workspace">Workspace</h2>
-    <span class="status" id="credits" data-i18n="credits_n" data-i18n-vars='{"n":20}'>20 credits</span>
+<div class="ws">
+  <aside class="ws-rail">
+    <div class="rail-status"><span class="dot" id="ws-dot"></span><span id="ws-status"></span></div>
+    <p class="rail-credits" id="credits" data-i18n="credits_n" data-i18n-vars='{"n":20}'>20 credits</p>
+    <div class="shapes" id="shapes-main">
+      <button type="button" data-tab="setup" aria-selected="true">
+        <span class="step">01</span>
+        <span><b class="phrase" data-i18n="tab_setup">唤醒 agent</b><small data-i18n="tab_setup_s">一次性设置码，确认授权</small></span></button>
+      <button type="button" data-tab="jobs" aria-selected="false">
+        <span class="step">02</span>
+        <span><b class="phrase" data-i18n="tab_jobs">标准岗位</b><small data-i18n="tab_jobs_s">平台定义，企业只能认领</small></span></button>
+      <button type="button" data-tab="archive" aria-selected="false">
+        <span class="step">03</span>
+        <span><b class="phrase" data-i18n="tab_archive">档案构建</b><small data-i18n="tab_archive_s">v0.1 · evidence set, hand to your agent</small></span></button>
+      <button type="button" data-tab="gap" aria-selected="false">
+        <span class="step">04</span>
+        <span><b class="phrase" data-i18n="tab_gap">差距报告</b><small data-i18n="tab_gap_s">平台对照，不是 agent 另行评分</small></span></button>
+      <button type="button" data-tab="exam" aria-selected="false">
+        <span class="step">05</span>
+        <span><b class="phrase" data-i18n="tab_exam">协议考场</b><span class="tag phrase">后续</span><small data-i18n="tab_exam_s">v0.1</small></span></button>
+    </div>
+    <details class="drawer">
+      <summary><span class="phrase" data-i18n="tab_other">其他工具</span></summary>
+      <div class="shapes more" id="shapes-more">
+        <button type="button" data-tab="sniper" aria-selected="false">
+          <span class="step">—</span>
+          <span><b data-i18n="tab_sniper">简历狙击</b><small data-i18n="tab_sniper_s">3 credits</small></span></button>
+        <button type="button" data-tab="mock" aria-selected="false">
+          <span class="step">—</span>
+          <span><b data-i18n="tab_mock">高压轮</b><small data-i18n="tab_mock_s">2 credits</small></span></button>
+        <button type="button" data-tab="sample" aria-selected="false">
+          <span class="step">—</span>
+          <span><b data-i18n="tab_sample">限时样本</b><small data-i18n="tab_sample_s">3 + 5 credits</small></span></button>
+      </div>
+    </details>
+  </aside>
+  <div class="ws-main">
+  <div class="powers" id="powers-bar">
+    <button class="text-link" type="button" id="power-revoke" data-i18n="setup_revoke">收回 agent 的读取权限</button>
+    <button class="text-link" type="button" id="power-log" data-i18n="setup_log">agent 做了什么</button>
   </div>
   <details class="invite-row" id="invite-row">
     <summary data-i18n="invite_code">Invite code</summary>
@@ -1186,53 +1259,26 @@ WORKSPACE_BODY = """
       </div>
     </div>
   </div>
-  <div class="powers" id="powers-bar">
-    <button class="line" type="button" id="power-revoke" data-i18n="setup_revoke">收回 agent 的读取权限</button>
-    <button class="line" type="button" id="power-log" data-i18n="setup_log">agent 做了什么</button>
-  </div>
-  <div class="shapes" id="shapes-main">
-    <button type="button" data-tab="setup" aria-selected="true">
-      <span class="step">01</span>
-      <span><b data-i18n="tab_setup">唤醒 agent</b><small data-i18n="tab_setup_s">一次性设置码，确认授权</small></span></button>
-    <button type="button" data-tab="jobs" aria-selected="false">
-      <span class="step">02</span>
-      <span><b data-i18n="tab_jobs">标准岗位</b><small data-i18n="tab_jobs_s">平台定义，企业只能认领</small></span></button>
-    <button type="button" data-tab="archive" aria-selected="false">
-      <span class="step">03</span>
-      <span><b data-i18n="tab_archive">Archive</b><small data-i18n="tab_archive_s">v0.1 · evidence set, hand to your agent</small></span></button>
-    <button type="button" data-tab="gap" aria-selected="false">
-      <span class="step">04</span>
-      <span><b data-i18n="tab_gap">差距报告</b><small data-i18n="tab_gap_s">平台对照，不是 agent 另行评分</small></span></button>
-    <button type="button" data-tab="exam" aria-selected="false">
-      <span class="step">05</span>
-      <span><b data-i18n="tab_exam">Exam hall</b><small data-i18n="tab_exam_s">v0.1 · redeem a code, answer, credential draft</small></span></button>
-  </div>
-  <div class="shapes more" id="shapes-more">
-    <button type="button" data-tab="sniper" aria-selected="false">
-      <span class="step" data-i18n="tab_other">其他工具</span>
-      <span><b data-i18n="tab_sniper">Resume sniper</b><small data-i18n="tab_sniper_s">3 credits · evaluation, gaps, revisions</small></span></button>
-    <button type="button" data-tab="mock" aria-selected="false">
-      <span class="step">—</span>
-      <span><b data-i18n="tab_mock">Pressure round</b><small data-i18n="tab_mock_s">2 credits · mock interview of your agent</small></span></button>
-    <button type="button" data-tab="sample" aria-selected="false">
-      <span class="step">—</span>
-      <span><b data-i18n="tab_sample">Timed sample</b><small data-i18n="tab_sample_s">3 + 5 credits · short task, completeness</small></span></button>
-  </div>
 
-  <div class="panel on" id="p-setup">
+<div class="panel on" id="p-setup">
     <div class="twocol">
       <div>
         <h3 data-i18n="setup_h">唤醒你的 agent</h3>
-        <p data-i18n="setup_p">复制下面这段，粘贴给你的 agent。这段码 30 分钟内有效，只能使用一次。连接成功后立即作废。过期或作废后，可一键重新生成。</p>
         <p class="exam-status" id="setup-status"></p>
+        <p data-i18n="setup_empty" id="setup-empty-copy">把一次性设置码交给你自己的 agent。它会前来连接。平台不会改用托管的 agent。</p>
+        <div class="code-block" id="setup-code-block" hidden>
+          <p class="code-kicker" data-i18n="setup_code_kicker">SETUP CODE · 30 分钟 · 一次性</p>
+          <p class="code" id="setup-code-face"></p>
+          <p class="meta" id="setup-official-copy" data-i18n="setup_p">复制下面这段，粘贴给你的 agent。这段码 30 分钟内有效，只能使用一次。连接成功后立即作废。过期或作废后，可一键重新生成。</p>
+        </div>
         <div class="row" style="margin-top:14px">
-          <button class="big" type="button" id="setup-gen" data-i18n="setup_gen">生成设置码</button>
-          <button class="line" type="button" id="setup-copy" hidden data-i18n="setup_copy">复制设置码</button>
+          <button class="big" type="button" id="setup-gen" data-i18n="setup_gen">复制设置码给自己的 agent</button>
+          <button class="line" type="button" id="setup-copy" hidden data-i18n="setup_copy">复制设置码给自己的 agent</button>
         </div>
         <div class="snippet-box" id="setup-snippet-box" hidden>
           <pre class="quote contract" id="setup-snippet"></pre>
         </div>
-        <p class="note bad" id="setup-error" style="margin-top:12px" hidden></p>
+        <p class="err-box" id="setup-error" style="margin-top:12px" hidden></p>
         <div id="setup-scope" hidden>
           <h3 style="margin-top:22px" data-i18n="setup_scope_h">请确认 agent 可以读取的范围</h3>
           <p class="note" id="setup-intro"></p>
@@ -1251,9 +1297,7 @@ WORKSPACE_BODY = """
         </details>
       </div>
       <div>
-        <div id="setup-empty">
-          <p class="note" data-i18n="setup_empty">还没有设置码。生成一枚，粘贴给你的 agent。</p>
-        </div>
+        <div id="setup-empty"></div>
         <div id="setup-log-box" hidden>
           <h3 data-i18n="setup_log">agent 做了什么</h3>
           <div class="qa" id="setup-events"></div>
@@ -1274,6 +1318,19 @@ WORKSPACE_BODY = """
       <div>
         <p class="exam-status" id="jobs-selected"></p>
         <div id="ws-job-detail"></div>
+        <div class="ruler-head" id="ws-req-head" style="margin-top:18px">
+          <span data-i18n="jobs_reqs_h">证据要求</span>
+          <span class="total phrase" id="ws-req-total"></span>
+        </div>
+        <table class="req-table" id="ws-req-table">
+          <thead><tr>
+            <th data-i18n="jobs_id">编号</th>
+            <th class="w" data-i18n="jobs_weight">权重</th>
+            <th data-i18n="jobs_ability">能力</th>
+            <th data-i18n="jobs_criterion">判定标准</th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
         <div class="claim-empty">
           <p data-i18n="jobs_claims_h">已认领此岗位的企业（认领不代表正在招聘）</p>
           <p data-i18n="jobs_claims_empty">目前还没有企业认领，标准岗位仍然可以使用</p>
@@ -1286,12 +1343,21 @@ WORKSPACE_BODY = """
     <div class="twocol">
       <div>
         <h3 data-i18n="gap_h">差距报告</h3>
-        <p data-i18n="gap_p">按标准岗位的 8 项证据要求，平台对照结果如下（有证据 / 弱证据 / 缺口）。</p>
-        <p class="note" data-i18n="gap_source">这些状态来自平台对照，不是我另行评分。</p>
+        <p class="lead" id="gap-empty-copy" data-i18n="gap_need_archive">还没有对照结果。需要先有已确认的档案，并选择一个标准岗位。</p>
+        <p id="gap-filled-lead" hidden>
+          <span data-i18n="gap_source">这些状态来自平台对照，不是我另行评分。</span>
+        </p>
         <p class="exam-status" id="gap-speech"></p>
+        <div class="ruler-head" id="gap-table-head" hidden>
+          <span data-i18n="gap_h">差距报告</span>
+          <span class="total phrase" id="gap-total"></span>
+        </div>
         <div id="gap-items"></div>
+        <div id="gap-empty-acts" style="margin-top:20px">
+          <button class="big" type="button" id="gap-go-archive" data-i18n="gap_go_archive">去建档</button>
+        </div>
       </div>
-      <div>
+      <div id="gap-plan-col" hidden>
         <h3 data-i18n="gap_plan_h">建议的练习顺序</h3>
         <div id="gap-plan"></div>
         <div class="row" style="margin-top:14px" id="gap-plan-acts" hidden>
@@ -1563,7 +1629,11 @@ WORKSPACE_BODY = """
           <ul class="exam-reqs" id="arch-errors"></ul>
           <p class="exam-status" id="arch-warnings-h" style="margin-top:16px" hidden></p>
           <ul class="exam-reqs" id="arch-warnings"></ul>
-          <p class="note" id="arch-fix" style="margin-top:16px" hidden></p>
+          <p class="err-box" id="arch-fix" style="margin-top:16px" hidden></p>
+          <p class="meta" id="arch-validator-note" hidden data-i18n="arch_validator_note">核对由平台校验器执行。没有改用平台托管的 agent。</p>
+          <div class="row" id="arch-fix-acts" hidden style="margin-top:14px">
+            <button class="big" type="button" id="arch-confirm-fixes" data-i18n="arch_confirm_fixes">确认修正</button>
+          </div>
           <p data-i18n="arch_propose" style="margin-top:16px">以下是 agent 从材料中提取的内容。核对由平台校验器执行。</p>
           <p class="note" data-i18n="arch_hidden_note">隐藏的内容不会出现在公开凭证中，仍可用于不签发公开凭证的练习；练习记录会标注「来自隐藏条目」。若这一场将生成公开凭证，隐藏条目不计入分数，也不出现在公开页。</p>
           <div class="entry-list" id="arch-entries"></div>
@@ -1580,8 +1650,6 @@ WORKSPACE_BODY = """
       </div>
     </div>
   </div>
-</div>
-<hr class="rule">
 <section class="credential" id="credential" style="display:none">
   <div class="inner">
     <div class="score"><div class="c"></div><div class="bite"></div><b id="cred-score">—</b></div>
@@ -1598,6 +1666,8 @@ WORKSPACE_BODY = """
   </div>
 </section>
 <footer data-i18n="ws_footer">Credits are spent per action · a failed call is not charged</footer>
+  </div>
+</div>
 """
 
 WORKSPACE_JS = r"""
@@ -1994,7 +2064,9 @@ $$('.shapes button').forEach(b=>b.onclick=()=>{
   $$('.panel').forEach(p=>p.classList.remove('on'));
   const panel=$('#p-'+b.dataset.tab);
   if(panel)panel.classList.add('on');
-  showJobStrip(['sniper','mock','sample'].indexOf(b.dataset.tab)>=0);
+  const isTool=['sniper','mock','sample'].indexOf(b.dataset.tab)>=0;
+  showJobStrip(isTool);
+  if(isTool){const d=b.closest('details'); if(d)d.open=true;}
   if(window.CS_onExamTab)try{window.CS_onExamTab(b.dataset.tab==='exam');}catch(e){}
   if(b.dataset.tab==='archive'&&window.CS_onArchiveTab)try{window.CS_onArchiveTab();}catch(e){}
   if(b.dataset.tab==='setup'&&window.CS_onSetupTab)try{window.CS_onSetupTab();}catch(e){}
@@ -2749,21 +2821,39 @@ async function seekerApi(method,path,body){
 
 function renderSetup(j){
   setupState=j;
+  const label=(j.status_label||'')+(j.agent_name?(' · '+j.agent_name):'');
   const st=$('#setup-status');
-  if(st)st.textContent=(j.status_label||'')+(j.agent_name?(' · '+j.agent_name):'');
+  if(st)st.textContent=label;
+  const rail=$('#ws-status');
+  if(rail)rail.textContent=label||t('session_idle');
+  const dot=$('#ws-dot');
+  if(dot){
+    dot.classList.toggle('on', !!j.connected);
+    dot.classList.toggle('warn', !!(j.error_message||j.last_error)&&!j.connected);
+  }
   const err=$('#setup-error');
-  const msg=j.error_message||j.last_error||'';
+  let msg=j.last_error||j.error_message||'';
+  if(j.error_message && !(j.last_error && String(j.last_error).indexOf('没有改用')>=0)){
+    msg=j.error_message;
+    if(msg.indexOf('没有改用')<0) msg=(msg.endsWith('。')?msg:msg+'。')+t('setup_fail_tail');
+  }
   if(err){err.hidden=!msg;err.textContent=msg;}
   const box=$('#setup-snippet-box'), pre=$('#setup-snippet'), copy=$('#setup-copy'), gen=$('#setup-gen');
-  if(j.packet){
-    if(pre)pre.textContent=j.packet;
+  const face=$('#setup-code-face'), codeBlock=$('#setup-code-block'), emptyCopy=$('#setup-empty-copy');
+  if(j.packet || j.setup_code){
+    if(pre)pre.textContent=j.packet||j.setup_code||'';
     if(box)box.hidden=false;
     if(copy)copy.hidden=false;
-    if(gen)setT(gen,'setup_regen');
+    if(gen){gen.hidden=true;setT(gen,'setup_regen');}
+    if(face)face.textContent=j.setup_code||'';
+    if(codeBlock)codeBlock.hidden=!j.setup_code;
+    if(emptyCopy)emptyCopy.hidden=true;
   }else{
     if(box)box.hidden=true;
     if(copy)copy.hidden=true;
-    if(gen)setT(gen,'setup_gen');
+    if(gen){gen.hidden=false;setT(gen, msg?'setup_regen':'setup_gen');}
+    if(codeBlock)codeBlock.hidden=true;
+    if(emptyCopy)emptyCopy.hidden=!!msg;
   }
   const scope=$('#setup-scope'), list=$('#setup-scopes'), intro=$('#setup-intro');
   if(scope)scope.hidden=!j.connected;
@@ -2877,12 +2967,20 @@ function renderArchEntries(j){
   const fix=$('#arch-fix');
   if(fix){
     const fs=j.fix_summary;
-    if(fs && (fs.failed_before||fs.fixed)){
+    if(fs && (fs.failed_before||fs.fixed||fs.failed_after)){
       fix.hidden=false;
       setT(fix,'arch_fix_summary',{n:fs.failed_after!=null?fs.failed_after:fs.failed_before||0,m:fs.fixed||0});
     }else{fix.hidden=true;}
+    const note=$('#arch-validator-note'), acts=$('#arch-fix-acts');
+    if(note)note.hidden=fix.hidden;
+    if(acts)acts.hidden=fix.hidden;
   }
 }
+const archConfirm=$('#arch-confirm-fixes');
+if(archConfirm)archConfirm.onclick=()=>{
+  const list=$('#arch-entries')||$('#arch-errors');
+  if(list)list.scrollIntoView({block:'nearest'});
+};
 const archEntries=$('#arch-entries');
 if(archEntries)archEntries.addEventListener('click',async ev=>{
   const btn=ev.target.closest('button[data-act]');
@@ -2939,7 +3037,20 @@ async function loadJobs(){
     const list=$('#ws-job-list');
     const selected=(state.setup&&state.setup.selected_job_id)||'';
     if(list){
-      list.innerHTML=(data.jobs||[]).map(job=>'<a href="#" data-job-id="'+esc(job.id)+'"><b>'+esc(job.title)+'</b><span>'+esc(job.blurb||'')+'</span></a>').join('');
+      list.innerHTML=(data.jobs||[]).map(job=>{
+        let blurb=job.blurb||'';
+        if(blurb.indexOf('。')>=0)blurb=blurb.split('。')[0]+'。';
+        return '<a href="#" data-job-id="'+esc(job.id)+'"><b class="phrase">'+esc(job.title)+'</b><span>'+esc(blurb)+'</span></a>';
+      }).join('');
+    }
+    const reqBody=$('#ws-req-table tbody'), totEl=$('#ws-req-total');
+    const reqs=data.evidence_requirements||[];
+    if(reqBody){
+      reqBody.innerHTML=reqs.map(r=>'<tr data-req-id="'+esc(r.id)+'"><td class="id">'+esc(r.id)+'</td><td class="w">'+esc(String(r.weight))+'</td><td class="nm">'+esc(r.name)+'</td><td class="dim">'+esc(r.criterion||'')+'</td></tr>').join('');
+    }
+    if(totEl){
+      const n=data.evidence_weight_total!=null?data.evidence_weight_total:reqs.reduce((s,r)=>s+(Number(r.weight)||0),0);
+      setT(totEl,'jobs_total',{n:n});
     }
     const rec=state.recommendation||state.gap_report&&state.gap_report.recommendation;
     const recEl=$('#jobs-recommend');
@@ -2977,25 +3088,44 @@ function stateClass(st){
 }
 function renderGap(j){
   gapState=j;
+  const items=(j&&j.items)||[];
+  const has=items.length>0;
   const speech=$('#gap-speech');
-  if(speech)speech.textContent=j&&j.agent_speech||t('gap_need_archive');
+  if(speech)speech.textContent=(has&&j.agent_speech)?j.agent_speech:'';
+  const emptyCopy=$('#gap-empty-copy'), filledLead=$('#gap-filled-lead');
+  const emptyActs=$('#gap-empty-acts'), tableHead=$('#gap-table-head'), planCol=$('#gap-plan-col');
+  if(emptyCopy)emptyCopy.hidden=has;
+  if(filledLead)filledLead.hidden=!has;
+  if(emptyActs)emptyActs.hidden=has;
+  if(tableHead)tableHead.hidden=!has;
+  if(planCol)planCol.hidden=!has;
+  const tot=$('#gap-total');
+  if(tot&&has){
+    const n=items.reduce((s,it)=>s+(Number(it.weight)||0),0);
+    setT(tot,'jobs_total',{n:n});
+  }
   const box=$('#gap-items');
   if(box){
-    box.innerHTML=((j&&j.items)||[]).map(it=>{
-      const supports=(it.supports||[]).map(s=>'<p class="note">'+(s.from_hidden?('<b>'+t('arch_from_hidden')+'</b> · '):'')+'<b>'+esc(s.evidence_id||'')+'</b> '+esc(s.excerpt||s.text||s.claim_text||'')+'</p>').join('');
-      const un=(it.unsupported||[]).map(u=>'<p class="note">'+esc(u)+'</p>').join('');
-      const sug=it.suggestion?('<p>'+esc(it.suggestion)+'</p>'):'';
-      return '<details class="gap-item"><summary><span>'+esc(it.id)+' · '+esc(it.name)+' · '+esc(String(it.weight))+'</span><span class="'+stateClass(it.state)+'">'+esc(it.state)+'</span></summary><p class="note">'+esc(it.criterion||'')+'</p>'+supports+un+sug+'</details>';
-    }).join('')||('<p class="note">'+t('gap_need_archive')+'</p>');
+    if(!has){box.innerHTML='';}
+    else{
+      box.innerHTML='<table class="req-table"><thead><tr><th>'+esc(t('jobs_id'))+'</th><th class="w">'+esc(t('jobs_weight'))+'</th><th>'+esc(t('jobs_ability'))+'</th><th>'+esc(t('jobs_result'))+'</th></tr></thead><tbody>'
+        +items.map(it=>{
+          const st=esc(it.state||'');
+          const mark=(it.state==='缺口')?'<span class="st-gap">'+st+'</span>':'<span class="'+stateClass(it.state)+'">'+st+'</span>';
+          return '<tr><td class="id">'+esc(it.id)+'</td><td class="w">'+esc(String(it.weight))+'</td><td class="nm">'+esc(it.name)+'</td><td>'+mark+'</td></tr>';
+        }).join('')+'</tbody></table>';
+    }
   }
   const planBox=$('#gap-plan'), acts=$('#gap-plan-acts');
   const plan=j&&j.plan;
+  const hasPlan=!!(plan&&plan.items&&plan.items.length);
   if(planBox){
-    planBox.innerHTML=plan&&plan.items&&plan.items.length
+    planBox.innerHTML=hasPlan
       ?(plan.items.map(s=>'<label class="note"><input type="checkbox" data-plan-id="'+esc(s.id)+'" checked> '+esc(String(s.order))+'. '+esc(s.id)+' '+esc(s.name)+' — '+esc(s.suggestion||'')+'</label>').join('<br>')+'<p class="note" style="margin-top:10px">'+esc(plan.speech||'')+'</p>')
       :'';
   }
-  if(acts)acts.hidden=!(plan&&plan.items&&plan.items.length);
+  if(acts)acts.hidden=!hasPlan;
+  if(planCol)planCol.hidden=!hasPlan;
   const note=$('#gap-plan-note');
   if(note&&j&&j.plan_decision)setT(note,'gap_plan_saved');
 }
@@ -3023,6 +3153,7 @@ async function sendPlan(decision){
 const gapAccept=$('#gap-accept'); if(gapAccept)gapAccept.onclick=()=>sendPlan('accept');
 const gapAdjust=$('#gap-adjust'); if(gapAdjust)gapAdjust.onclick=()=>sendPlan('adjust');
 const gapReject=$('#gap-reject'); if(gapReject)gapReject.onclick=()=>sendPlan('reject');
+const gapGo=$('#gap-go-archive'); if(gapGo)gapGo.onclick=()=>selectTab('archive');
 
 """
 

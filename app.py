@@ -38,6 +38,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(HERE, "data")
 DB_PATH = os.path.join(DATA, "app.db")
 BASE = os.environ.get("CS_BASE", "/career").rstrip("/")  # nginx 前缀，可为空
+ui.BASE = BASE
 PORT = int(os.environ.get("CS_PORT", "3219"))
 HOST = os.environ.get("CS_HOST", "127.0.0.1")
 SESSION_DAYS = 30
@@ -1574,6 +1575,21 @@ class Handler(BaseHTTPRequestHandler):
         return self._send(200, body, "image/svg+xml; charset=utf-8",
                           extra={"Cache-Control": "public, max-age=86400"})
 
+    def _web_font(self, p: str) -> None:
+        name = p.rsplit("/", 1)[-1]
+        if not re.fullmatch(r"[a-z0-9-]+\.(woff2|woff|ttf)", name):
+            return self._send(404, b"not found", "text/plain; charset=utf-8")
+        root = os.path.realpath(os.path.join(HERE, "static", "fonts"))
+        path = os.path.realpath(os.path.join(root, name))
+        if not path.startswith(root + os.sep) or not os.path.isfile(path):
+            return self._send(404, b"not found", "text/plain; charset=utf-8")
+        ctype = "font/woff2" if name.endswith(".woff2") else (
+            "font/woff" if name.endswith(".woff") else "font/ttf")
+        with open(path, "rb") as f:
+            body = f.read()
+        return self._send(200, body, ctype,
+                          extra={"Cache-Control": "public, max-age=86400"})
+
     # Tight allowlist for chrome assets (mark + apple-touch). Not a directory listing.
     STATIC_ASSETS = {
         "/static/mark.svg": ("mark.svg", "image/svg+xml; charset=utf-8"),
@@ -1619,6 +1635,8 @@ class Handler(BaseHTTPRequestHandler):
                                           extra_js=ui.LANDING_JS, title_key="title_landing"))
             if p.startswith("/static/logos/"):
                 return self._logo_svg(p)
+            if p.startswith("/static/fonts/"):
+                return self._web_font(p)
             if p.startswith("/static/"):
                 return self._static_asset(p)
             if self._deny_uninvited(p):
