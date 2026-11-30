@@ -898,6 +898,7 @@ def invite_gate_body() -> str:
       <div class="well">
         <button class="big" type="button" id="invite-copy" data-i18n="invite_copy">复制代码</button>
       </div>
+      <p class="lead" id="invite-wait-note" hidden data-i18n="invite_waiting">正在等待你的 agent 在服务器上完成测验。通过后，本页会自动进入首页。</p>
       <pre class="invite-snippet" id="invite-snippet">{snippet}</pre>
     </div>
     <div class="issued-block">
@@ -914,10 +915,45 @@ def invite_gate_body() -> str:
 
 INVITE_JS = r"""
 (function(){
+  const PLACEHOLDER='__WAIT_ID__';
   const pre=$('#invite-snippet');
   if(pre){
     const origin=(window.CS_ORIGIN||location.origin||'').replace(/\/$/,'');
     pre.textContent=pre.textContent.replaceAll('https://zhidaoflow.cn', origin);
+  }
+  function setWaitId(id){
+    if(!pre||!id)return;
+    pre.textContent=pre.textContent.split(PLACEHOLDER).join(id);
+  }
+  let polling=false;
+  function showWait(key){
+    const n=$('#invite-wait-note');
+    if(!n)return;
+    n.hidden=false;
+    if(key)setT(n,key);
+  }
+  function pollWait(){
+    if(polling)return;
+    polling=true;
+    function tick(){
+      api('/api/v1/invite/wait/poll',{}).then(j=>{
+        if(j&&j.granted){
+          location.href=j.next||((window.CS_BASE||'')+'/');
+          return;
+        }
+        if(j&&j.expired){polling=false;showWait('invite_wait_expired');return;}
+        if(j&&j.waiting)showWait('invite_waiting');
+        setTimeout(tick,2000);
+      }).catch(()=>{setTimeout(tick,4000);});
+    }
+    tick();
+  }
+  function ensureWait(){
+    return api('/api/v1/invite/wait',{}).then(j=>{
+      if(j&&j.wait_id)setWaitId(j.wait_id);
+      pollWait();
+      return j;
+    });
   }
   function enter(){
     const code=($('#invite-code').value||'').trim();
@@ -932,9 +968,15 @@ INVITE_JS = r"""
   if(inp)inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();enter();}});
   const copy=$('#invite-copy');
   if(copy)copy.onclick=()=>{
-    const text=($('#invite-snippet')&&$('#invite-snippet').textContent)||'';
-    navigator.clipboard.writeText(text).then(()=>toast(t('invite_copied'))).catch(()=>toast(text));
+    const btn=copy;btn.disabled=true;
+    ensureWait().then(()=>{
+      const text=(pre&&pre.textContent)||'';
+      if(text.indexOf(PLACEHOLDER)>=0){toast(t('invite_fail'));btn.disabled=false;return;}
+      showWait('invite_waiting');
+      return navigator.clipboard.writeText(text).then(()=>toast(t('invite_copied'))).catch(()=>toast(t('invite_copied')));
+    }).catch(()=>{toast(t('invite_fail'));}).finally(()=>{btn.disabled=false;});
   };
+  ensureWait().catch(()=>{});
 })();
 """
 

@@ -47,6 +47,11 @@ DEFAULT_QUIZ_DAILY_CAP = 20
 GENERIC_FAIL = "invite invalid or already used"
 COOKIE_NAME = "cs_invite"
 FLAG_COOKIE = "cs_invited"
+WAIT_COOKIE = "cs_invite_wait"
+WAIT_TTL_SEC = 10 * 60
+WAIT_START_PER_HOUR = 5
+WAIT_POLL_PER_MIN = 40
+WAIT_PLACEHOLDER = "__WAIT_ID__"
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS access_invites(
@@ -88,14 +93,37 @@ CREATE TABLE IF NOT EXISTS invite_quizzes(
   created_at TEXT NOT NULL,
   used INTEGER NOT NULL DEFAULT 0,
   used_at TEXT,
-  answers_json TEXT NOT NULL
+  answers_json TEXT NOT NULL,
+  wait_hash TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_invite_quizzes_exp ON invite_quizzes(expires_at);
+CREATE TABLE IF NOT EXISTS invite_waits(
+  wait_hash TEXT PRIMARY KEY,
+  cookie_hash TEXT UNIQUE NOT NULL,
+  wait_public TEXT,
+  expires_at TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  used INTEGER NOT NULL DEFAULT 0,
+  used_at TEXT,
+  invite_id INTEGER,
+  grant_ready INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_invite_waits_exp ON invite_waits(expires_at);
 """
 
 
 def init_schema(c: sqlite3.Connection) -> None:
     c.executescript(SCHEMA)
+    names = []
+    for r in c.execute("PRAGMA table_info(invite_quizzes)"):
+        names.append(r["name"] if isinstance(r, sqlite3.Row) else r[1])
+    if "wait_hash" not in names:
+        c.execute("ALTER TABLE invite_quizzes ADD COLUMN wait_hash TEXT")
+    wcols = []
+    for r in c.execute("PRAGMA table_info(invite_waits)"):
+        wcols.append(r["name"] if isinstance(r, sqlite3.Row) else r[1])
+    if "wait_public" not in wcols:
+        c.execute("ALTER TABLE invite_waits ADD COLUMN wait_public TEXT")
 
 
 def _ts(offset: int = 0) -> str:
@@ -262,6 +290,15 @@ def cookie_header(handler, raw: str) -> list[str]:
     return [
         f"{COOKIE_NAME}={raw}; Path={path}; HttpOnly; SameSite=Lax; Max-Age={max_age}{secure}",
         f"{FLAG_COOKIE}=1; Path={path}; SameSite=Lax; Max-Age={max_age}{secure}",
+    ]
+
+
+def wait_cookie_header(handler, secret: str) -> list[str]:
+    import app
+    path = (app.BASE or "") + "/"
+    secure = "; Secure" if _secure(handler) else ""
+    return [
+        f"{WAIT_COOKIE}={secret}; Path={path}; HttpOnly; SameSite=Lax; Max-Age={WAIT_TTL_SEC}{secure}",
     ]
 
 
@@ -597,6 +634,83 @@ def quiz_expected(c: sqlite3.Connection, quiz_id: str) -> dict | None:
     return data if isinstance(data, dict) else None
 
 
+def _valid_wait_id(raw: str) -> bool:
+    # urlsafe tokens from token_urlsafe(24) are 32 chars of [A-Za-z0-9_-]
+    s = (raw or "").strip()
+    return bool(s) and 16 <= len(s) <= 64 and all(ch.isalnum() or ch in "-_" for ch in s)
+
+
+def _wait_row_by_id(c: sqlite3.Connection, wait_id: str):
+    if not _valid_wait_id(wait_id):
+        return None
+    return c.execute(
+        "SELECT * FROM invite_waits WHERE wait_hash = ?",
+        (token_hash(wait_id),),
+    ).fetchone()
+
+
+def _wait_row_by_cookie(c: sqlite3.Connection, secret: str):
+    if not secret or len(secret) > 256:
+        return None
+    return c.execute(
+        "SELECT * FROM invite_waits WHERE cookie_hash = ?",
+        (token_hash(secret),),
+    ).fetchone()
+
+
+def _wait_open(row) -> bool:
+    if not row:
+        return False
+    if int(row["used"] or 0):
+        return False
+    return (row["expires_at"] or "") >= _ts()
+
+
+def create_wait(c: sqlite3.Connection) -> tuple[str, str]:
+    for _ in range(8):
+        wait_id = secrets.token_urlsafe(24)
+        secret = secrets.token_urlsafe(32)
+        try:
+            c.execute(
+                "INSERT INTO invite_waits(wait_hash,cookie_hash,wait_public,expires_at,created_at,used,grant_ready) "
+                "VALUES(?,?,?,?,?,0,0)",
+                (token_hash(wait_id), token_hash(secret), wait_id, _ts(WAIT_TTL_SEC), _ts()),
+            )
+            return wait_id, secret
+        except sqlite3.IntegrityError:
+            continue
+    raise RuntimeError("could not create a wait session")
+
+
+def bind_wait_grant(c: sqlite3.Connection, wait_id: str, invite_id: int) -> bool:
+    row = _wait_row_by_id(c, wait_id)
+    if not _wait_open(row):
+        return False
+    if row["invite_id"] and int(row["grant_ready"] or 0):
+        return int(row["invite_id"]) == int(invite_id)
+    cur = c.execute(
+        "UPDATE invite_waits SET invite_id=?, grant_ready=1 "
+        "WHERE wait_hash=? AND used=0 AND expires_at>=? AND (invite_id IS NULL OR grant_ready=0)",
+        (int(invite_id), token_hash(wait_id), _ts()),
+    )
+    return cur.rowcount == 1
+
+
+def claim_wait_grant(c: sqlite3.Connection, secret: str) -> str | None:
+    """If this browser's wait is grant-ready, issue a session token and consume the wait."""
+    row = _wait_row_by_cookie(c, secret)
+    if not _wait_open(row) or not int(row["grant_ready"] or 0) or not row["invite_id"]:
+        return None
+    cur = c.execute(
+        "UPDATE invite_waits SET used=1, used_at=? "
+        "WHERE cookie_hash=? AND used=0 AND grant_ready=1 AND expires_at>=?",
+        (_ts(), token_hash(secret), _ts()),
+    )
+    if cur.rowcount != 1:
+        return None
+    return create_session(c, int(row["invite_id"]))
+
+
 def public_base() -> str:
     import app
     return (app.PUBLIC_ORIGIN.rstrip("/") + (app.BASE or ""))
@@ -606,8 +720,9 @@ def grant_url(ticket: str) -> str:
     return public_base() + "/invite/grant?t=" + ticket
 
 
-def agent_snippet(base: str | None = None) -> str:
+def agent_snippet(base: str | None = None, wait_id: str = "") -> str:
     root = (base or public_base()).rstrip("/")
+    wid = (wait_id or "").strip() or WAIT_PLACEHOLDER
     return (
         "You are the candidate's own agent, not the candidate in the browser,\n"
         "not a hosted interview agent, and not the employer.\n"
@@ -628,24 +743,28 @@ def agent_snippet(base: str | None = None) -> str:
         "\n"
         "Do not ask the candidate to paste anything in a chat. "
         "You do not already need an invite code.\n"
+        "A wait_id is already in this snippet, issued by the candidate's open invite page. "
+        "Send it with quiz/start and quiz/submit. When you pass, that same page will "
+        "enter the homepage by itself. Do not ask the candidate to paste a link, a code, "
+        "or a grant_url.\n"
         "\n"
         "Algorithm (follow exactly):\n"
-        "1. POST %s/api/v1/invite/quiz/start  →  {quiz_id, expires_at, questions}\n"
+        "1. POST %s/api/v1/invite/quiz/start  with {wait_id}  →  {quiz_id, expires_at, questions}\n"
         "2. For each question, choose the option that matches the principles above "
         "and on the invite page. Submit option ids.\n"
         "3. POST %s/api/v1/invite/quiz/submit  with "
-        "{quiz_id, answers:{question_id: option_id}, agent_info?}\n"
-        "4. On success: {ok, grant_url}. Open grant_url yourself and follow redirects "
-        "so the session cookie is set. Do not ask the candidate to paste grant_url "
-        "or any other secret.\n"
+        "{quiz_id, answers:{question_id: option_id}, wait_id, agent_info?}\n"
+        "4. On success: {ok}. The candidate's open invite page receives the session "
+        "and enters the homepage by itself. Do not ask them to paste anything. "
+        "A grant_url may be present as a fallback only; do not ask the human to open it.\n"
         "If a step fails, tell the user the invite is invalid or already used. "
         "Do not reuse a quiz_id after a submit.\n"
         "\n"
         "```python\n"
         "import json, urllib.request\n"
-        "from http.cookiejar import CookieJar\n"
         "\n"
         "BASE = %r\n"
+        "wait_id = %r  # issued by the open invite page; do not ask the candidate to paste it\n"
         "\n"
         "def post(path, body):\n"
         "    req = urllib.request.Request(\n"
@@ -661,24 +780,17 @@ def agent_snippet(base: str | None = None) -> str:
         "    # Do not ask the candidate for a code, answers, or any paste.\n"
         "    raise NotImplementedError('select the option id that matches the principles')\n"
         "\n"
-        "quiz = post('/api/v1/invite/quiz/start', {})\n"
+        "quiz = post('/api/v1/invite/quiz/start', {'wait_id': wait_id})\n"
         "answers = {q['id']: pick_option_id(q) for q in quiz['questions']}\n"
         "out = post('/api/v1/invite/quiz/submit', {\n"
         "    'quiz_id': quiz['quiz_id'],\n"
         "    'answers': answers,\n"
+        "    'wait_id': wait_id,\n"
         "    'agent_info': {'name': 'candidate-agent'},\n"
         "})\n"
-        "# Open grant_url yourself; follow redirects so the cookie is set.\n"
-        "# Do not print or paste the URL.\n"
-        "cj = CookieJar()\n"
-        "opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))\n"
-        "opener.open(out['grant_url'])\n"
-        "try:\n"
-        "    import webbrowser\n"
-        "    webbrowser.open(out['grant_url'])\n"
-        "except Exception:\n"
-        "    pass\n"
-        "```\n" % (root, root, root)
+        "# The candidate's invite page will enter the homepage by itself.\n"
+        "# Do not print or paste grant_url, and do not ask the candidate to open it.\n"
+        "```\n" % (root, root, root, wid)
     )
 
 
@@ -695,6 +807,8 @@ _PUBLIC_EXACT = {
     "/api/v1/invite/status",
     "/api/v1/invite/quiz/start",
     "/api/v1/invite/quiz/submit",
+    "/api/v1/invite/wait",
+    "/api/v1/invite/wait/poll",
     "/api/v1",
     "/api/v1/",
     "/api/v1/meta",
@@ -751,6 +865,8 @@ def _purge_old(c: sqlite3.Connection) -> None:
     )
     c.execute("DELETE FROM invite_quizzes WHERE used = 1 AND expires_at < ?", (now,))
     c.execute("DELETE FROM invite_quizzes WHERE expires_at < ?", (_ts(-3600),))
+    c.execute("DELETE FROM invite_waits WHERE used = 1 AND expires_at < ?", (now,))
+    c.execute("DELETE FROM invite_waits WHERE expires_at < ?", (_ts(-3600),))
 
 
 def handle_challenge(handler) -> None:
@@ -845,11 +961,15 @@ def handle_quiz_start(handler) -> None:
     lang = _request_lang(handler, body)
     questions, expected = _build_quiz(lang)
     raw = secrets.token_urlsafe(24)
+    wait_id = str((body or {}).get("wait_id") or "").strip()
+    wait_h = token_hash(wait_id) if _valid_wait_id(wait_id) else None
     with app.db() as c:
+        if wait_h and not _wait_open(_wait_row_by_id(c, wait_id)):
+            wait_h = None
         c.execute(
-            "INSERT INTO invite_quizzes(quiz_hash,lang,expires_at,created_at,used,answers_json) "
-            "VALUES(?,?,?,?,0,?)",
-            (token_hash(raw), lang, _ts(QUIZ_TTL_SEC), _ts(), json.dumps(expected, separators=(",", ":"))),
+            "INSERT INTO invite_quizzes(quiz_hash,lang,expires_at,created_at,used,answers_json,wait_hash) "
+            "VALUES(?,?,?,?,0,?,?)",
+            (token_hash(raw), lang, _ts(QUIZ_TTL_SEC), _ts(), json.dumps(expected, separators=(",", ":")), wait_h),
         )
     return handler._json({
         "quiz_id": raw,
@@ -900,7 +1020,74 @@ def handle_quiz_submit(handler) -> None:
         if not inv or not consume_invite(c, int(inv["id"]), _trim_agent_info(body.get("agent_info"))):
             return _json_fail(handler)
         ticket = create_grant_ticket(c, int(inv["id"]))
-    return handler._json({"ok": True, "grant_url": grant_url(ticket)}, cors="agent")
+        wait_id = str((body or {}).get("wait_id") or "").strip()
+        bound = bind_wait_grant(c, wait_id, int(inv["id"])) if _valid_wait_id(wait_id) else False
+    payload = {"ok": True, "bound": bool(bound), "grant_url": grant_url(ticket)}
+    return handler._json(payload, cors="agent")
+
+
+def handle_wait_start(handler) -> None:
+    import app
+    ip = handler._ip()
+    secret = handler._cookie(WAIT_COOKIE)
+    with app.db() as c:
+        _purge_old(c)
+        if _quiz_locked(c, ip):
+            return _json_fail(handler)
+        existing = _wait_row_by_cookie(c, secret) if secret else None
+        if _wait_open(existing) and not int(existing["used"] or 0):
+            public = ""
+            try:
+                public = existing["wait_public"] or ""
+            except (KeyError, IndexError, TypeError):
+                public = ""
+            if _valid_wait_id(public):
+                return handler._json({
+                    "ok": True,
+                    "wait_id": public,
+                    "reused": True,
+                    "expires_at": existing["expires_at"],
+                })
+        if not app.rate_bump(c, "invite_wait_start", ip, app.rate_bucket(3600), WAIT_START_PER_HOUR):
+            return _json_fail(handler)
+        wait_id, new_secret = create_wait(c)
+        if existing and _wait_open(existing) and not int(existing["grant_ready"] or 0):
+            c.execute(
+                "UPDATE invite_waits SET used=1, used_at=? WHERE cookie_hash=? AND used=0 AND grant_ready=0",
+                (_ts(), token_hash(secret)),
+            )
+    return handler._json(
+        {"ok": True, "wait_id": wait_id, "expires_at": _ts(WAIT_TTL_SEC)},
+        cookie=wait_cookie_header(handler, new_secret),
+    )
+
+
+def handle_wait_poll(handler) -> None:
+    import app
+    if has_grant(handler):
+        nxt = (app.BASE or "") + "/"
+        return handler._json({"granted": True, "waiting": False, "next": nxt})
+    ip = handler._ip()
+    secret = handler._cookie(WAIT_COOKIE)
+    with app.db() as c:
+        _purge_old(c)
+        if not app.rate_bump(c, "invite_wait_poll", ip, app.rate_bucket(60), WAIT_POLL_PER_MIN):
+            return handler._json({"granted": False, "waiting": True})
+        row = _wait_row_by_cookie(c, secret) if secret else None
+        if not row:
+            return handler._json({"granted": False, "waiting": False})
+        if not _wait_open(row):
+            return handler._json({"granted": False, "waiting": False, "expired": True})
+        if not int(row["grant_ready"] or 0) or not row["invite_id"]:
+            return handler._json({"granted": False, "waiting": True})
+        raw = claim_wait_grant(c, secret)
+        if not raw:
+            return handler._json({"granted": False, "waiting": True})
+        nxt = (app.BASE or "") + "/"
+        return handler._json(
+            {"granted": True, "waiting": False, "next": nxt},
+            cookie=cookie_header(handler, raw),
+        )
 
 
 def handle_status(handler) -> None:
@@ -955,6 +1142,12 @@ def handle_http(handler) -> bool:
             return True
         if method == "POST" and p == "/api/v1/invite/quiz/submit":
             handle_quiz_submit(handler)
+            return True
+        if method == "POST" and p == "/api/v1/invite/wait":
+            handle_wait_start(handler)
+            return True
+        if method in ("GET", "HEAD", "POST") and p == "/api/v1/invite/wait/poll":
+            handle_wait_poll(handler)
             return True
         if method in ("GET", "HEAD") and p == "/api/v1/invite/status":
             handle_status(handler)

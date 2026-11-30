@@ -216,6 +216,9 @@ class AccessInviteHTTPTest(unittest.TestCase):
         self.assertIn("invite-copy", html)
         self.assertIn("/api/v1/invite/quiz/start", html)
         self.assertIn("/api/v1/invite/quiz/submit", html)
+        self.assertIn("wait_id", html)
+        self.assertIn("__WAIT_ID__", html)
+        self.assertIn("/api/v1/invite/wait", html)
         self.assertIn("这条门禁怎么运作", html)
         self.assertNotIn("hero-setup", html)
         self.assertNotIn("ask the candidate to paste the invite code", html.lower())
@@ -464,6 +467,78 @@ class AccessInviteHTTPTest(unittest.TestCase):
 
 
 
+
+    def test_wait_session_handoff_sets_cookie_on_browser_poll(self):
+        # Browser A starts a wait session.
+        status, body, cookies = self._req("POST", "/api/v1/invite/wait", {})
+        self.assertEqual(status, 200, body)
+        wait_id = body.get("wait_id")
+        self.assertTrue(wait_id)
+        self.assertNotIn("invite_code", body)
+        jar = self._cookie_from(cookies)
+        self.assertIn("cs_invite_wait=", jar)
+        self.assertTrue(any("HttpOnly" in c and c.startswith("cs_invite_wait=") for c in cookies))
+        # Reuse returns the same wait_id and does not require a new cookie.
+        status, again, _ = self._req("POST", "/api/v1/invite/wait", {}, cookie=jar)
+        self.assertEqual(status, 200, again)
+        self.assertEqual(again.get("wait_id"), wait_id)
+        # Polling before a pass keeps waiting and does not set a grant cookie.
+        status, poll, poll_cookies = self._req("POST", "/api/v1/invite/wait/poll", {}, cookie=jar)
+        self.assertEqual(status, 200, poll)
+        self.assertFalse(poll.get("granted"))
+        self.assertTrue(poll.get("waiting"))
+        self.assertFalse(any(c.startswith("cs_invite=") for c in poll_cookies))
+        # Agent (no wait cookie) starts and submits with this wait_id.
+        status, quiz, _ = self._req("POST", "/api/v1/invite/quiz/start", {"wait_id": wait_id})
+        self.assertEqual(status, 200, quiz)
+        self._assert_no_answer_leak(quiz)
+        status, submitted, _ = self._req("POST", "/api/v1/invite/quiz/submit", {
+            "quiz_id": quiz["quiz_id"],
+            "answers": self._official_answers(quiz["quiz_id"]),
+            "wait_id": wait_id,
+            "agent_info": {"name": "unit-agent"},
+        })
+        self.assertEqual(status, 200, submitted)
+        self.assertTrue(submitted.get("ok"))
+        self.assertTrue(submitted.get("bound"))
+        self.assertNotIn("invite_code", submitted)
+        # grant_url may exist as fallback only
+        self.assertIn("grant_url", submitted)
+        # Browser A polls and receives the session cookie on this same client.
+        status, poll, grant_cookies = self._req("POST", "/api/v1/invite/wait/poll", {}, cookie=jar)
+        self.assertEqual(status, 200, poll)
+        self.assertTrue(poll.get("granted"))
+        self.assertTrue(str(poll.get("next") or "").endswith("/"))
+        granted_jar = self._cookie_from(grant_cookies)
+        self.assertIn("cs_invite=", granted_jar)
+        self.assertTrue(any("HttpOnly" in c and c.startswith("cs_invite=") for c in grant_cookies))
+        status, html, _ = self._req("GET", "/", cookie=granted_jar)
+        self.assertEqual(status, 200)
+        self.assertIn("整理证据，对着标准岗位练习", html)
+        status, jobs, _ = self._req("GET", "/jobs", cookie=granted_jar, follow=False)
+        self.assertEqual(status, 200)
+        req = urllib.request.Request(self.origin + "/workspace", method="GET")
+        req.add_header("Cookie", granted_jar)
+        try:
+            _opener(False).open(req, timeout=5)
+            # Workspace may render if a preview session exists; either 200 or login is fine,
+            # but it must not bounce to the invite gate.
+        except urllib.error.HTTPError as e:
+            self.assertEqual(e.code, 302)
+            loc = e.headers.get("Location") or ""
+            self.assertNotIn("/invite", loc)
+        # Wait is single-use: a second poll does not mint another grant cookie.
+        status, poll2, cookies2 = self._req("POST", "/api/v1/invite/wait/poll", {}, cookie=jar)
+        self.assertEqual(status, 200, poll2)
+        self.assertFalse(any(c.startswith("cs_invite=") for c in cookies2))
+
+    def test_wait_poll_without_cookie_does_not_grant(self):
+        status, body, _ = self._req("POST", "/api/v1/invite/wait/poll", {})
+        self.assertEqual(status, 200, body)
+        self.assertFalse(body.get("granted"))
+        self.assertNotIn("invite_code", body if isinstance(body, dict) else {})
+
+
 class AccessInviteUnitTest(unittest.TestCase):
     def test_code_shape_and_hmac(self):
         code = access_invites.mint_code()
@@ -480,14 +555,19 @@ class AccessInviteUnitTest(unittest.TestCase):
         text = access_invites.agent_snippet("https://zhidaoflow.cn/career")
         self.assertIn("POST https://zhidaoflow.cn/career/api/v1/invite/quiz/start", text)
         self.assertIn("POST https://zhidaoflow.cn/career/api/v1/invite/quiz/submit", text)
-        self.assertIn("grant_url", text)
-        self.assertIn("follow redirects", text)
+        self.assertIn("wait_id", text)
+        self.assertIn(access_invites.WAIT_PLACEHOLDER, text)
+        self.assertIn("homepage by itself", text)
         self.assertNotIn("invite_code", text)
         self.assertNotIn("/invite/challenge", text)
         self.assertNotIn("HMAC-SHA256", text)
         self.assertNotIn("CS-INVITE-", text)
+        self.assertNotIn("webbrowser", text)
         self.assertIn("Do not ask the candidate to paste anything in a chat", text)
         self.assertIn("You do not already need an invite code", text)
+        filled = access_invites.agent_snippet("https://zhidaoflow.cn/career", wait_id="WAITTESTTOKEN_abc-1234567890AB")
+        self.assertIn("WAITTESTTOKEN_abc-1234567890AB", filled)
+        self.assertNotIn(access_invites.WAIT_PLACEHOLDER, filled)
 
 
 if __name__ == "__main__":
