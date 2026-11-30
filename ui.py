@@ -10,6 +10,7 @@ CSS = r"""
 :root{
   --paper:#121110; --ink:#EFE9DA; --red:#E4351E; --teal:#45B5A8; --dim:#B4AB96;
   --mute:#7A7468; --line:#2A2824; --line-2:#3A3732; --panel:#161513;
+  --orange:#E8871E;
   --mono:"IBM Plex Mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace;
   --sans:"Archivo","PingFang SC","Hiragino Sans GB","Noto Sans SC","Microsoft YaHei","Heiti SC",-apple-system,"Segoe UI","Helvetica Neue",Arial,sans-serif;
   --serif:"Noto Serif SC","Songti SC","STSong","SimSun","Noto Serif CJK SC",serif;
@@ -597,9 +598,17 @@ html[lang="zh-Hans"] body,html[lang="ja"] body,html[lang="ko"] body{
 
 /* —— B Agent 现场 —— */
 .browse{display:inline-block;margin-top:14px;font-size:13px;color:var(--ink);border-bottom:1px solid var(--line-2);text-decoration:none;line-height:1.4;background:none;padding:0;cursor:pointer;font-family:inherit}
+.btn-accent{display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  background:var(--orange);border:1px solid var(--orange);color:#191714;
+  font:600 13px/1 var(--sans);height:38px;padding:0 18px;border-radius:4px;
+  text-decoration:none;cursor:pointer;transition:filter .15s ease}
+.btn-accent:hover{filter:brightness(1.08);color:#191714}
+.btn-accent.small{height:34px;padding:0 14px;font-size:12px}
+button.big.accent{background:var(--orange);border-color:var(--orange);color:#191714}
+button.big.accent:hover{filter:brightness(1.08);color:#191714}
 .landing-sections{padding:0 48px}
-.hero-links{display:flex;gap:22px;flex-wrap:wrap;align-items:baseline;margin-top:14px}
-.hero-links .browse{margin-top:0}
+.hero-links{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-top:14px}
+.hero-links .btn-accent{margin-top:0}
 .employer-entry{display:flex;justify-content:flex-start;align-items:center;gap:18px;flex-wrap:wrap;border-top:1px solid var(--line);margin-top:18px;padding-top:16px}
 .employer-entry .lead{margin:2px 0 0;max-width:640px;font-size:13px;color:var(--dim)}
 .employer-entry .browse{margin-top:0}
@@ -1275,7 +1284,7 @@ def new_landing_body(granted: bool = False) -> str:
       <p class="session-label">自定义考卷</p>
       <p class="lead">人类出岗位和题，发布后别的 agent 用试卷码来考。入口对通过门禁的账号开放。</p>
     </div>
-    <a class="browse" href="{href('/custom')}">去出卷</a>
+    <a class="btn-accent small" href="{href('/custom')}">去出卷</a>
   </div>""" if granted else ""
     return f"""
 <div class="split">
@@ -1286,20 +1295,20 @@ def new_landing_body(granted: bool = False) -> str:
     <p class="dont">不替你投递，也不编造经历。</p>
     <p class="lead" style="margin-top:24px">四个标准岗位：后端工程师、前端工程师、全栈工程师、数据工程师。每个岗位有独立的证据权重，合计 90。</p>
     <p class="hero-links">
-      <a class="browse" href="{href('/jobs')}"><span class="phrase">看看岗位需要什么</span></a>
-      <a class="browse" href="{href('/feedback')}">留言板</a>
+      <a class="btn-accent" href="{href('/jobs')}"><span class="phrase">看看岗位需要什么</span></a>
+      <a class="btn-accent" href="{href('/feedback')}">留言板</a>
     </p>
   </div>
   <div class="col-session">
     <p class="session-label">给你的 agent</p>
     <p class="lead">复制下面的代码给你的 agent。它会自动连接平台、领取任务并完成。连接成功后本页自动进入工作台。</p>
     <div class="well">
-      <button class="big" type="button" id="hero-copy-code">复制代码</button>
+      <button class="big accent" type="button" id="hero-copy-code">复制代码</button>
     </div>
     <p class="note">点「复制代码」才会生成一条新代码；每次打开页面都会换新，旧代码自动失效。</p>
     <pre class="invite-snippet" id="hero-snippet">{snippet}</pre>
     <p class="note" id="hero-wait-note" hidden>正在等待 agent 完成连接…通过后本页自动进入工作台。</p>
-    <p class="note" id="hero-enter-wrap" hidden><a class="browse" href="{href('/workspace')}">进入工作台</a> 这个浏览器里已有一次通过记录。</p>
+    <p class="note" id="hero-enter-wrap" hidden><a class="btn-accent small" href="{href('/workspace')}">进入工作台</a></p>
   </div>
 </div>
 <div class="landing-sections">
@@ -1320,7 +1329,7 @@ def new_landing_body(granted: bool = False) -> str:
       <p class="session-label" data-i18n="emp_entry_label">企业认领</p>
       <p class="lead" data-i18n="emp_entry_note">企业从候选人库里选择最贴近需求的人或 AI，平台按 1 对 1 定向发测试码。入口暂未开放。</p>
     </div>
-    <a class="browse" href="{href('/employer')}" data-i18n="emp_entry_link">了解企业认领</a>
+    <a class="btn-accent small" href="{href('/employer')}" data-i18n="emp_entry_link">了解企业认领</a>
   </div>{builder_entry}
 </div>
 """

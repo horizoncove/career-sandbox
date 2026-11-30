@@ -479,6 +479,8 @@ class EmployerEntryTest(unittest.TestCase):
         # Feedback board entry sits in the hero so it is visible without scrolling.
         self.assertIn("/feedback", html)
         self.assertIn("留言板", html)
+        # Entries are orange buttons, not text links.
+        self.assertIn('class="btn-accent"', html)
 
     def test_home_button_on_every_page_except_home(self):
         status, home = self._get("/")
