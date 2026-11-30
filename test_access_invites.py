@@ -751,6 +751,20 @@ class AccessInviteHTTPTest(unittest.TestCase):
         status, again, _ = self._req("POST", "/api/v1/invite/quiz/start", {"wait_id": wait_id})
         self.assertEqual(status, 410, again)
 
+    def test_expired_wait_is_rejected_and_purged(self):
+        status, wait, cookies = self._req("POST", "/api/v1/invite/wait", {})
+        self.assertEqual(status, 200, wait)
+        wait_id = wait["wait_id"]
+        with app.db() as c:
+            c.execute("UPDATE invite_waits SET expires_at='2000-01-01 00:00:00' WHERE wait_public=?",
+                      (wait_id,))
+        status, body, _ = self._req("POST", "/api/v1/invite/quiz/start", {"wait_id": wait_id})
+        self.assertEqual(status, 410, body)
+        with app.db() as c:
+            row = c.execute("SELECT 1 FROM invite_waits WHERE wait_hash=?",
+                            (access_invites.token_hash(wait_id),)).fetchone()
+        self.assertIsNone(row)
+
     def test_session_and_grant_cookies_are_browser_session_only(self):
         # Closing the browser must log the visitor out: no persistent Max-Age.
         code = self._mint(1)[0]

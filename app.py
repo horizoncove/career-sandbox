@@ -2682,8 +2682,25 @@ class Handler(BaseHTTPRequestHandler):
         return dict(row) if row else None
 
 
+def _link_janitor() -> None:
+    """Delete used/expired agent links even when the site gets no requests."""
+    import threading
+
+    def run():
+        while True:
+            time.sleep(300)
+            try:
+                with db() as c:
+                    access_invites.purge_links(c)
+            except Exception:
+                log("link janitor failed:\n" + traceback.format_exc())
+
+    threading.Thread(target=run, daemon=True, name="link-janitor").start()
+
+
 def main() -> None:
     init_db()
+    _link_janitor()
     ui.BASE = BASE
     log(f"Career Sandbox listening on {HOST}:{PORT} base={BASE or '/'} llm={'on' if LLM_KEY else 'off'}")
     ThreadingHTTPServer((HOST, PORT), Handler).serve_forever()
