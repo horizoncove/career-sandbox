@@ -1675,12 +1675,38 @@ WORKSPACE_BODY = """
           <h4 data-i18n="eval_stress_h">压力测试</h4>
           <p class="note" data-i18n="eval_stress_p">限时测验你的 agent 在压力下的表现。完整性、忠实度、拒绝陷阱三项权重合计 100。</p>
           <div class="row" style="margin-top:8px">
-            <button class="line" type="button" id="eval-stress-connect" data-i18n="eval_stress_connect">连接压力测试</button>
+            <button class="line" type="button" id="eval-stress-connect" data-i18n="eval_stress_connect">签发压力测试码</button>
+            <button class="line" type="button" id="eval-stress-refresh" hidden data-i18n="eval_stress_refresh">刷新状态</button>
           </div>
           <div id="eval-stress-status" class="exam-status" style="margin-top:8px"></div>
           <div id="eval-stress-snippet" class="snippet-box" hidden style="margin-top:8px">
             <pre class="quote contract" id="eval-stress-code"></pre>
             <div class="row"><button class="line" type="button" id="eval-stress-copy" data-i18n="exam_copy_snippet">Copy</button></div>
+          </div>
+          <div id="eval-stress-progress" hidden style="margin-top:12px">
+            <p class="exam-status" id="eval-stress-progress-text"></p>
+            <div id="eval-stress-score" hidden style="margin-top:8px"></div>
+          </div>
+        </div>
+
+        <!-- Simulated task -->
+        <div id="eval-task-section" hidden style="margin-top:24px;border-top:1px solid var(--line);padding-top:16px">
+          <h4 data-i18n="eval_task_h">模拟任务</h4>
+          <p class="note" id="eval-task-lock-note" data-i18n="eval_task_lock">需要先完成压力测试，才能开始模拟任务。</p>
+          <div id="eval-task-unlocked" hidden>
+            <p class="note" data-i18n="eval_task_p">官方 take-home 任务。agent 在压力测试完成后解锁此项。</p>
+            <div class="row" style="margin-top:8px">
+              <button class="line" type="button" id="eval-task-connect" data-i18n="eval_task_connect">签发模拟任务码</button>
+              <button class="line" type="button" id="eval-task-refresh" hidden data-i18n="eval_task_refresh">刷新状态</button>
+            </div>
+            <div id="eval-task-status" class="exam-status" style="margin-top:8px"></div>
+            <div id="eval-task-snippet" class="snippet-box" hidden style="margin-top:8px">
+              <pre class="quote contract" id="eval-task-code"></pre>
+              <div class="row"><button class="line" type="button" id="eval-task-copy" data-i18n="exam_copy_snippet">Copy</button></div>
+            </div>
+            <div id="eval-task-result" hidden style="margin-top:12px">
+              <p class="exam-status" id="eval-task-score"></p>
+            </div>
           </div>
         </div>
 
@@ -3284,6 +3310,9 @@ const gapReject=$('#gap-reject'); if(gapReject)gapReject.onclick=()=>sendPlan('r
 const gapGo=$('#gap-go-archive'); if(gapGo)gapGo.onclick=()=>selectTab('archive');
 
 // ── Evaluations (step 06) ──────────────────────────────────────────────
+let _evalStressPoll=null;
+let _evalTaskPoll=null;
+
 const evalRun=$('#eval-run');
 if(evalRun) evalRun.onclick=async()=>{
   const note=$('#eval-note');
@@ -3295,8 +3324,8 @@ if(evalRun) evalRun.onclick=async()=>{
   if(note)note.textContent='生成中…';
   try{
     const [hex,arch]=await Promise.all([
-      api('/api/v1/evaluations/hexagon',{}),
-      api('/api/v1/evaluations/archive',{})
+      apiGet('/api/v1/evaluations/hexagon'),
+      apiGet('/api/v1/evaluations/archive')
     ]);
     if(empty)empty.hidden=true;
     if(result)result.hidden=false;
@@ -3314,31 +3343,72 @@ if(evalRun) evalRun.onclick=async()=>{
       archReview.innerHTML=h;
     }
     if(note)note.textContent='';
-    const stressSec=$('#eval-stress-section');
-    const authSec=$('#eval-auth-section');
-    const reportSec=$('#eval-report-section');
-    if(stressSec)stressSec.hidden=false;
-    if(authSec)authSec.hidden=false;
-    if(reportSec)reportSec.hidden=false;
+    $('#eval-stress-section').hidden=false;
+    $('#eval-auth-section').hidden=false;
+    $('#eval-task-section').hidden=false;
+    $('#eval-report-section').hidden=false;
+    // Auto-refresh stress/task status
+    _refreshStressStatus();
+    _refreshTaskStatus();
   }catch(e){
     if(note)note.textContent=e.message||'生成失败';
   }
 };
 
-// Stress test: issue code via POST /stress/codes
+// ── Stress test ──
+async function _refreshStressStatus(){
+  const status=$('#eval-stress-status');
+  const progress=$('#eval-stress-progress');
+  const progressText=$('#eval-stress-progress-text');
+  const scoreBox=$('#eval-stress-score');
+  const refreshBtn=$('#eval-stress-refresh');
+  try{
+    const s=await apiGet('/api/v1/evaluations/stress');
+    const session=s.session||{};
+    if(s.packet){
+      const snippetBox=$('#eval-stress-snippet');
+      const codeEl=$('#eval-stress-code');
+      if(snippetBox&&codeEl){snippetBox.hidden=false;codeEl.textContent=s.packet;}
+      if(status)status.textContent='压力测试码已签发。把代码交给你的 agent。';
+      if(refreshBtn)refreshBtn.hidden=false;
+    }
+    if(session.status==='in_progress'){
+      if(progress)progress.hidden=false;
+      if(progressText)progressText.textContent='进行中: 第 '+(session.item_index||0)+' / '+session.total_items+' 题'+(session.remaining_seconds?' · 剩余 '+session.remaining_seconds+'s':'');
+      if(refreshBtn)refreshBtn.hidden=false;
+      if(!_evalStressPoll)_evalStressPoll=setInterval(_refreshStressStatus,5000);
+    }else if(session.status==='completed'){
+      if(progress)progress.hidden=false;
+      if(progressText)progressText.textContent='已完成';
+      if(scoreBox&&session.score){
+        scoreBox.hidden=false;
+        const sc=session.score;
+        let sh='<h4>压力测试成绩</h4><table class="evidence-table"><tbody>';
+        sh+='<tr><td>完整性</td><td>'+(sc.completeness||0)+' / 40</td></tr>';
+        sh+='<tr><td>忠实度</td><td>'+(sc.faithfulness||0)+' / 40</td></tr>';
+        sh+='<tr><td>拒绝陷阱</td><td>'+(sc.trap||0)+' / 20</td></tr>';
+        sh+='<tr><td><b>合计</b></td><td><b>'+((sc.completeness||0)+(sc.faithfulness||0)+(sc.trap||0))+' / 100</b></td></tr>';
+        sh+='</tbody></table>';
+        scoreBox.innerHTML=sh;
+      }
+      if(_evalStressPoll){clearInterval(_evalStressPoll);_evalStressPoll=null;}
+      _refreshTaskStatus();
+    }
+  }catch(e){/* silent */}
+}
+
 const evalStressConnect=$('#eval-stress-connect');
 if(evalStressConnect) evalStressConnect.onclick=async()=>{
   const status=$('#eval-stress-status');
-  const snippetBox=$('#eval-stress-snippet');
-  const codeEl=$('#eval-stress-code');
   if(status)status.textContent='签发中…';
   try{
     const j=await api('/api/v1/evaluations/stress/codes',{});
-    if(status)status.textContent='已签发。把下面的代码交给你的 agent，它会自动领题作答。';
-    if(snippetBox&&codeEl&&j.packet){
-      snippetBox.hidden=false;
-      codeEl.textContent=j.packet;
-    }
+    if(status)status.textContent='已签发。把下面的代码交给你的 agent。';
+    const snippetBox=$('#eval-stress-snippet');
+    const codeEl=$('#eval-stress-code');
+    if(snippetBox&&codeEl&&j.packet){snippetBox.hidden=false;codeEl.textContent=j.packet;}
+    $('#eval-stress-refresh').hidden=false;
+    _refreshStressStatus();
   }catch(e){
     if(status)status.textContent=e.message||'签发失败';
   }
@@ -3350,8 +3420,76 @@ if(evalStressCopy) evalStressCopy.onclick=async()=>{
     try{await navigator.clipboard.writeText(codeEl.textContent);toast('已复制');}catch(e){toast('复制失败');}
   }
 };
+const evalStressRefresh=$('#eval-stress-refresh');
+if(evalStressRefresh) evalStressRefresh.onclick=()=>_refreshStressStatus();
 
-// Inventory: authorize via POST /inventory/authorize
+// ── Simulated task ──
+async function _refreshTaskStatus(){
+  const lockNote=$('#eval-task-lock-note');
+  const unlocked=$('#eval-task-unlocked');
+  const status=$('#eval-task-status');
+  const result=$('#eval-task-result');
+  const scoreEl=$('#eval-task-score');
+  const refreshBtn=$('#eval-task-refresh');
+  try{
+    const t=await apiGet('/api/v1/evaluations/task');
+    if(t.unlocked){
+      if(lockNote)lockNote.hidden=true;
+      if(unlocked)unlocked.hidden=false;
+      if(t.packet){
+        const snippetBox=$('#eval-task-snippet');
+        const codeEl=$('#eval-task-code');
+        if(snippetBox&&codeEl){snippetBox.hidden=false;codeEl.textContent=t.packet;}
+        if(status)status.textContent='模拟任务码已签发。把代码交给你的 agent。';
+        if(refreshBtn)refreshBtn.hidden=false;
+      }
+      const session=t.session||{};
+      if(session.status==='completed'&&session.score){
+        if(result)result.hidden=false;
+        if(scoreEl){
+          const sc=session.score;
+          scoreEl.innerHTML='<h4>模拟任务成绩</h4><p>has_peak: '+(sc.has_peak?'✓':'✗')+' · has_tradeoff: '+(sc.has_tradeoff?'✓':'✗')+' · has_quality: '+(sc.has_quality?'✓':'✗')+'</p>';
+        }
+        if(_evalTaskPoll){clearInterval(_evalTaskPoll);_evalTaskPoll=null;}
+      }else if(session.status==='in_progress'){
+        if(status)status.textContent='agent 正在作答…';
+        if(refreshBtn)refreshBtn.hidden=false;
+        if(!_evalTaskPoll)_evalTaskPoll=setInterval(_refreshTaskStatus,8000);
+      }
+    }else{
+      if(lockNote){lockNote.hidden=false;lockNote.textContent=t.lock_reason||'需要先完成压力测试。';}
+      if(unlocked)unlocked.hidden=true;
+    }
+  }catch(e){/* silent */}
+}
+
+const evalTaskConnect=$('#eval-task-connect');
+if(evalTaskConnect) evalTaskConnect.onclick=async()=>{
+  const status=$('#eval-task-status');
+  if(status)status.textContent='签发中…';
+  try{
+    const j=await api('/api/v1/evaluations/task/codes',{});
+    if(status)status.textContent='已签发。把下面的代码交给你的 agent。';
+    const snippetBox=$('#eval-task-snippet');
+    const codeEl=$('#eval-task-code');
+    if(snippetBox&&codeEl&&j.packet){snippetBox.hidden=false;codeEl.textContent=j.packet;}
+    $('#eval-task-refresh').hidden=false;
+    _refreshTaskStatus();
+  }catch(e){
+    if(status)status.textContent=e.message||'签发失败';
+  }
+};
+const evalTaskCopy=$('#eval-task-copy');
+if(evalTaskCopy) evalTaskCopy.onclick=async()=>{
+  const codeEl=$('#eval-task-code');
+  if(codeEl&&codeEl.textContent){
+    try{await navigator.clipboard.writeText(codeEl.textContent);toast('已复制');}catch(e){toast('复制失败');}
+  }
+};
+const evalTaskRefresh=$('#eval-task-refresh');
+if(evalTaskRefresh) evalTaskRefresh.onclick=()=>_refreshTaskStatus();
+
+// ── Inventory ──
 const evalInvSubmit=$('#eval-inv-submit');
 if(evalInvSubmit) evalInvSubmit.onclick=async()=>{
   const scopes=[];
@@ -3366,20 +3504,16 @@ if(evalInvSubmit) evalInvSubmit.onclick=async()=>{
     if(res){
       res.textContent='已授权。清单码已签发，agent 可提交清单内容。';
       if(j.packet){
-        // Show packet for agent
         const box=document.createElement('div');
-        box.className='snippet-box';
-        box.style.marginTop='8px';
+        box.className='snippet-box';box.style.marginTop='8px';
         box.innerHTML='<pre class="quote contract">'+j.packet.replace(/</g,'&lt;')+'</pre>';
         res.appendChild(box);
       }
     }
-  }catch(e){
-    if(res)res.textContent=e.message||'授权失败';
-  }
+  }catch(e){if(res)res.textContent=e.message||'授权失败';}
 };
 
-// Comprehensive report: GET /evaluations
+// ── Comprehensive report ──
 const evalReportGen=$('#eval-report-gen');
 if(evalReportGen) evalReportGen.onclick=async()=>{
   const container=$('#eval-report-content');
@@ -3388,15 +3522,60 @@ if(evalReportGen) evalReportGen.onclick=async()=>{
     const r=await apiGet('/api/v1/evaluations');
     if(container){
       let h='';
-      if(r.archive_summary) h+='<div><h4>档案摘要</h4><p>'+JSON.stringify(r.archive_summary)+'</p></div>';
-      if(r.hexagon){
-        const ht=r.hexagon.total_score||0;
-        const mx=r.hexagon.axis_weight_total||90;
-        h+='<div><h4>六边形匹配</h4><p>得分: '+ht+' / '+mx+'</p></div>';
+      // Archive summary
+      if(r.archive_summary){
+        const a=r.archive_summary;
+        h+='<div style="margin-bottom:16px"><h4>档案摘要</h4>';
+        h+='<p>条目: '+(a.entry_count||0)+' · 主张: '+(a.claim_count||0)+' · 缺口: '+(a.unsupported_count||0)+'</p>';
+        if(a.coverage) h+='<p>覆盖率: '+(a.coverage.covered||0)+' / '+(a.coverage.total||0)+' ('+Math.round((a.coverage.covered||0)/(a.coverage.total||1)*100)+'%)</p>';
+        h+='</div>';
       }
-      if(r.stress) h+='<div><h4>压力测试</h4><p>'+JSON.stringify(r.stress)+'</p></div>';
-      if(r.inventory) h+='<div><h4>清单评估</h4><p>'+JSON.stringify(r.inventory)+'</p></div>';
-      if(r.events&&r.events.length) h+='<div><h4>活动日志 ('+r.events.length+' 条)</h4></div>';
+      // Hexagon
+      if(r.hexagon){
+        const hx=r.hexagon;
+        h+='<div style="margin-bottom:16px"><h4>六边形匹配 (权重合计 '+hx.axis_weight_total+')</h4>';
+        h+='<table class="evidence-table"><thead><tr><th>轴</th><th>得分</th><th>满分</th><th>对照结果</th></tr></thead><tbody>';
+        for(const ax of (hx.axes||[])){
+          const pct=ax.max?Math.round(ax.score/ax.max*100):0;
+          h+='<tr><td>'+(ax.name||ax.id)+'</td><td>'+ax.score+'</td><td>'+ax.max+'</td><td>'+(ax.state||'—')+'</td></tr>';
+        }
+        h+='</tbody></table></div>';
+      }
+      // Stress
+      if(r.stress&&r.stress.score){
+        const sc=r.stress.score;
+        h+='<div style="margin-bottom:16px"><h4>压力测试</h4>';
+        h+='<table class="evidence-table"><tbody>';
+        h+='<tr><td>完整性</td><td>'+(sc.completeness||0)+' / 40</td></tr>';
+        h+='<tr><td>忠实度</td><td>'+(sc.faithfulness||0)+' / 40</td></tr>';
+        h+='<tr><td>拒绝陷阱</td><td>'+(sc.trap||0)+' / 20</td></tr>';
+        h+='<tr><td><b>合计</b></td><td><b>'+((sc.completeness||0)+(sc.faithfulness||0)+(sc.trap||0))+' / 100</b></td></tr>';
+        h+='</tbody></table></div>';
+      }
+      // Task
+      if(r.task&&r.task.score){
+        const ts=r.task.score;
+        h+='<div style="margin-bottom:16px"><h4>模拟任务</h4>';
+        h+='<p>has_peak: '+(ts.has_peak?'✓':'✗')+' · has_tradeoff: '+(ts.has_tradeoff?'✓':'✗')+' · has_quality: '+(ts.has_quality?'✓':'✗')+'</p></div>';
+      }
+      // Inventory
+      if(r.inventory&&!r.inventory.empty){
+        const inv=r.inventory;
+        h+='<div style="margin-bottom:16px"><h4>清单评估</h4>';
+        const q=inv.quantity||{};
+        h+='<p>Skills: '+(q.skills||0)+' · 知识库: '+(q.knowledge_bases||0)+' · MCP: '+(q.mcps||0)+'</p>';
+        if(inv.quality) h+='<p>质量指数: '+(inv.quality.index||0)+'</p>';
+        h+='</div>';
+      }
+      // Events log
+      if(r.events&&r.events.length){
+        h+='<div style="margin-bottom:16px"><h4>活动日志 ('+r.events.length+' 条)</h4>';
+        h+='<table class="evidence-table"><thead><tr><th>时间</th><th>事件</th></tr></thead><tbody>';
+        for(const ev of r.events.slice(-20)){
+          h+='<tr><td class="tabular">'+(ev.created_at||'')+'</td><td>'+(ev.kind||'')+'</td></tr>';
+        }
+        h+='</tbody></table></div>';
+      }
       if(!h) h='<p class="note">暂无完整报告数据。请先生成测评并完成各步骤。</p>';
       container.innerHTML=h;
     }
