@@ -1651,30 +1651,23 @@ class Handler(BaseHTTPRequestHandler):
                 if seeker_flow.handle_http(self):
                     return
             if p in ("/invite", "/invite/"):
-                if self._has_invite_grant():
-                    return self._redirect((BASE or "") + "/")
-                return self._invite_gate_page()
+                return self._redirect((BASE or "") + "/")
             if p in ("/", "/index.html"):
-                if not self._has_invite_grant():
-                    return self._invite_gate_page()
-                return self._html(ui.page("Career Sandbox — organize evidence, practice against a standard job", ui.landing_body(),
-                                          extra_js=ui.LANDING_JS, title_key="title_landing"))
+                return self._html(ui.page("Career Sandbox", ui.new_landing_body(),
+                                          extra_js=ui.NEW_LANDING_JS, title_key="title_landing"))
             if p.startswith("/static/logos/"):
                 return self._logo_svg(p)
             if p.startswith("/static/fonts/"):
                 return self._web_font(p)
             if p.startswith("/static/"):
                 return self._static_asset(p)
-            if self._deny_uninvited(p):
-                return
             if p in ("/login", "/register", "/logout"):
                 return self._redirect((BASE or "") + "/")
             if p == "/workspace":
                 with db() as c:
                     me = self._me(c)
                 if not me:
-                    # No session and no invite grant → back to gate
-                    return self._redirect((BASE or "") + "/invite")
+                    return self._redirect((BASE or "") + "/")
                 preview = bool(me["is_preview"]) if "is_preview" in me.keys() else False
                 return self._html(ui.page("Workspace — Career Sandbox", ui.WORKSPACE_BODY,
                                           logged_in=True, name=me["name"] or me["email"] or "Agent",

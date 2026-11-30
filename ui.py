@@ -1089,6 +1089,90 @@ def landing_body() -> str:
 </div>
 """
 
+
+def new_landing_body() -> str:
+    import access_invites
+    snippet = esc_attr(access_invites.agent_snippet())
+    return f"""
+<div class="split">
+  <div class="col">
+    <h1><span class="phrase">整理证据，</span><br><span class="phrase">对着标准岗位练习</span></h1>
+    <p class="sub phrase">你的 agent 来做，你来授权和决定</p>
+    <p class="lead">你的 agent 根据你授权的材料整理证据，对照平台定义的标准岗位做模拟练习。平台负责规则、考场和裁判。</p>
+    <p class="dont">不替你投递，也不编造经历。</p>
+    <p class="lead" style="margin-top:24px">四个标准岗位：后端工程师、前端工程师、全栈工程师、数据工程师。每个岗位有独立的证据权重，合计 90。</p>
+    <a class="browse" href="{href('/jobs')}"><span class="phrase">看看岗位需要什么</span></a>
+  </div>
+  <div class="col-session">
+    <p class="session-label">给你的 agent</p>
+    <p class="lead">复制下面的代码给你的 agent。它会自动连接平台、领取任务并完成。连接成功后本页自动进入工作台。</p>
+    <div class="well">
+      <button class="big" type="button" id="hero-copy-code">复制代码</button>
+    </div>
+    <pre class="invite-snippet" id="hero-snippet">{snippet}</pre>
+    <p class="note" id="hero-wait-note" hidden>正在等待 agent 完成连接…通过后本页自动进入工作台。</p>
+  </div>
+</div>
+"""
+
+
+NEW_LANDING_JS = r"""
+(function(){
+  const PLACEHOLDER='__WAIT_ID__';
+  const pre=$('#hero-snippet');
+  if(pre){
+    const origin=(window.CS_ORIGIN||location.origin||'').replace(/\/$/,'');
+    pre.textContent=pre.textContent.replaceAll('https://zhidaoflow.cn', origin);
+  }
+  function setWaitId(id){
+    if(!pre||!id)return;
+    pre.textContent=pre.textContent.split(PLACEHOLDER).join(id);
+  }
+  let polling=false;
+  function pollSetup(){
+    if(polling)return;polling=true;
+    const note=$('#hero-wait-note');
+    if(note){note.hidden=false;note.textContent='正在等待 agent 连接…';}
+    function tick(){
+      seekerApi('GET','/setup').then(j=>{
+        if(j&&j.connected){
+          if(note)note.textContent='Agent 已连接！正在进入工作台…';
+          setTimeout(()=>{location.href=(window.CS_BASE||'')+'/workspace';},800);
+          return;
+        }
+        setTimeout(tick,3000);
+      }).catch(()=>{setTimeout(tick,5000);});
+    }
+    tick();
+  }
+  // Ensure we have a session for setup polling
+  async function ensureSession(){
+    try{await api('/api/me',{});}catch(e){
+      try{await api('/api/auth/preview',{});}catch(e2){}
+    }
+  }
+  // Fetch wait_id on load and replace placeholder
+  api('/api/v1/invite/wait',{}).then(j=>{
+    if(j&&j.wait_id)setWaitId(j.wait_id);
+  }).catch(()=>{});
+  // Copy button
+  const copyBtn=$('#hero-copy-code');
+  if(copyBtn)copyBtn.onclick=async()=>{
+    await ensureSession();
+    // Get fresh wait_id
+    try{
+      const w=await api('/api/v1/invite/wait',{});
+      if(w&&w.wait_id)setWaitId(w.wait_id);
+    }catch(e){}
+    const text=(pre&&pre.textContent)||'';
+    if(text.indexOf(PLACEHOLDER)>=0){toast('请稍后再试');return;}
+    try{await navigator.clipboard.writeText(text);toast('已复制');}catch(e){toast(text);}
+    // Start polling for agent connection
+    pollSetup();
+  };
+})();
+"""
+
 LANDING_JS = r"""
 (function(){
   const PLACEHOLDER='__WAIT_ID__';
