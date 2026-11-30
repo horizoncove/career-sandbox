@@ -229,7 +229,13 @@ table.gaps{width:100%;border-collapse:collapse}
 .gap-score{display:flex;align-items:baseline;gap:10px;margin:0 0 6px}
 .gap-score b{font-family:"Archivo",var(--sans);font-size:52px;line-height:1;letter-spacing:-.04em}
 .gap-score span{font:400 14px/1.4 var(--mono);color:var(--mute)}
-.gap-axes{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:8px}
+.gap-bar{height:6px;border-radius:999px;background:var(--line);overflow:hidden;margin:10px 0 4px;max-width:420px}
+.gap-bar>i{display:block;height:100%;background:linear-gradient(90deg,var(--teal),#7FD8CD);width:0;transition:width .5s ease}
+.gap-axes li{grid-template-columns:10px minmax(90px,1fr) 88px 62px!important}
+.ax-mini{display:block;height:5px;border-radius:999px;background:var(--line);overflow:hidden}
+.ax-mini>i{display:block;height:100%;background:var(--teal)}
+.ax-mini>i.w{background:#D9A62E}
+.gap-axes{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:8px;max-width:520px}
 .gap-axes li{display:grid;grid-template-columns:10px 1fr auto;gap:10px;align-items:center;font:400 14px/1.4 var(--sans)}
 .gap-axes .dot{width:10px;height:10px;border-radius:50%;background:var(--line-2)}
 .gap-axes .dot.has{background:var(--teal)}.gap-axes .dot.weak{background:#D9A62E}
@@ -1581,6 +1587,7 @@ WORKSPACE_BODY = """
         <div class="gap-hex" id="fs4-hexagon"></div>
         <div>
           <div class="gap-score"><b id="fs4-score">0</b><span>/ <span id="fs4-score-total">90</span> 分 · <span id="fs4-job">—</span></span></div>
+          <div class="gap-bar"><i id="fs4-bar"></i></div>
           <ul class="gap-axes" id="fs4-axes"></ul>
           <div class="gap-chips" id="fs4-chips"></div>
         </div>
@@ -2489,6 +2496,35 @@ if(fs3Upload)fs3Upload.onclick=async()=>{
 };
 
 // Step 04: Gap report
+// 自绘六边形：网格环 + 轴线 + 数据多边形（带光晕）+ 轴标签。
+// 服务端只给 axes/score，画法在页面里控制，空档案时也不会缩成一个点。
+function radarSvg(axes,total){
+  const cx=180,cy=160,R=96,n=6;
+  const pt=(i,r)=>{const a=-Math.PI/2+2*Math.PI*i/n;return [cx+Math.cos(a)*r,cy+Math.sin(a)*r];};
+  const ring=(f)=>Array.from({length:n},(_,i)=>pt(i,R*f).map(v=>v.toFixed(1)).join(',')).join(' ');
+  let s='<svg viewBox="0 0 360 320" width="100%" height="auto" role="img" aria-label="能力六边形">';
+  for(const f of [0.25,0.5,0.75,1]) s+='<polygon points="'+ring(f)+'" fill="none" stroke="var(--line)" stroke-width="1"/>';
+  for(let i=0;i<n;i++){const p=pt(i,R);s+='<line x1="'+cx+'" y1="'+cy+'" x2="'+p[0].toFixed(1)+'" y2="'+p[1].toFixed(1)+'" stroke="var(--line)" stroke-width="1"/>';}
+  const ax=axes.length?axes:[];
+  const pts=Array.from({length:n},(_,i)=>{
+    const a=ax[i]||{};
+    const w=Math.max(1,+a.weight||1);
+    const v=Math.min(1,Math.max(0,(+a.score||0)/w));
+    return pt(i,R*v);
+  });
+  s+='<polygon points="'+pts.map(p=>p.map(v=>v.toFixed(1)).join(',')).join(' ')+'" fill="rgba(69,181,168,.16)" stroke="var(--teal)" stroke-width="2" stroke-linejoin="round" style="filter:drop-shadow(0 0 9px rgba(69,181,168,.35))"/>';
+  ax.forEach((a,i)=>{
+    const p=pt(i,R*1.22);
+    const ang=-Math.PI/2+2*Math.PI*i/n;
+    const dx=Math.cos(ang),dy=Math.sin(ang);
+    const anchor=Math.abs(dx)<0.35?'middle':(dx>0?'start':'end');
+    s+='<text x="'+p[0].toFixed(1)+'" y="'+(p[1]+(dy<-0.5?-4:dy>0.5?14:4)).toFixed(1)+'" text-anchor="'+anchor
+      +'" fill="var(--dim)" font-size="11" font-family="IBM Plex Mono,monospace">'+esc(a.name||'')+'</text>';
+  });
+  if(!(total>0)) s+='<text x="180" y="164" text-anchor="middle" fill="var(--mute)" font-size="12" font-family="IBM Plex Mono,monospace">暂无证据</text>';
+  return s+'</svg>';
+}
+
 async function flowLoadGap(){
   const hexC=$('#fs4-hexagon'),gapDiv=$('#fs4-gap-table'),status=$('#fs4-status');
   const empty=$('#fs4-empty');
@@ -2498,16 +2534,22 @@ async function flowLoadGap(){
       seekerApi('GET','/gap-report')
     ]);
     if(hex){
-      if(hexC)hexC.innerHTML=hex.svg||'';
+      const total=hex.axis_weight_total||90;
+      if(hexC)hexC.innerHTML=radarSvg(hex.axes||[],hex.score_total||0);
       const score=$('#fs4-score');if(score)score.textContent=Math.round((hex.score_total||0)*10)/10;
-      const total=$('#fs4-score-total');if(total)total.textContent=hex.axis_weight_total||90;
+      const tot=$('#fs4-score-total');if(tot)tot.textContent=total;
+      const bar=$('#fs4-bar');if(bar)bar.style.width=Math.min(100,((hex.score_total||0)/total)*100)+'%';
       const job=$('#fs4-job');
       if(job)job.textContent=(hex.job&&(hex.job.title||hex.job.id))||'—';
       const axes=$('#fs4-axes');
       if(axes){
         axes.innerHTML=(hex.axes||[]).map(a=>{
-          const cls=a['对照结果']==='有证据'?'has':a['对照结果']==='弱证据'?'weak':'';
+          const state=a['对照结果']||'缺口';
+          const cls=state==='有证据'?'has':state==='弱证据'?'weak':'';
+          const w=Math.max(1,+a.weight||1);
+          const pct=Math.min(100,((+a.score||0)/w)*100);
           return '<li><span class="dot '+cls+'"></span><span>'+esc(a.name)+'</span>'
+            +'<span class="ax-mini"><i class="'+(cls==='weak'?'w':'')+'" style="width:'+pct.toFixed(0)+'%"></i></span>'
             +'<span class="v">'+((Math.round((a.score||0)*10)/10))+' / '+esc(String(a.weight||0))+'</span></li>';
         }).join('');
       }
