@@ -245,7 +245,7 @@ class AccessInviteHTTPTest(unittest.TestCase):
         status, brief, _ = self._req("POST", "/api/v1/setup/agent-brief", {}, cookie=jar)
         self.assertEqual(status, 200, brief)
         self.assertTrue(brief.get("brief"))
-        self.assertIn("agent/archive", brief.get("brief"))
+        self.assertIn("/api/v1/agent/archive", brief.get("brief"))
         token = brief.get("token")
         self.assertTrue(token)
         status, rules = self._req_bearer("GET", "/api/v1/agent/archive/rules", token)

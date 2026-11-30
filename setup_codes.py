@@ -632,7 +632,8 @@ def issue_agent_brief(c: sqlite3.Connection, user_id: int, me, *, base: str = ""
     )
     granted = ep.json_loads(sess["granted_json"], None)
     scopes = _normalize_scopes(granted or ep.json_loads(sess["scopes_json"], DEFAULT_SCOPES))
-    root = base.rstrip("/")
+    # public_base 只到站点前缀（…/career）；接口都在 /api/v1 下。
+    root = base.rstrip("/") + "/api/v1"
     lines = [
         "你是候选人自己的 agent。现在为候选人完成职业档案（archive.json）。",
         "",
