@@ -265,6 +265,24 @@ class AccessInviteHTTPTest(unittest.TestCase):
         self.assertEqual(status, 200, one)
         self.assertEqual(one.get("text"), "示例材料原文")
 
+    def test_agent_exam_step_issues_code(self):
+        # 05 Agent 考场：工作台可以签发病房码（issue-demo）。
+        status, body, cookies = self._req("POST", "/api/v1/invite/redeem",
+                                          {"code": self._mint(1)[0]})
+        self.assertEqual(status, 200, body)
+        jar = self._cookie_from(cookies)
+        status, page, _ = self._req("GET", "/", cookie=jar)
+        self.assertEqual(status, 200)
+        self._req("GET", "/workspace", cookie=jar)
+        status, demo, _ = self._req("POST", "/api/v1/exams/issue-demo",
+                                    {"exam_type": "interview"}, cookie=jar)
+        self.assertEqual(status, 200, demo)
+        self.assertRegex(demo.get("exam_code") or "", r"^CS-INTV-[A-F0-9]{4}$")
+        status, ws, _ = self._req("GET", "/workspace", cookie=jar)
+        self.assertEqual(status, 200)
+        self.assertIn("fs5-issue", ws)
+        self.assertIn("Agent 考场", ws)
+
     def test_agent_brief_gives_connected_agent_a_token(self):
         # 已经连上的 agent 可以补一段继续指令（含新 token），自己完成建档。
         status, body, cookies = self._req("POST", "/api/v1/invite/redeem",
