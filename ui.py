@@ -2314,10 +2314,18 @@ if(fs2List)fs2List.addEventListener('click',async ev=>{
 async function flowLoadArchive(){
   const msg=$('#fs3-agent-msg'),entries=$('#fs3-entries'),status=$('#fs3-status');
   try{
-    const arch=await seekerApi('GET','/evaluations/archive').catch(()=>null);
-    if(arch&&arch.entry_count>0){
-      if(msg)msg.innerHTML='<b>档案已有 '+arch.entry_count+' 条证据。</b>'+(arch.claim_count?' '+arch.claim_count+' 条主张。':'')+(arch.unsupported_count?' '+arch.unsupported_count+' 条缺口。':'');
+    // 档案存档接口是 /api/v1/archives；/evaluations/archive 不存在（404），
+    // 之前这里一直走 catch，页面永远停在“等待 agent 提交档案”。
+    const arch=await seekerApi('GET','/archives').catch(()=>null);
+    const counts=(arch&&arch.entry_counts)||null;
+    const total=counts?(counts.total||0):0;
+    if(arch&&total>0){
+      if(msg)msg.innerHTML='<b>档案已有 '+total+' 条证据。</b>可用 '+((counts.usable)||0)+' 条，verified '+((counts.verified)||0)+' 条。';
       if(status){status.className='flow-status ok';status.textContent='档案就绪。';}
+      showNext('fs3-next');
+    }else if(arch&&arch.stored){
+      if(msg)msg.innerHTML='<b>已收到档案，但证据条目是 0。</b>里面只有缺口说明。需要先把材料给 agent，再按原文重新建档。';
+      if(status){status.className='flow-status ok';status.textContent='档案已收到（0 条目）';}
       showNext('fs3-next');
     }else{
       if(msg)msg.textContent='等待 agent 提交档案。请把建档指令交给你的 agent。';
@@ -2325,7 +2333,7 @@ async function flowLoadArchive(){
       setTimeout(flowLoadArchive,5000);
     }
   }catch(e){
-    if(msg)msg.textContent='等待 agent 提交档案…';
+    if(msg)msg.textContent='读取档案状态失败：'+(e.message||'');
     setTimeout(flowLoadArchive,5000);
   }
 }
