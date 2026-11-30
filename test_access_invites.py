@@ -128,6 +128,9 @@ class AccessInviteHTTPTest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn("整理证据，对着标准岗位练习", html)
         self.assertNotIn("invite-go", html)
+        # landing handoff must poll the invite wait, not the workspace-only setup API
+        self.assertIn("/api/v1/invite/wait/poll", html)
+        self.assertNotIn("seekerApi(", html)
         # reuse rejected
         status, body, _ = self._req("POST", "/api/v1/invite/redeem", {"code": code})
         self.assertEqual(status, 403)

@@ -1120,28 +1120,42 @@ NEW_LANDING_JS = r"""
 (function(){
   const PLACEHOLDER='__WAIT_ID__';
   const pre=$('#hero-snippet');
+  // Keep the raw template: every fresh wait_id must replace the one before it,
+  // otherwise a second copy on the same page keeps handing out a dead wait_id.
+  let template='';
   if(pre){
     const origin=(window.CS_ORIGIN||location.origin||'').replace(/\/$/,'');
-    pre.textContent=pre.textContent.replaceAll('https://zhidaoflow.cn', origin);
+    template=pre.textContent.replaceAll('https://zhidaoflow.cn', origin);
+    pre.textContent=template;
   }
   function setWaitId(id){
-    if(!pre||!id)return;
-    pre.textContent=pre.textContent.split(PLACEHOLDER).join(id);
+    if(!pre||!id||!template)return;
+    pre.textContent=template.split(PLACEHOLDER).join(id);
   }
   let polling=false;
+  function waitNote(text){
+    const note=$('#hero-wait-note');
+    if(!note)return;
+    note.hidden=false;
+    if(text)note.textContent=text;
+  }
+  // Browser handoff is the invite wait poll (cookie -> granted -> session).
+  // The landing page only loads BASE_JS ($/toast/api); seekerApi lives in the
+  // workspace bundle, so it must not be called here.
   function pollSetup(){
     if(polling)return;polling=true;
-    const note=$('#hero-wait-note');
-    if(note){note.hidden=false;note.textContent='正在等待 agent 连接…';}
+    waitNote('正在等待 agent 连接…');
     function tick(){
-      seekerApi('GET','/setup').then(j=>{
-        if(j&&j.connected){
-          if(note)note.textContent='Agent 已连接！正在进入工作台…';
-          setTimeout(()=>{location.href=(window.CS_BASE||'')+'/workspace';},800);
+      api('/api/v1/invite/wait/poll',{}).then(j=>{
+        if(j&&j.granted){
+          waitNote('Agent 已连接！正在进入工作台…');
+          setTimeout(()=>{location.href=j.next||((window.CS_BASE||'')+'/workspace');},800);
           return;
         }
-        setTimeout(tick,3000);
-      }).catch(()=>{setTimeout(tick,5000);});
+        if(j&&j.expired){polling=false;waitNote('邀请已过期，请重新点一次「复制代码」。');return;}
+        if(j&&j.waiting)waitNote('正在等待 agent 连接…');
+        setTimeout(tick,2000);
+      }).catch(()=>{setTimeout(tick,4000);});
     }
     tick();
   }
@@ -1155,11 +1169,10 @@ NEW_LANDING_JS = r"""
   api('/api/v1/invite/wait',{}).then(j=>{
     if(j&&j.wait_id)setWaitId(j.wait_id);
   }).catch(()=>{});
-  // Copy button
+  // Copy button: mint a fresh wait, render it into the snippet, copy, then poll.
   const copyBtn=$('#hero-copy-code');
   if(copyBtn)copyBtn.onclick=async()=>{
     await ensureSession();
-    // Get fresh wait_id
     try{
       const w=await api('/api/v1/invite/wait',{});
       if(w&&w.wait_id)setWaitId(w.wait_id);
