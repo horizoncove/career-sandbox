@@ -2048,9 +2048,16 @@ async function flowLoadSetup(){
         const list=$('#fs1-scopes');
         if(list){
           const granted=j.granted||[];
+          // Map raw paths to human-readable labels
+          const scopeLabels={'local_files':'读取你授权的本地文件','repos':'读取你授权的代码仓库','docs':'读取你授权的文档','links':'打开你授权的链接'};
+          function friendlyLabel(s){
+            if(scopeLabels[s.id])return scopeLabels[s.id];
+            if(s.label&&(s.label.indexOf('/')>=0||s.label.indexOf('\\')>=0))return '读取授权范围内的文件';
+            return s.label||s.id;
+          }
           list.innerHTML=(j.scopes||[]).map(s=>{
             const on=granted.length?granted.indexOf(s.id)>=0:true;
-            return '<label><input type="checkbox" data-scope="'+esc(s.id)+'"'+(on?' checked':'')+'>'+esc(s.label)+'</label>';
+            return '<label><input type="checkbox" data-scope="'+esc(s.id)+'"'+(on?' checked':'')+'>'+esc(friendlyLabel(s))+'</label>';
           }).join('');
         }
         const btn=$('#fs1-authorize');
@@ -3396,9 +3403,15 @@ function renderSetup(j){
   if(intro)intro.textContent=j.intro||'';
   if(list){
     const granted=j.granted||[];
+    const _scopeLabels={'local_files':'读取你授权的本地文件','repos':'读取你授权的代码仓库','docs':'读取你授权的文档','links':'打开你授权的链接'};
+    function _friendlyLabel(s){
+      if(_scopeLabels[s.id])return _scopeLabels[s.id];
+      if(s.label&&(s.label.indexOf('/')>=0||s.label.indexOf('\\')>=0))return '读取授权范围内的文件';
+      return s.label||s.id;
+    }
     list.innerHTML=(j.scopes||[]).map(s=>{
       const on=granted.length?granted.indexOf(s.id)>=0:true;
-      return '<label><input type="checkbox" data-scope="'+esc(s.id)+'"'+(on?' checked':'')+'>'+esc(s.label)+'</label>';
+      return '<label><input type="checkbox" data-scope="'+esc(s.id)+'"'+(on?' checked':'')+'>'+esc(_friendlyLabel(s))+'</label>';
     }).join('');
   }
   // Auto-advance: if authorized and working/done, jump to step 02
