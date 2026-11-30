@@ -1518,6 +1518,8 @@ class Handler(BaseHTTPRequestHandler):
             row = c.execute("SELECT * FROM users WHERE email=?",
                             (f"agent-{invite_hash}@preview.invalid",)).fetchone()
             if row:
+                self._ensure_invite_agent(c, int(row["id"]))
+                c.commit()
                 return row
             c.execute(
                 "INSERT INTO users(email,pw,name,is_preview,credits,plan,created_at) "
@@ -1525,9 +1527,19 @@ class Handler(BaseHTTPRequestHandler):
                 (f"agent-{invite_hash}@preview.invalid", now()),
             )
             uid = c.execute("SELECT last_insert_rowid()").fetchone()[0]
+            self._ensure_invite_agent(c, int(uid))
             c.commit()
             return c.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
         return None
+
+    def _ensure_invite_agent(self, c, uid: int) -> None:
+        """Invite gate already connected the candidate's agent: record it so step
+        01 can ask for the read scope instead of issuing another setup code."""
+        try:
+            import setup_codes
+            setup_codes.connect_from_invite(c, uid, ip=self._ip())
+        except Exception:
+            pass
 
     def _ip(self) -> str:
         return (self.headers.get("X-Forwarded-For") or self.client_address[0]).split(",")[0].strip()

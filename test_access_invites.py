@@ -203,6 +203,20 @@ class AccessInviteHTTPTest(unittest.TestCase):
         status, body, _ = self._req("POST", "/api/v1/invite/redeem", {"code": code})
         self.assertEqual(status, 200, body)
 
+    def test_invite_grant_counts_as_agent_connected(self):
+        # 门禁已由候选人自己的 agent 通过：工作台第 01 步应直接可以确认授权，
+        # 不再要求第二次设置码。
+        code = self._mint(1)[0]
+        status, body, cookies = self._req("POST", "/api/v1/invite/redeem", {"code": code})
+        self.assertEqual(status, 200, body)
+        jar = self._cookie_from(cookies)
+        status, setup, _ = self._req("GET", "/api/v1/setup", cookie=jar)
+        self.assertEqual(status, 200, setup)
+        self.assertTrue(setup.get("connected"), setup)
+        self.assertEqual(setup.get("status_v02"), "connected", setup)
+        self.assertTrue(setup.get("scopes"))
+        self.assertFalse(setup.get("authorized"))
+
     def test_preview_without_grant_is_forbidden(self):
         status, body, _ = self._req("POST", "/api/auth/preview", {})
         self.assertEqual(status, 403)

@@ -548,6 +548,40 @@ def connect(c: sqlite3.Connection, raw_code: str, agent_info: dict | None,
     }
 
 
+def connect_from_invite(c: sqlite3.Connection, user_id: int, *,
+                        agent_name: str = "", ip: str = "") -> dict | None:
+    """The invite gate already proved this candidate's own agent, so step 01 can
+    ask for the read scope directly instead of demanding a second setup code.
+
+    Idempotent: returns the existing connected session, and never re-creates one
+    after the candidate revoked it.
+    """
+    sess = _latest_session(c, user_id)
+    if sess:
+        if sess["revoked_at"]:
+            return None
+        if sess["connected_at"]:
+            return {"session_id": sess["id"], "already": True}
+    now = ep.utc_iso()
+    session_id = ep.new_id("sset_")
+    c.execute(
+        "INSERT INTO setup_sessions("
+        "id,user_id,setup_code,status,agent_name,agent_token_hash,scopes_json,"
+        "granted_json,hosted_opt_in,last_error,connected_at,created_at,updated_at) "
+        "VALUES(?,?,?,?,?,?,?,?,0,NULL,?,?,?)",
+        (
+            session_id, user_id, None, A2A_INPUT_REQUIRED,
+            agent_name or "候选人的 agent", None, _json(list(DEFAULT_SCOPES)), None,
+            now, now, now,
+        ),
+    )
+    log_event(c, user_id, "agent_connected", {
+        "session_id": session_id, "agent_name": agent_name or "候选人的 agent",
+        "via": "invite", "ip": ip,
+    })
+    return {"session_id": session_id, "already": False}
+
+
 def authorize(c: sqlite3.Connection, user_id: int, granted_ids: list) -> dict:
     sess = _latest_session(c, user_id)
     if not sess or not sess["connected_at"] or sess["revoked_at"]:
