@@ -451,6 +451,13 @@ class EvaluationsTest(unittest.TestCase):
                     self.assertIn(se, standard_jobs.requirement_ids(), item)
                 self.assertTrue(item["level"])
                 self.assertTrue(item["why"])
+            # Working setup: model choice, workflow, human judgment, toolkit, metrics.
+            groups = {g["id"]: g for g in bm["setup"]}
+            self.assertEqual(list(groups), ["model", "workflow", "human", "toolkit", "metrics"], bm["job_id"])
+            for g in groups.values():
+                self.assertTrue(g["label"], g)
+                self.assertGreaterEqual(len(g["items"]), 3, g)
+            self.assertIn("模型", bm["setup_note"])
 
     def test_benchmark_coverage_uses_gap_states(self):
         import benchmarks
@@ -486,6 +493,8 @@ class EvaluationsTest(unittest.TestCase):
         self.assertGreaterEqual(len(bm.get("must") or []), 6)
         self.assertIn("coverage", bm)
         self.assertEqual(bm["coverage"]["total"], len(bm["must"]))
+        self.assertEqual([g["id"] for g in bm.get("setup") or []],
+                         ["model", "workflow", "human", "toolkit", "metrics"])
         # Every must-have row carries a candidate state and a label.
         for row in bm["must"]:
             self.assertIn(row["state"], ("有证据", "弱证据", "缺口"), row)

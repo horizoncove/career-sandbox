@@ -298,6 +298,11 @@ table.gaps{width:100%;border-collapse:collapse}
 .fs6-src a{color:var(--teal);text-decoration:none}
 .fs6-src a:hover{text-decoration:underline}
 .fs6-src span{color:var(--mute)}
+.fs6-setup{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:6px}
+@media(max-width:760px){.fs6-setup{grid-template-columns:1fr}}
+.fs6-setup-list{list-style:none;margin:0;padding:0;display:grid;gap:6px;font:400 12px/1.55 var(--sans);color:var(--dim)}
+.fs6-setup-list li{padding-left:12px;position:relative}
+.fs6-setup-list li:before{content:"·";position:absolute;left:2px;color:var(--mute)}
 .flow-status{font:400 13px/1.6 var(--mono);color:var(--dim);margin-top:12px}
 .flow-status.ok{color:var(--teal)}
 .flow-status.err{color:var(--red)}
@@ -3486,6 +3491,16 @@ function fs6BenchHtml(){
     h+='<p class="exam-status" style="margin-top:14px">加分项（区分候选人的地方）</p><div class="gap-chips">'
       +(bm.plus||[]).map(function(p){return '<span class="gap-chip">'+esc(p)+'</span>';}).join('')+'</div>';
   }
+  if((bm.setup||[]).length){
+    h+='<p class="exam-status" style="margin-top:14px">工作配置（这个岗位的强人怎么干活）</p>';
+    h+='<div class="fs6-setup">'+((bm.setup||[]).map(function(g){
+      return '<div class="fs6-prof-group"><span class="fs6-prof-title">'+esc(g.label)+'</span>'
+        +'<ul class="fs6-setup-list">'+((g.items||[]).map(function(it){
+          return '<li>'+esc(it)+'</li>';
+        }).join(''))+'</ul></div>';
+    }).join(''))+'</div>';
+    if(bm.setup_note)h+='<p class="note">'+esc(bm.setup_note)+'</p>';
+  }
   if((bm.red_lines||[]).length){
     h+='<p class="exam-status" style="margin-top:14px">淘汰线（HR 最常见的否决点）</p><ul class="fs6-checks">'
       +(bm.red_lines||[]).map(function(r){
@@ -3613,6 +3628,10 @@ function fs6ReportText(){
       L.push('  · '+it.skill+'（'+((it.state_label)||it.state||'—')+'）要什么水平：'+it.level);
     }
     if((bm.plus||[]).length)L.push('  加分项：'+(bm.plus||[]).join('；'));
+    for(const g of (bm.setup||[])){
+      const its=(g.items||[]);
+      if(its.length)L.push('  ['+g.label+'] '+its.join('；'));
+    }
     if((bm.red_lines||[]).length)L.push('  淘汰线：'+(bm.red_lines||[]).join('；'));
     const srcs=(bm.sources||[]);
     if(srcs.length)L.push('  来源：'+srcs.map(function(s){return s.name+' '+s.url;}).join('；'));

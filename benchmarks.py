@@ -274,6 +274,173 @@ BENCHMARKS = {
     },
 }
 
+# ---- working setup: what a strong person in this job actually runs
+# Model advice is by capability tier, not by vendor, because the market moves.
+
+def _L(zh: str, en: str) -> dict:
+    return {"zh": zh, "en": en}
+
+
+MODEL_GUIDE = [
+    _L("主力干活：选代码能力强、能多文件改动、改完能跑测试的旗舰模型；用它写实现和修 bug。",
+       "Main work: a flagship model with strong coding, multi-file edits, and tests it can run after changing code."),
+    _L("长文与评审：优先上下文 200k 以上或能接 RAG 的模型，一次读完设计文档、日志和 PR 再下结论。",
+       "Long context and review: prefer 200k+ context or RAG-backed models that read the design, logs, and PR at once."),
+    _L("快活与批处理：分类、摘要、告警聚类用便宜快模型；不要拿旗舰模型跑批量任务。",
+       "Fast and batch work: cheap fast models for classification, summaries, and alert clustering; do not burn flagship tokens."),
+    _L("交叉验证：重要结论至少用两个模型各跑一次，结论不一致就回原文和测试，不取平均。",
+       "Cross-check: run important conclusions through two models; when they disagree, go back to the source and tests, never average."),
+    _L("红线：密钥、客户数据、未脱敏日志不进公共对话；能本地跑的就本地。",
+       "Red line: keys, customer data, and unmasked logs stay out of public chats; run locally where possible."),
+]
+
+HUMAN_COMMON = [
+    _L("先判断影响面再动手：影响谁、最坏结果是什么，再决定快慢。",
+       "Judge the blast radius first: who is affected and what is the worst case, then decide how fast to move."),
+    _L("诚实边界：不知道就说不知道，缺证据标缺口，不编。",
+       "Honest edges: say you do not know, mark evidence gaps, never fabricate."),
+    _L("破坏性动作先问：删数据、发版、改生产配置，拿到当下的指令再动。",
+       "Ask before destructive work: deleting data, releasing, or changing production config waits for an explicit go-ahead."),
+    _L("结论先行：写给别人的东西先结论再证据，写清谁该做下一步。",
+       "Lead with the conclusion: conclusion first, then evidence, then who does what next."),
+    _L("保留反例：给判断时附上它不成立的条件，避免过度自信。",
+       "Keep the counterexample: state when your judgment stops being true, so confidence stays earned."),
+]
+
+SETUP_LABELS = {
+    "model": _L("大模型选择", "Model choice"),
+    "workflow": _L("工作流", "Workflow"),
+    "human": _L("人类思维", "Human judgment"),
+    "toolkit": _L("工具链", "Toolkit"),
+    "metrics": _L("衡量指标", "Metrics"),
+}
+
+SETUP = {
+    "se-backend": {
+        "model": [
+            _L("压测报告与线上日志用长上下文模型一次读完；写接口和 SQL 用代码模型。",
+               "Long-context models for load-test reports and production logs; coding models for APIs and SQL."),
+        ],
+        "workflow": [
+            _L("需求与边界：确认要解决什么问题、明确不做什么。", "Requirement and boundary: fix the problem and what is out of scope."),
+            _L("契约先行：先定端口、错误码、幂等与数据模型。", "Contract first: endpoints, error codes, idempotency, data model."),
+            _L("实现与单测：边写边测，先跑通关键路径。", "Implement with tests: keep the critical path green."),
+            _L("压测与容量：按预估流量压一轮，记下 P99 与瓶颈。", "Load test and capacity: run at expected traffic, record P99 and the bottleneck."),
+            _L("灰度发布：小流量、可回滚、留 feature flag。", "Canary release: small traffic, rollback ready, feature flag on."),
+            _L("观察与复盘：盯监控告警，出问题先止损再定位。", "Watch and review: monitoring first; stop the bleeding before root-causing."),
+            _L("归档：设计文档与复盘落盘，下次同类问题直接复用。", "Archive: design docs and reviews saved for the next similar incident."),
+        ],
+        "human": [
+            _L("可靠性优先于炫技；数字必须带口径，否则等于没说过。",
+               "Reliability over cleverness; numbers need a definition or they do not count."),
+            _L("出事先止损再找原因，不把复盘写成甩锅。", "Stop the bleeding before root cause; reviews are not blame reports."),
+        ],
+        "toolkit": [
+            _L("Git + CI：每次改动自动跑测试。", "Git + CI: tests run on every change."),
+            _L("监控告警：指标、日志、追踪三件套（Prometheus/Grafana 一类）。", "Monitoring: metrics, logs, traces (Prometheus/Grafana class)."),
+            _L("压测工具（k6/wrk 一类）与容量记录。", "Load-test tooling (k6/wrk class) with recorded capacity numbers."),
+            _L("Feature flag 与回滚脚本。", "Feature flags and a rollback script."),
+        ],
+        "metrics": [
+            _L("P99 延迟与可用性。", "P99 latency and availability."),
+            _L("变更失败率与平均恢复时间（MTTR）。", "Change failure rate and MTTR."),
+            _L("容量余量与峰值承载。", "Capacity headroom and peak load."),
+        ],
+    },
+    "se-frontend": {
+        "model": [
+            _L("截图、视觉走多模态模型；构建报错与 CSS 问题用代码模型现场改。",
+               "Multimodal models for screenshots and visual review; coding models for build errors and CSS."),
+        ],
+        "workflow": [
+            _L("设计对齐：先确认交互、空态、错误态。", "Align with design: interaction, empty, and error states first."),
+            _L("组件拆分：定边界与状态流向。", "Split components: boundaries and state flow."),
+            _L("实现：先骨架后细节，加载与错误态同步做。", "Implement: skeleton first, loading and error states alongside."),
+            _L("性能预算：首屏与包体设预算，超了先查原因。", "Performance budget: set one for first screen and bundle; investigate overruns."),
+            _L("自测：多端、弱网、键盘与无障碍走一遍。", "Self-test: devices, slow network, keyboard, accessibility."),
+            _L("灰度与埋点：小流量发布，埋点验关键路径。", "Canary and tracking: small release, verify key paths with events."),
+            _L("复盘：把返工点写进下一版规范。", "Review: write rework causes into the next version's rules."),
+        ],
+        "human": [
+            _L("对「看起来没问题」保持怀疑，主动测空态、错误态、弱网。",
+               "Stay suspicious of \"looks fine\"; test empty, error, and slow-network states."),
+            _L("交付前自己完整走一遍用户路径，不把验收推给别人。",
+               "Walk the user path yourself before delivery; do not outsource acceptance."),
+        ],
+        "toolkit": [
+            _L("构建工具与包体分析。", "Build tooling and bundle analysis."),
+            _L("Lighthouse / WebPageTest 做性能基线。", "Lighthouse / WebPageTest for performance baselines."),
+            _L("错误监控（Sentry 一类）与用户行为埋点。", "Error monitoring (Sentry class) and event tracking."),
+            _L("组件库或设计系统。", "A component library or design system."),
+        ],
+        "metrics": [
+            _L("Core Web Vitals：LCP / INP / CLS。", "Core Web Vitals: LCP / INP / CLS."),
+            _L("JS 错误率与白屏率。", "JS error rate and blank-screen rate."),
+            _L("发布回滚率。", "Release rollback rate."),
+        ],
+    },
+    "se-fullstack": {
+        "model": [
+            _L("方案设计用长上下文，前端实现用代码模型，部署脚本让能执行命令的 agent 直接跑。",
+               "Long context for design, coding models for frontend, an executing agent for deploy scripts."),
+        ],
+        "workflow": [
+            _L("拆任务：按可交付的最小闭环拆。", "Break work into the smallest shippable loops."),
+            _L("端到端方案：页面→接口→数据一次画清。", "End-to-end plan: page, API, and data drawn once."),
+            _L("并行实现：前后端按契约同时推进。", "Parallel build: frontend and backend against one contract."),
+            _L("联调自测：空态、错误态、并发场景走一遍。", "Joint testing: empty, error, and concurrent cases."),
+            _L("部署：CI/CD 一键发布，环境可回滚。", "Deploy: one-command CI/CD with rollback."),
+            _L("监控：日志、错误上报、核心指标上线即看。", "Monitor: logs, errors, and core metrics from day one."),
+            _L("迭代：按反馈小步发版。", "Iterate: small releases from feedback."),
+        ],
+        "human": [
+            _L("不把「能跑」当「能用」；交付结果自己先走一遍。", "Running is not usable; walk the delivered result yourself first."),
+            _L("对交付时间诚实，宁可早说延期也不到点上交半成品。", "Be honest about dates; an early delay beats a half-finished launch."),
+        ],
+        "toolkit": [
+            _L("Git + CI/CD 与容器化部署。", "Git + CI/CD with containerized deploys."),
+            _L("云服务基础：对象存储、函数计算、简单网关。", "Cloud basics: object storage, functions, a gateway."),
+            _L("日志、错误上报与基础监控。", "Logs, error reporting, and basic monitoring."),
+            _L("浏览器与接口调试工具。", "Browser and API debugging tools."),
+        ],
+        "metrics": [
+            _L("需求交付周期与返工率。", "Delivery cycle time and rework rate."),
+            _L("上线成功率与回滚次数。", "Release success rate and rollback count."),
+            _L("核心路径可用性。", "Availability of the critical path."),
+        ],
+    },
+    "se-data": {
+        "model": [
+            _L("SQL 与建模用代码模型；大表 schema 和口径讨论用长上下文；不要让模型猜数据。",
+               "Coding models for SQL and modeling; long context for schemas and definitions; never let a model guess data."),
+        ],
+        "workflow": [
+            _L("口径确认：先写清指标定义、范围、时间窗口。", "Define the metric: meaning, scope, time window."),
+            _L("建模：维度与事实表，分区与索引先定。", "Model: dimensions and facts, partitions and indexes first."),
+            _L("管道开发：DAG 分步、可重跑、幂等。", "Pipeline: stepwise DAG, rerunnable, idempotent."),
+            _L("质量校验：空值、重复、总量对账。", "Quality checks: nulls, duplicates, totals reconciliation."),
+            _L("发布：先影子跑或小范围，再全量。", "Release: shadow or small scope first, then full."),
+            _L("监控告警：延迟、失败率、数据量突变。", "Monitoring: latency, failure rate, volume spikes."),
+            _L("复盘：口径变更留版本记录。", "Review: version every definition change."),
+        ],
+        "human": [
+            _L("不为让数字好看改口径；发现数据错误先报，不藏。", "Never bend a definition to make numbers look good; report bad data early."),
+            _L("结论要说清样本与边界，不拿局部数据下全局判断。", "State sample and scope; no global claims from partial data."),
+        ],
+        "toolkit": [
+            _L("调度与转换（Airflow / dbt 一类）。", "Scheduling and transformation (Airflow / dbt class)."),
+            _L("数仓或湖仓（SQL 为主）。", "Warehouse or lakehouse (SQL-first)."),
+            _L("质量校验脚本与对账报表。", "Quality-check scripts and reconciliation reports."),
+            _L("元数据与血缘记录。", "Metadata and lineage records."),
+        ],
+        "metrics": [
+            _L("数据延迟与任务失败率。", "Data latency and task failure rate."),
+            _L("对账差异率。", "Reconciliation difference rate."),
+            _L("口径变更次数与影响范围。", "Definition-change count and blast radius."),
+        ],
+    },
+}
+
 STATE_LABEL = {
     "有证据": {"zh": "有证据", "en": "Evidence"},
     "弱证据": {"zh": "弱证据", "en": "Weak"},
@@ -287,6 +454,27 @@ def _pick(block, lang: str):
     if not isinstance(block, dict):
         return block
     return block.get(lang) or block.get("en") or block.get("zh")
+
+
+def _setup_groups(job_id: str, lang: str) -> list:
+    """Working setup for the job: model choice, workflow, human judgment, tools, metrics."""
+    raw = SETUP.get(job_id) or {}
+    out = []
+    for key in ("model", "workflow", "human", "toolkit", "metrics"):
+        items = []
+        if key == "model":
+            items = list(MODEL_GUIDE)
+        elif key == "human":
+            items = list(HUMAN_COMMON)
+        items = items + list(raw.get(key) or [])
+        if not items:
+            continue
+        out.append({
+            "id": key,
+            "label": _pick(SETUP_LABELS[key], lang),
+            "items": [_pick(it, lang) for it in items],
+        })
+    return out
 
 
 def get_benchmark(job_id: str, lang: str = "zh") -> dict | None:
@@ -315,6 +503,12 @@ def get_benchmark(job_id: str, lang: str = "zh") -> dict | None:
         ],
         "plus": [_pick(p, lang) for p in raw["plus"]],
         "red_lines": [_pick(r, lang) for r in raw["red_lines"]],
+        "setup": _setup_groups(job_id, lang),
+        "setup_note": _pick(_L(
+            "大模型选择按能力档位给建议，不绑定厂商；市场变化快，以能跑通任务、留下评测记录为准。"
+            "工作流与工具链是通用推荐，具体团队可以裁剪。",
+            "Model advice is by capability tier, not vendor, because the market moves; judge by tasks passed and "
+            "evaluations kept. Workflow and tooling are general recommendations a team can trim."), lang),
         "sources": src,
         "note": _pick(NOTE, lang),
         "seniority_note": {
