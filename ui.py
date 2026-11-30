@@ -225,6 +225,43 @@ table.gaps{width:100%;border-collapse:collapse}
 .flow-status{font:400 13px/1.6 var(--mono);color:var(--dim);margin-top:12px}
 .flow-status.ok{color:var(--teal)}
 .flow-status.err{color:var(--red)}
+
+/* ── Flow responsive ── */
+@media(max-width:1024px){
+  .flow-header{padding:16px 32px}
+  .flow-body{padding:32px}
+  .flow-step h2{font-size:clamp(24px,4vw,36px)}
+  .flow-step .subtitle{font-size:15px}
+  .job-list{grid-template-columns:1fr 1fr}
+}
+@media(max-width:640px){
+  .flow-header{padding:12px 16px;flex-wrap:wrap;gap:8px}
+  .flow-header .wordmark{font-size:13px}
+  .flow-steps{gap:2px;font-size:10px;flex-wrap:wrap;justify-content:center}
+  .flow-steps span{padding:4px 6px}
+  .flow-body{padding:20px 16px}
+  .flow-step h2{font-size:clamp(22px,5vw,30px);margin-bottom:12px}
+  .flow-step .subtitle{font-size:14px;line-height:1.5;margin-bottom:20px}
+  .flow-step .agent-msg{padding:14px 16px;font-size:13px}
+  .flow-step .platform-msg{padding:10px 14px;font-size:13px}
+  .flow-actions{margin-top:20px;gap:8px}
+  .flow-actions .big{width:100%;justify-content:center}
+  .job-list{grid-template-columns:1fr}
+  .job-list a{padding:16px 14px}
+  .job-list b{font-size:17px}
+  .job-list span{font-size:13px;margin-top:4px}
+  .req-table th,.req-table td{font-size:12px;padding:8px 6px}
+  .snippet-box pre{font-size:11px;padding:12px}
+  .twocol{grid-template-columns:1fr;gap:20px}
+  .scorebar b{font-size:48px}
+}
+@media(max-width:380px){
+  .flow-steps span{padding:3px 4px;font-size:9px}
+  .flow-header .mark{width:22px;height:22px}
+  .flow-header .wordmark{font-size:12px}
+  .flow-body{padding:16px 12px}
+  .flow-step h2{font-size:20px}
+}
 .exam-reqs{margin:10px 0 0;padding-left:18px;font:400 13px/1.6 var(--mono);color:var(--dim)}
 .exam-status{font:400 13px/1.6 var(--mono);color:var(--dim);margin-top:10px}
 .exam-status b{color:var(--ink);font-weight:600}
