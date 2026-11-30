@@ -596,28 +596,28 @@ html[lang="zh-Hans"] body,html[lang="ja"] body,html[lang="ko"] body{
 
 /* —— B Agent 现场 —— */
 .browse{display:inline-block;margin-top:14px;font-size:13px;color:var(--ink);border-bottom:1px solid var(--line-2);text-decoration:none;line-height:1.4;background:none;padding:0;cursor:pointer;font-family:inherit}
-.employer-entry{display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap;border-top:1px solid var(--line);margin-top:48px;padding-top:24px}
-.employer-entry .lead{margin:2px 0 0;max-width:640px;font-size:14px;color:var(--dim)}
-.project-intro{margin-top:48px;border-top:1px solid var(--line);padding-top:24px}
-.project-intro>.lead{margin:6px 0 0;max-width:720px}
-.intro-steps{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:9px;max-width:760px;font:400 14px/1.6 var(--sans);color:var(--dim);counter-reset:step}
-.intro-steps li{counter-increment:step;padding-left:28px;position:relative}
-.intro-steps li:before{content:counter(step);position:absolute;left:0;top:1px;width:18px;height:18px;border:1px solid var(--line-2);border-radius:50%;font:500 10px/18px var(--mono);text-align:center;color:var(--mute)}
+.employer-entry{display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap;border-top:1px solid var(--line);margin-top:24px;padding-top:16px}
+.employer-entry .lead{margin:2px 0 0;max-width:640px;font-size:13px;color:var(--dim)}
+.project-intro{margin-top:28px;border-top:1px solid var(--line);padding-top:18px}
+.project-intro>.lead{margin:4px 0 0;max-width:720px}
+.intro-steps{list-style:none;margin:10px 0 0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 24px;max-width:760px;font:400 13px/1.5 var(--sans);color:var(--dim);counter-reset:step}
+.intro-steps li{counter-increment:step;padding-left:24px;position:relative}
+.intro-steps li:before{content:counter(step);position:absolute;left:0;top:1px;width:16px;height:16px;border:1px solid var(--line-2);border-radius:50%;font:500 9px/16px var(--mono);text-align:center;color:var(--mute)}
 .intro-steps b{color:var(--ink);font-weight:600;margin-right:4px}
-.split{display:grid;grid-template-columns:1fr 1fr;min-height:calc(100vh - 72px)}
-.split>.col{padding:40px 56px 36px;min-width:0}
-.split>.col-session{background:var(--panel);border-left:1px solid var(--line);padding:40px 48px 36px;display:flex;flex-direction:column}
+.split{display:grid;grid-template-columns:1fr 1fr;min-height:0}
+.split>.col{padding:28px 48px 24px;min-width:0}
+.split>.col-session{background:var(--panel);border-left:1px solid var(--line);padding:28px 40px 24px;display:flex;flex-direction:column}
 .kicker{font-family:"Archivo",var(--sans);font-size:11px;font-weight:500;letter-spacing:.08em;color:var(--mute);margin:0 0 18px}
-.split h1{margin:0;font-family:var(--sans);font-weight:500;font-size:clamp(32px,4.2vw,44px);line-height:1.18;letter-spacing:-.01em}
-.sub{margin:16px 0 0;font-size:18px;font-weight:500;line-height:1.5;color:var(--ink)}
-.lead{margin:18px 0 0;font-size:14px;line-height:1.7;color:var(--dim);max-width:36em}
-.dont{margin:12px 0 0;font-size:13px;line-height:1.6;color:var(--teal)}
-.session-label{font-family:"Archivo",var(--sans);font-size:11px;font-weight:500;letter-spacing:.08em;color:var(--mute);margin:0 0 16px}
+.split h1{margin:0;font-family:var(--sans);font-weight:500;font-size:clamp(30px,3.6vw,40px);line-height:1.15;letter-spacing:-.01em}
+.sub{margin:10px 0 0;font-size:16px;font-weight:500;line-height:1.45;color:var(--ink)}
+.lead{margin:12px 0 0;font-size:14px;line-height:1.65;color:var(--dim);max-width:36em}
+.dont{margin:10px 0 0;font-size:13px;line-height:1.55;color:var(--teal)}
+.session-label{font-family:"Archivo",var(--sans);font-size:11px;font-weight:500;letter-spacing:.08em;color:var(--mute);margin:0 0 12px}
 .session-status{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--dim);margin:0 0 20px}
 .dot{width:6px;height:6px;border-radius:50%;background:var(--mute);flex:none}
 .dot.on{background:var(--teal)}
 .dot.warn{background:var(--red)}
-.well{margin-top:auto;padding-top:24px}
+.well{margin-top:18px;padding-top:0}
 .meta{margin:10px 0 0;font-size:12px;line-height:1.6;color:var(--mute)}
 button.big{font:500 14px/1 var(--sans);background:var(--red);color:var(--paper);border:1px solid var(--red);padding:0 18px;height:40px;cursor:pointer}
 button.big:hover{background:var(--red);border-color:var(--red);color:var(--paper);filter:brightness(1.05)}
@@ -634,6 +634,7 @@ button.line:hover{background:transparent;color:var(--ink)}
 .principles .lead{margin-top:12px}
 pre.invite-snippet{max-height:360px}
 pre.invite-snippet,.snippet-box pre,pre.quote{margin:0 0 12px;max-height:220px;overflow:auto;background:var(--paper);border:1px solid var(--line);padding:12px 14px;font-family:var(--mono);font-size:11px;line-height:1.55;color:var(--dim);white-space:pre-wrap}
+pre#hero-snippet{max-height:180px}
 h1.serif,h2.serif,.job-title,.page-jobs .job-list a b{font-family:var(--serif);font-weight:500}
 .page-jobs,.page-job{padding:32px 56px 48px}
 .jobs-grid{display:grid;grid-template-columns:380px 1fr;gap:48px;margin-top:22px;align-items:start}
@@ -685,6 +686,7 @@ h1.serif,h2.serif,.job-title,.page-jobs .job-list a b{font-family:var(--serif);f
   .ws-rail{width:auto;border-right:0;border-bottom:1px solid var(--line)}
   .top{padding:0 24px}
   .split>.col,.page-jobs,.page-job{padding-left:24px;padding-right:24px}
+  .intro-steps{grid-template-columns:1fr}
 }
 """
 
