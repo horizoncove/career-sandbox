@@ -65,6 +65,12 @@ class ExamProtocolTest(unittest.TestCase):
             self.assertEqual(out["exam_type"], "interview")
             self.assertEqual(out["role_profile"]["id"], "rp_se_backend_v1")
             self.assertEqual(out["signature"]["alg"], "HMAC-SHA256")
+            self.assertEqual(out["signature"]["timestamp"]["preferred"], "ISO 8601 UTC")
+            self.assertEqual(out["signature"]["timestamp"]["example"], "2026-12-01T09:00:00Z")
+            self.assertEqual(out["signature"]["timestamp"]["window_seconds"], ep.SIGNATURE_SKEW)
+            accepted = " ".join(out["signature"]["timestamp"]["accepted"])
+            self.assertIn("Unix epoch seconds", accepted)
+            self.assertIn("milliseconds", accepted)
             with self.assertRaises(ep.ExamError) as cm:
                 ep.redeem(c, code, {"tier": "relay"})
             self.assertEqual(cm.exception.code, "EXAM_CODE_USED")
@@ -372,6 +378,76 @@ class ExamProtocolTest(unittest.TestCase):
                 ep.consume_nonce(c, "exam_1", H({"X-Exam-Nonce": "n-once-22"}))
             self.assertEqual(cm.exception.code, "NONCE_REPLAY")
 
+    def test_signature_timestamp_formats(self):
+        key = "xk_testkey"
+        body = b"{}"
+        row = {"session_key": key, "id": "exam_1"}
+
+        class H(dict):
+            def get(self, k, default=None):
+                return dict.get(self, k, default)
+
+        def headers_for(ts, nonce="nonce-ts-fmt-01"):
+            sig = ep.sign_request(key, nonce, ts, "POST", "exam_1", "finish", body)
+            return H({
+                "X-Exam-Signature": sig,
+                "X-Exam-Nonce": nonce,
+                "X-Exam-Timestamp": ts,
+            })
+
+        now = ep.now_epoch()
+        # ISO 8601 UTC still works, including fractional seconds and +00:00.
+        ep.verify_signature(row, "POST", "exam_1", "finish", body, headers_for(ep.utc_iso(now), "nonce-iso-z"))
+        frac = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(now)) + ".250Z"
+        ep.verify_signature(row, "POST", "exam_1", "finish", body, headers_for(frac, "nonce-iso-frac"))
+        offset = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(now)) + "+00:00"
+        ep.verify_signature(row, "POST", "exam_1", "finish", body, headers_for(offset, "nonce-iso-offset"))
+        # Numeric offsets other than UTC must convert to the same instant.
+        from datetime import datetime, timezone, timedelta
+        east = datetime.fromtimestamp(now, timezone.utc).astimezone(timezone(timedelta(hours=8)))
+        offset_east = east.strftime("%Y-%m-%dT%H:%M:%S+08:00")
+        ep.verify_signature(row, "POST", "exam_1", "finish", body, headers_for(offset_east, "nonce-iso-plus8"))
+
+        # Unix seconds and milliseconds within the window are accepted.
+        ep.verify_signature(row, "POST", "exam_1", "finish", body,
+                            headers_for(str(int(now)), "nonce-unix-sec"))
+        ep.verify_signature(row, "POST", "exam_1", "finish", body,
+                            headers_for(str(int(now * 1000)), "nonce-unix-ms"))
+
+        # Unparseable timestamp is a format error, not a skew error.
+        bad = H({
+            "X-Exam-Signature": "ab" * 32,
+            "X-Exam-Nonce": "nonce-bad-ts-01",
+            "X-Exam-Timestamp": "not-a-timestamp",
+        })
+        with self.assertRaises(ep.ExamError) as cm:
+            ep.verify_signature(row, "POST", "exam_1", "finish", body, bad)
+        self.assertEqual(cm.exception.code, "SIGNATURE_INVALID")
+        self.assertEqual(cm.exception.message, ep.SIGNATURE_TS_FORMAT_ERROR)
+        self.assertNotIn("超出允许窗口", cm.exception.message)
+
+        # A real timestamp outside ±5 minutes still gets the window error,
+        # whether sent as ISO 8601 or Unix seconds.
+        skewed_iso = ep.utc_iso(now - 6 * 60)
+        with self.assertRaises(ep.ExamError) as cm:
+            ep.verify_signature(row, "POST", "exam_1", "finish", body,
+                                headers_for(skewed_iso, "nonce-skew-iso"))
+        self.assertEqual(cm.exception.code, "SIGNATURE_INVALID")
+        self.assertEqual(cm.exception.message, ep.SIGNATURE_TS_SKEW_ERROR)
+
+        skewed_unix = str(int(now - 6 * 60))
+        with self.assertRaises(ep.ExamError) as cm:
+            ep.verify_signature(row, "POST", "exam_1", "finish", body,
+                                headers_for(skewed_unix, "nonce-skew-unix"))
+        self.assertEqual(cm.exception.code, "SIGNATURE_INVALID")
+        self.assertEqual(cm.exception.message, ep.SIGNATURE_TS_SKEW_ERROR)
+
+        self.assertIsNone(ep.parse_signature_timestamp("not-a-timestamp"))
+        self.assertIsNone(ep.parse_signature_timestamp(""))
+        # parse_utc stays ISO-only so exam expiry parsing is unchanged.
+        self.assertEqual(ep.parse_utc("1764470000"), 0.0)
+        self.assertGreater(ep.parse_signature_timestamp("1764470000"), 1_000_000_000)
+
     def test_calibrations_stay_in_range(self):
         with app.db() as c:
             for cal in exam_bank.CALIBRATIONS:
@@ -487,6 +563,8 @@ class ExamHTTPTest(unittest.TestCase):
         st, meta = self._req("GET", "/meta")
         self.assertEqual(st, 200)
         self.assertEqual(meta["protocol_version"], "0.1")
+        self.assertEqual(meta["signature"]["timestamp"]["preferred"], "ISO 8601 UTC")
+        self.assertIn("Unix epoch seconds", " ".join(meta["signature"]["timestamp"]["accepted"]))
 
 
 if __name__ == "__main__":

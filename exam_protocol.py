@@ -122,6 +122,11 @@ def utc_iso(ts: float | None = None) -> str:
 
 
 def parse_utc(ts: str) -> float:
+    """Parse server-written ISO 8601 UTC timestamps (expires_at, deadlines).
+
+    Returns 0.0 on failure. Do not use this for X-Exam-Timestamp: a Unix
+    epoch string would previously parse as 0.0 and always look skewed.
+    """
     raw = (ts or "").strip()
     if not raw:
         return 0.0
@@ -135,6 +140,61 @@ def parse_utc(ts: str) -> float:
         return calendar.timegm(time.strptime(raw, "%Y-%m-%d %H:%M:%S"))
     except Exception:
         return 0.0
+
+
+SIGNATURE_TS_FORMAT_ERROR = (
+    "时间戳格式无效，须为 ISO 8601 UTC（如 2026-12-01T09:00:00Z）或 Unix 秒"
+)
+SIGNATURE_TS_SKEW_ERROR = "签名时间戳超出允许窗口"
+
+
+def parse_signature_timestamp(ts: str) -> float | None:
+    """Parse X-Exam-Timestamp. Returns epoch seconds, or None if unparseable.
+
+    Accepts ISO 8601 UTC (…Z, optional fractional seconds), ISO 8601 with a
+    numeric offset, Unix epoch seconds, and 13-digit Unix milliseconds.
+    """
+    raw = (ts or "").strip()
+    if not raw:
+        return None
+    if re.fullmatch(r"-?\d+(?:\.\d+)?", raw):
+        try:
+            val = float(raw)
+        except ValueError:
+            return None
+        int_part = raw.split(".", 1)[0].lstrip("-")
+        if len(int_part) >= 13:
+            val = val / 1000.0
+        return val
+    iso = raw[:-1] + "+00:00" if raw.endswith("Z") else raw
+    try:
+        from datetime import datetime, timezone
+        dt = datetime.fromisoformat(iso)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.timestamp()
+    except Exception:
+        return None
+
+
+def signature_spec() -> dict:
+    return {
+        "alg": "HMAC-SHA256",
+        "headers": ["X-Exam-Signature", "X-Exam-Nonce", "X-Exam-Timestamp"],
+        "canonical": "nonce\\ntimestamp\\nMETHOD\\nexam_id\\naction\\nsha256(body)",
+        "required_on": ["submit", "finish"],
+        "timestamp": {
+            "preferred": "ISO 8601 UTC",
+            "example": "2026-12-01T09:00:00Z",
+            "accepted": [
+                "ISO 8601 UTC (…Z, optional fractional seconds)",
+                "ISO 8601 with numeric offset (e.g. 2026-12-01T09:00:00+00:00)",
+                "Unix epoch seconds (decimal string)",
+                "Unix epoch milliseconds (13-digit decimal string)",
+            ],
+            "window_seconds": SIGNATURE_SKEW,
+        },
+    }
 
 
 def new_id(prefix: str, nbytes: int = 10) -> str:
@@ -389,9 +449,11 @@ def verify_signature(exam_row, method: str, exam_id: str, action: str,
         _err("SIGNATURE_INVALID", "缺少 X-Exam-Signature、X-Exam-Nonce 或 X-Exam-Timestamp", http=401)
     if len(nonce) < 8 or len(nonce) > 128:
         _err("SIGNATURE_INVALID", "nonce 长度不合法", http=401)
-    ts_epoch = parse_utc(ts)
+    ts_epoch = parse_signature_timestamp(ts)
+    if ts_epoch is None:
+        _err("SIGNATURE_INVALID", SIGNATURE_TS_FORMAT_ERROR, http=401)
     if abs(now_epoch() - ts_epoch) > SIGNATURE_SKEW:
-        _err("SIGNATURE_INVALID", "签名时间戳超出允许窗口", http=401)
+        _err("SIGNATURE_INVALID", SIGNATURE_TS_SKEW_ERROR, http=401)
     expected = hmac.new(
         (exam_row["session_key"] or "").encode("utf-8"),
         canonical_signature(nonce, ts, method, exam_id, action, body).encode("utf-8"),
@@ -619,12 +681,7 @@ def redeem(c: sqlite3.Connection, exam_code: str, agent_info: dict | None) -> di
         "time_limit_seconds": limit,
         "expires_at": utc_iso(started + limit),
         "protocol_version": PROTOCOL_VERSION,
-        "signature": {
-            "alg": "HMAC-SHA256",
-            "headers": ["X-Exam-Signature", "X-Exam-Nonce", "X-Exam-Timestamp"],
-            "canonical": "nonce\\ntimestamp\\nMETHOD\\nexam_id\\naction\\nsha256(body)",
-            "required_on": ["submit", "finish"],
-        },
+        "signature": signature_spec(),
     }
 
 
@@ -1573,6 +1630,7 @@ def _dispatch(handler, method: str, p: str) -> None:
             "role_profile": exam_bank.ROLE_PROFILE,
             "pull_mode": True,
             "prompt_content_role": "data",
+            "signature": signature_spec(),
         })
         return
 

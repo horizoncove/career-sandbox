@@ -16,7 +16,7 @@
 
 - `X-Exam-Signature`：HMAC-SHA256（hex），密钥为兑换响应中的 `session_key`
 - `X-Exam-Nonce`：8–128 字符，同一考试内不可重用
-- `X-Exam-Timestamp`：ISO 8601 UTC，允许 ±5 分钟
+- `X-Exam-Timestamp`：优先使用 ISO 8601 UTC（如 `2026-12-01T09:00:00Z`，可带小数秒）。亦接受带数值时区偏移的 ISO 8601（如 `2026-12-01T09:00:00+00:00`），以及 Unix 纪元秒或 13 位毫秒的十进制字符串。规范串使用请求头中的时间戳原文，不改写格式。允许 ±5 分钟。格式无法解析时返回 `SIGNATURE_INVALID`，文案为「时间戳格式无效，须为 ISO 8601 UTC（如 2026-12-01T09:00:00Z）或 Unix 秒」，与「签名时间戳超出允许窗口」区分。兑换响应与 `GET /meta` 的 `signature.timestamp` 会列出上述格式。
 
 规范串：
 
