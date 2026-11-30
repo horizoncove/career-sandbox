@@ -1447,6 +1447,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         extra = dict(extra or {})
         cookie_hdrs = list(cookies or [])
+        # Auto-inject session cookie if _me created a preview user this request
+        auto_ck = getattr(self, '_auto_session_cookie', None)
+        if auto_ck:
+            cookie_hdrs.append(auto_ck)
         ck = extra.pop("Set-Cookie", None)
         if ck:
             cookie_hdrs.extend(ck if isinstance(ck, (list, tuple)) else [ck])
@@ -1505,11 +1509,32 @@ class Handler(BaseHTTPRequestHandler):
 
     def _me(self, c: sqlite3.Connection):
         tok = self._cookie("cs_session")
-        if not tok:
-            return None
-        row = c.execute("SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id "
-                        "WHERE s.token = ? AND s.expires > ?", (tok, now())).fetchone()
-        return row
+        if tok:
+            row = c.execute("SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id "
+                            "WHERE s.token = ? AND s.expires > ?", (tok, now())).fetchone()
+            if row:
+                return row
+        # No valid session. If gate is passed, auto-create preview user.
+        if self._has_invite_grant():
+            import secrets as _sec
+            preview_email = "preview-" + _sec.token_hex(8) + "@preview.invalid"
+            c.execute(
+                "INSERT INTO users(email,pw,name,is_preview,credits,plan,created_at) "
+                "VALUES(?,'','',1,9999,'FREE',?)",
+                (preview_email, now()),
+            )
+            uid = c.execute("SELECT last_insert_rowid()").fetchone()[0]
+            session_tok = secrets.token_urlsafe(32)
+            exp = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(time.time() + SESSION_DAYS * 86400))
+            c.execute("INSERT INTO sessions(token,user_id,expires) VALUES(?,?,?)",
+                      (session_tok, uid, exp))
+            c.commit()
+            # Set cookie on response
+            path = (BASE or "") + "/"
+            cookie_str = f"cs_session={session_tok}; Path={path}; HttpOnly; SameSite=Lax; Max-Age={SESSION_DAYS*86400}"
+            self._auto_session_cookie = cookie_str
+            return c.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
+        return None
 
     def _ip(self) -> str:
         return (self.headers.get("X-Forwarded-For") or self.client_address[0]).split(",")[0].strip()
@@ -1670,37 +1695,11 @@ class Handler(BaseHTTPRequestHandler):
                 with db() as c:
                     me = self._me(c)
                 if not me:
-                    # If gate is passed (cs_invite valid), auto-create preview user
-                    if self._has_invite_grant():
-                        with db() as c:
-                            import secrets as _sec
-                            preview_email = "preview-" + _sec.token_hex(8) + "@preview.invalid"
-                            c.execute(
-                                "INSERT INTO users(email,pw,name,is_preview,credits,plan,created_at) "
-                                "VALUES(?,'','',1,9999,'FREE',?)",
-                                (preview_email, now()),
-                            )
-                            uid = c.execute("SELECT last_insert_rowid()").fetchone()[0]
-                            c.commit()
-                            cookie = self._set_session(c, uid)
-                        return self._html(ui.page("Workspace — Career Sandbox", ui.WORKSPACE_BODY,
-                                                  logged_in=True, name="Preview",
-                                                  extra_js=ui.WORKSPACE_JS, title_key="title_ws",
-                                                  preview=True),
-                                          cookie=cookie)
-                    login = (BASE or "") + "/login"
-                    qs = parse_qs(urlparse(self.path).query)
-                    extra = []
-                    if (qs.get("connect") or [""])[0] == "1":
-                        extra.append("connect=1")
-                    if (qs.get("setup") or [""])[0] == "1":
-                        extra.append("setup=1")
-                    if extra:
-                        login += "?" + "&".join(extra)
-                    return self._redirect(login)
+                    # No session and no invite grant → back to gate
+                    return self._redirect((BASE or "") + "/invite")
                 preview = bool(me["is_preview"]) if "is_preview" in me.keys() else False
                 return self._html(ui.page("Workspace — Career Sandbox", ui.WORKSPACE_BODY,
-                                          logged_in=True, name=me["name"] or me["email"],
+                                          logged_in=True, name=me["name"] or me["email"] or "Agent",
                                           extra_js=ui.WORKSPACE_JS, title_key="title_ws",
                                           preview=preview))
             if p in ("/jobs", "/jobs/"):
