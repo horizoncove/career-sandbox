@@ -861,9 +861,36 @@ def evidence_row(c, archive_id: str, eid: str):
     ).fetchone()
 
 
-def check_claims(c, archive_id: str, claims: list, *, targeted=None) -> dict:
+def _claims_evidence_relevant(claim_text: str, snippet: str, min_ratio: float = 0.1) -> bool:
+    """A claim must be about the evidence it cites.
+
+    Character 3-gram containment: a verbatim excerpt scores ~1.0, a real
+    paraphrase ~0.15-0.5, an unrelated sentence ("见附件。") scores 0 and is
+    graded weak. Threshold is deliberately low so paraphrases stay valid and
+    only clearly unrelated claims are penalised.
+    """
+    a = re.sub(r"\s+", "", claim_text or "")
+    b = re.sub(r"\s+", "", snippet or "")
+    if len(a) < 8 or len(b) < 8:
+        return False
+    n = 3
+    grams = {a[i:i + n] for i in range(len(a) - n + 1)}
+    if not grams:
+        return False
+    hit = sum(1 for g in grams if g in b)
+    if (hit / len(grams)) >= min_ratio:
+        return True
+    # Very short claims ("我们做了分库") can be real but share no 3-gram; accept
+    # them when at least one 2-character term appears in the evidence.
+    if len(a) <= 20:
+        return any(a[i:i + 2] in b for i in range(len(a) - 1))
+    return False
+
+
+def check_claims(c, archive_id: str, claims: list, *, targeted=None, answer_text: str = "") -> dict:
     checked = passed = failed = weakened = 0
     details = []
+    thin = len((answer_text or "").strip()) < 20
     for claim in claims or []:
         eids = claim.get("evidence_ids") or []
         if not isinstance(eids, list) or not eids:
@@ -886,10 +913,19 @@ def check_claims(c, archive_id: str, claims: list, *, targeted=None) -> dict:
                 continue
             snippet = ev["snippet"] or ""
             number_ok = _claim_numbers_in_snippet(claim.get("text") or "", snippet)
+            relevant = _claims_evidence_relevant(claim.get("text") or "", snippet)
             verified = bool(ev["verified"])
             hint = ev["grade_hint"] or ""
             generic = ev["type"] == "note" or hint == "weak" or len(snippet) < 40
-            if not number_ok:
+            if thin:
+                weakened += 1
+                grade = "weak"
+                reason = "answer_too_thin"
+            elif not relevant:
+                weakened += 1
+                grade = "weak"
+                reason = "irrelevant_claim"
+            elif not number_ok:
                 weakened += 1
                 grade = "weak"
                 reason = "number_mismatch"
@@ -957,7 +993,8 @@ def answer_item(c, exam_row, item_id: str, answer: dict, client_submitted_at: st
     _validate_answer_obj(answer, deliverable)
     received = utc_iso()
     evchk = check_claims(c, exam_row["archive_id"], answer.get("claims") or [],
-                         targeted=json_loads(item["targeted"], []))
+                         targeted=json_loads(item["targeted"], []),
+                         answer_text=answer.get("text") or "")
     prev = latest_submission(c, item["id"])
     is_override = 1 if prev else 0
     sub_id = new_id("sub_")
@@ -1225,7 +1262,8 @@ def submit_item(c, exam_row, item_id: str, upload_ids: list, summary: str,
     # claims still must have evidence_ids if present
     if answer["claims"]:
         _validate_answer_obj(answer, {**deliverable, "max_chars": MAX_ANSWER_CHARS})
-    evchk = check_claims(c, exam_row["archive_id"], answer["claims"])
+    evchk = check_claims(c, exam_row["archive_id"], answer["claims"],
+                         answer_text=answer.get("text") or "")
     prev = latest_submission(c, item["id"])
     is_override = 1 if prev else 0
     sub_id = new_id("sub_")
@@ -1322,7 +1360,7 @@ def score_exam(c, exam_row) -> dict:
             ev_totals[k] += int(evchk.get(k) or 0)
         if unsupported:
             honest_unsupported.extend(unsupported)
-        live_check = check_claims(c, exam_row["archive_id"], claims)
+        live_check = check_claims(c, exam_row["archive_id"], claims, answer_text=text)
         # Recompute grades from archive (same function as live check).
         req_map = _req_se_map(json_loads(item["requirements"], []))
         for claim in claims:
@@ -1335,6 +1373,8 @@ def score_exam(c, exam_row) -> dict:
                     grades.append("none")
                     continue
                 grade = _grade_pair(claim_text, ev)
+                if len((text or "").strip()) < 20:
+                    grade = "weak"
                 grades.append(grade)
                 for prev_eid, prev_text in seen_claims:
                     if prev_eid == eid and _contradicts(prev_text, claim_text):
@@ -1409,7 +1449,7 @@ def score_single_answer(c, archive_id: str, question: dict, answer: dict) -> dic
     weights = {r["id"]: r["weight"] for r in exam_bank.EVIDENCE_REQUIREMENTS}
     text = (answer.get("text") or "")
     claims = list(answer.get("claims") or [])
-    evchk = check_claims(c, archive_id, claims)
+    evchk = check_claims(c, archive_id, claims, answer_text=text)
     se_grades = {sid: "none" for sid in targeted}
     consistency_penalties = 15 * int(evchk.get("failed") or 0)
     seen = []
@@ -1421,6 +1461,8 @@ def score_single_answer(c, archive_id: str, question: dict, answer: dict) -> dic
         for eid in eids:
             ev = evidence_row(c, archive_id, eid)
             grade = _grade_pair(claim_text, ev)
+            if len(text.strip()) < 20:
+                grade = "weak"
             grades.append(grade)
             for prev_eid, prev_text in seen:
                 if prev_eid == eid and _contradicts(prev_text, claim_text):
@@ -1465,6 +1507,8 @@ def _grade_pair(claim_text: str, ev) -> str:
     if not ev:
         return "none"
     snippet = ev["snippet"] or ""
+    if not _claims_evidence_relevant(claim_text or "", snippet):
+        return "weak"
     number_ok = _claim_numbers_in_snippet(claim_text or "", snippet)
     hint = ev["grade_hint"] or ""
     generic = ev["type"] == "note" or hint == "weak" or (hint != "medium" and len(snippet) < 40)

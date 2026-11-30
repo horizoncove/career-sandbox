@@ -486,6 +486,39 @@ class ExamProtocolTest(unittest.TestCase):
             "error": {"code": "EXAM_CODE_EXPIRED", "message": "考场码已过期", "retryable": False}
         })
 
+    def test_irrelevant_claim_graded_weak(self):
+        """Citing an evidence id is not enough: the claim must be about it."""
+        import seeker_archive
+        archive_obj = {
+            "candidate_handle": "tester",
+            "entries": [
+                {"id": "ev_gate", "type": "project", "level": "source_linked",
+                 "source": "career-evidence-tester/gate.md",
+                 "text": "网关限流改造记录。",
+                 "excerpt": "我负责网关限流改造：令牌桶限流在峰值 QPS 3200 下把 P99 压回 120ms。"},
+            ],
+            "claims": [{"claim_id": "c1", "text": "我负责网关限流改造。",
+                        "evidence_ids": ["ev_gate"], "req_ids": ["SE-01"]}],
+            "unsupported": [],
+        }
+        with app.db() as c:
+            c.execute("INSERT INTO users(id,email,pw,created_at) VALUES(?,?,?,?)",
+                      (8, "seeker8@example.com", "x", ep.utc_iso()))
+            result = seeker_archive.validate_payload(archive_obj)
+            stored = seeker_archive.store_archive(c, 8, archive_obj, result)
+            archive_id = stored["archive_id"]
+            bad = ep.check_claims(
+                c, archive_id,
+                [{"claim_id": "c1", "text": "见附件。", "evidence_ids": ["ev_gate"]}],
+                answer_text="这是回答正文，长度足够，但完全没有讲证据内容。")
+            self.assertEqual(bad["details"][0]["reason"], "irrelevant_claim", bad)
+            good = ep.check_claims(
+                c, archive_id,
+                [{"claim_id": "c1", "text": "我负责网关限流改造：令牌桶限流在峰值 QPS 3200 下把 P99 压回 120ms。",
+                  "evidence_ids": ["ev_gate"]}],
+                answer_text="按档案原文回答：我负责网关限流改造，令牌桶限流在峰值 QPS 3200 下把 P99 压回 120ms。")
+            self.assertIn(good["details"][0]["grade"], ("strong", "medium"), good)
+
     def test_exam_binds_to_seeker_archive(self):
         """With a usable seeker archive the exam grades against the candidate's own evidence."""
         import seeker_archive

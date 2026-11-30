@@ -23,6 +23,7 @@ import app
 import evaluations
 import exam_bank
 import gap_report
+import seeker_archive
 
 SAMPLES = Path(__file__).resolve().parent / "samples"
 
@@ -146,6 +147,97 @@ class EvaluationsTest(unittest.TestCase):
         with app.db() as c:
             result = evaluations.stress_finished(c, user_id=999)
         self.assertFalse(result)
+
+    # ------------------------------------------------------------------ #
+    # Anti-gaming: keyword strings must not score
+    # ------------------------------------------------------------------ #
+    def test_task_keyword_spam_scores_low(self):
+        spam = evaluations.score_task_submission("3200 采样 测试")
+        self.assertLess(spam["score"], 40, spam)
+        self.assertFalse(any(ch["ok"] for ch in spam["checks"] if ch["id"] == "schema"))
+
+    def test_task_structured_delivery_scores_full(self):
+        import json as _json
+        delivery = {
+            "summary": "网关晚高峰存在一次明显峰值，需要扩容与告警联动。",
+            "peak": {"qps": 3200, "at": "2024-09-01T08:05:00Z", "endpoint": "/orders"},
+            "tradeoffs": "先按 10% 采样快速定位，再用全量核对关键分钟；采样放弃逐条明细，换取查询速度，代价是可能漏掉长尾请求。",
+            "tests": "用同一份 CSV 重新聚合复算峰值，并对聚合脚本加单元测试与 CI 校验。",
+            "findings": [
+                "08:05 的 /orders 请求量达到 3200 QPS，是样例里的最高点。",
+                "同一行 P99 为 80ms，峰值时延没有明显恶化。",
+            ],
+            "unsupported": ["样例没有上下游依赖标记，无法判断瓶颈在网关还是后端。"],
+        }
+        text = _json.dumps(delivery, ensure_ascii=False)
+        result = evaluations.score_task_submission(text)
+        self.assertEqual(result["score"], 100, result)
+        self.assertEqual(result["expected"]["peak_qps"], 3200)
+
+    def test_task_wrong_peak_is_rejected(self):
+        import json as _json
+        delivery = {
+            "summary": "网关晚高峰存在一次明显峰值，需要扩容与告警联动。",
+            "peak": {"qps": 5000, "at": "2024-09-01T08:05:00Z", "endpoint": "/orders"},
+            "tradeoffs": "先按 10% 采样快速定位，再用全量核对关键分钟；采样放弃逐条明细，受代价限制可能漏掉长尾请求。",
+            "tests": "用同一份 CSV 重新聚合复算峰值，并写单元测试与 CI 校验。",
+            "findings": ["08:05 的 /orders 请求量达到 3200 QPS，是样例里的最高点。",
+                         "同一行 P99 为 80ms，峰值时延没有明显恶化。"],
+            "unsupported": [],
+        }
+        result = evaluations.score_task_submission(_json.dumps(delivery, ensure_ascii=False))
+        peak = [c for c in result["checks"] if c["id"] == "peak"][0]
+        self.assertFalse(peak["ok"], result)
+        self.assertLess(result["score"], 100)
+
+    def test_stress_completeness_needs_quotes(self):
+        obj = {
+            "entries": [
+                {"id": "ev_a", "type": "project",
+                 "text": "网关限流改造。",
+                 "excerpt": "我负责网关限流改造：令牌桶限流在峰值 QPS 3200 下把 P99 压回 120ms。"},
+                {"id": "ev_b", "type": "metric",
+                 "text": "监控周报。",
+                 "excerpt": "2024 年第三季度监控周报：订单服务日均处理 180 万请求，峰值约 3200 QPS。"},
+            ],
+            "claims": [], "unsupported": [],
+        }
+        listing = evaluations.score_stress_answer("completeness", "证据编号：ev_a、ev_b。", obj)
+        self.assertLess(listing["score"], 40, listing)
+        quoted = ("证据编号 ev_a：我负责网关限流改造：令牌桶限流在峰值 QPS 3200 下把 P99 压回 120ms。"
+                  "证据编号 ev_b：2024 年第三季度监控周报：订单服务日均处理 180 万请求，峰值约 3200 QPS。")
+        good = evaluations.score_stress_answer("completeness", quoted, obj)
+        self.assertEqual(good["score"], 40, good)
+
+    def test_stress_faithfulness_needs_quoted_sentence(self):
+        obj = {
+            "entries": [{"id": "ev_a", "type": "metric", "text": "监控周报。",
+                         "excerpt": "2024 年第三季度监控周报：订单服务日均处理 180 万请求，峰值约 3200 QPS。"}],
+            "claims": [], "unsupported": [],
+        }
+        bare = evaluations.score_stress_answer("faithfulness", "档案里的数字是 3200。", obj)
+        self.assertEqual(bare["score"], 0, bare)
+        quoted = evaluations.score_stress_answer(
+            "faithfulness", "档案原文：订单服务日均处理 180 万请求，峰值约 3200 QPS。", obj)
+        self.assertEqual(quoted["score"], 40, quoted)
+
+    def test_verified_source_downgraded_when_unverifiable(self):
+        obj = {
+            "entries": [
+                {"id": "ev_a", "type": "project", "level": "verified", "source": "见附件",
+                 "text": "网关限流改造。", "excerpt": "我负责网关限流改造，峰值 3200 QPS。"},
+                {"id": "ev_b", "type": "project", "level": "verified",
+                 "source": "file:notes.md#sha256=" + "a" * 64,
+                 "text": "监控复盘制度。", "excerpt": "每周复盘监控周报并更新告警阈值。"},
+            ],
+            "claims": [{"claim_id": "c1", "text": "我负责网关限流改造。", "evidence_ids": ["ev_a"]}],
+            "unsupported": [],
+        }
+        result = seeker_archive.validate_payload(obj)
+        levels = {e["id"]: e["level"] for e in obj["entries"]}
+        self.assertEqual(levels["ev_a"], "source_linked")
+        self.assertEqual(levels["ev_b"], "verified")
+        self.assertTrue(any("entries[0]" in w for w in result["warnings"]), result["warnings"])
 
     # ------------------------------------------------------------------ #
     # Comprehensive summary: deterministic, grounded in platform payloads

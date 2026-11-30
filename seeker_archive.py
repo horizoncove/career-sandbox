@@ -238,7 +238,45 @@ def parse_archive_body(raw: bytes, body: dict) -> dict:
 
 
 def validate_payload(obj: dict) -> dict:
-    return enrich_result(obj, av.check(obj))
+    notes = _enforce_evidence_levels(obj)
+    result = enrich_result(obj, av.check(obj))
+    if notes:
+        result.setdefault("warnings", [])
+        result["warnings"].extend(notes)
+    return result
+
+
+# A "verified" entry must point at something a third party could check: a URL,
+# a git commit, or a local file bound to a sha256. Plain paths and notes are
+# kept as source_linked / self_declared so the hexagon cannot be maxed by labels.
+VERIFIABLE_SOURCE_RE = re.compile(
+    r"^(https?://[^\s]+|git:[^\s]+@[0-9a-fA-F]{7,40}|file:[^\s]+#sha256=[0-9a-fA-F]{64})$",
+    re.I,
+)
+
+
+def source_is_verifiable(raw) -> bool:
+    return bool(VERIFIABLE_SOURCE_RE.match(str(raw or "").strip()))
+
+
+def _enforce_evidence_levels(obj: dict) -> list[str]:
+    notes = []
+    for i, entry in enumerate(obj.get("entries") or []):
+        if not isinstance(entry, dict):
+            continue
+        if str(entry.get("level") or "") != "verified":
+            continue
+        if source_is_verifiable(entry.get("source")):
+            continue
+        has_source = bool(str(entry.get("source") or "").strip())
+        entry["level_declared"] = "verified"
+        entry["level_downgraded"] = True
+        entry["level"] = "source_linked" if has_source else "self_declared"
+        notes.append(
+            "entries[%d]: 来源无法核验（需要 http(s) 链接、git:<repo>@<commit> 或 file:<路径>#sha256=<hash>），"
+            "level 由 verified 降为 %s" % (i, entry["level"])
+        )
+    return notes
 
 
 def store_archive(c: sqlite3.Connection, user_id: int, obj: dict, result: dict) -> dict:
