@@ -29,6 +29,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 import access_invites
+import evaluations
 import exam_protocol
 import i18n
 import jobs_samples
@@ -253,6 +254,7 @@ CREATE INDEX IF NOT EXISTS idx_agent_tokens_run ON agent_tokens(run_id);
 """)
         exam_protocol.init_schema(c)
         access_invites.init_schema(c)
+        evaluations.init_schema(c)
 
 
 def now() -> str:
@@ -1624,6 +1626,8 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 if exam_protocol.handle_http(self):
                     return
+                if evaluations.handle_http(self):
+                    return
             if p in ("/invite", "/invite/"):
                 if self._has_invite_grant():
                     return self._redirect((BASE or "") + "/")
@@ -1979,6 +1983,8 @@ class Handler(BaseHTTPRequestHandler):
             if self._deny_uninvited(p):
                 return
             if exam_protocol.handle_http(self):
+                return
+            if evaluations.handle_http(self):
                 return
         if not rate_ok(self._ip()):
             return self._json({"error": "too many requests, wait a minute"}, 429)
