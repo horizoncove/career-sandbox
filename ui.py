@@ -1506,6 +1506,12 @@ WORKSPACE_BODY = """
       <p class="note">复制的这段是建档规则（条目格式与校验要求），不是材料。材料要你自己交给 agent：在下面写下本地路径、仓库地址或文档链接，一起复制给它；也可以直接在下方上传整理好的 archive.json。</p>
       <label for="fs3-materials" style="margin-top:12px">候选人的材料位置（可选，一行一个）</label>
       <textarea id="fs3-materials" rows="3" placeholder="例如 C:\work\project  /  https://github.com/me/repo  /  https://docs.example.com/spec"></textarea>
+      <label for="fs3-material-text" style="margin-top:12px">材料原文（可直接粘贴，或选文本文件读入）</label>
+      <textarea id="fs3-material-text" rows="6" placeholder="把日志、文档、代码片段等原文粘贴进来；建议不超过 200KB"></textarea>
+      <div class="row" style="margin-top:8px">
+        <input type="file" id="fs3-material-files" multiple accept=".txt,.md,.json,.csv,.log,.py,.js,.ts,.yml,.yaml,.html,.xml,.sql">
+        <button class="line" type="button" id="fs3-material-load">读入所选文件</button>
+      </div>
       <div class="flow-actions" style="margin-top:16px">
         <button class="big" type="button" id="fs3-copy-packet">复制建档指令</button>
       </div>
@@ -2326,6 +2332,24 @@ async function flowLoadArchive(){
 const fs3Refresh=$('#fs3-refresh');
 if(fs3Refresh)fs3Refresh.onclick=()=>flowLoadArchive();
 // 03 建档：把建档指令给候选人，agent 照它整理证据；也可直接上传 archive.json。
+const fs3LoadFiles=$('#fs3-material-load');
+if(fs3LoadFiles)fs3LoadFiles.onclick=async()=>{
+  const inp=$('#fs3-material-files'),ta=$('#fs3-material-text');
+  const files=inp&&inp.files?[...inp.files]:[];
+  if(!files.length){toast('请先选择文件');return;}
+  fs3LoadFiles.disabled=true;
+  let total=(ta&&ta.value?ta.value.length:0),n=0;
+  try{
+    for(const f of files){
+      const txt=await f.text();
+      if(total+txt.length>200000){toast('材料超过 200KB，后面的文件没有读入');break;}
+      if(ta)ta.value+=(ta.value?'\n\n':'')+'===== '+f.name+' =====\n'+txt;
+      total+=txt.length;n+=1;
+    }
+    if(n)toast('已读入 '+n+' 个文件');
+  }catch(e){toast('读取文件失败：'+(e.message||''));}
+  finally{fs3LoadFiles.disabled=false;}
+};
 const fs3CopyPacket=$('#fs3-copy-packet');
 if(fs3CopyPacket)fs3CopyPacket.onclick=async()=>{
   fs3CopyPacket.disabled=true;
@@ -2335,7 +2359,10 @@ if(fs3CopyPacket)fs3CopyPacket.onclick=async()=>{
     let text=archPacketText(prompt);
     const matsEl=$('#fs3-materials');
     const mats=((matsEl&&matsEl.value)||'').trim();
-    if(mats)text+='\n\n候选人给你的材料（只读取这些，其它一律不看）：\n'+mats;
+    if(mats)text+='\n\n候选人给你的材料位置（只读取这些，其它一律不看）：\n'+mats;
+    const matsTa=$('#fs3-material-text');
+    const matsText=((matsTa&&matsTa.value)||'').trim();
+    if(matsText)text+='\n\n候选人提供的材料原文（只依据这些内容，不要自行翻找）：\n'+matsText;
     const box=$('#fs3-packet-box'),pre=$('#fs3-packet');
     if(box)box.hidden=false;if(pre)pre.textContent=text;
     try{await navigator.clipboard.writeText(text);toast('建档指令已复制，交给你的 agent');}
