@@ -902,6 +902,9 @@ _PUBLIC_EXACT = {
     "/api/v1/custom/revoke",
     "/custom/manage",
     "/custom/manage/",
+    "/feedback",
+    "/feedback/",
+    "/api/v1/feedback",
     "/api/agent/next",
     "/api/agent/reply",
 }

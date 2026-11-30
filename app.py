@@ -32,6 +32,7 @@ import access_invites
 import custom_exams
 import evaluations
 import exam_protocol
+import feedback
 import i18n
 import jobs_samples
 import seeker_flow
@@ -259,6 +260,7 @@ CREATE INDEX IF NOT EXISTS idx_agent_tokens_run ON agent_tokens(run_id);
         evaluations.init_schema(c)
         seeker_flow.init_schema(c)
         custom_exams.init_schema(c)
+        feedback.init_schema(c)
         # Startup cleanup: used or expired agent links must not survive a restart.
         access_invites.purge_links(c)
         custom_exams.purge_expired(c)
@@ -1702,6 +1704,8 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 if custom_exams.handle_http(self):
                     return
+                if feedback.handle_http(self):
+                    return
                 if exam_protocol.handle_http(self):
                     return
                 if evaluations.handle_http(self):
@@ -1760,6 +1764,9 @@ class Handler(BaseHTTPRequestHandler):
             if p in ("/custom/manage", "/custom/manage/"):
                 return self._html(ui.page("自定义考卷结果 — Career Sandbox", ui.custom_manage_body(),
                                           extra_js=ui.CUSTOM_MANAGE_JS, title_key="title_custom_manage"))
+            if p in ("/feedback", "/feedback/"):
+                return self._html(ui.page("留言板 — Career Sandbox", ui.feedback_body(),
+                                          extra_js=ui.FEEDBACK_JS, title_key="title_feedback"))
             if p.startswith("/verify/"):
                 rid = p.split("/")[-1][:64]
                 with db() as c:
@@ -2049,6 +2056,8 @@ class Handler(BaseHTTPRequestHandler):
             if self._deny_uninvited(p):
                 return
             if custom_exams.handle_http(self):
+                return
+            if feedback.handle_http(self):
                 return
             if exam_protocol.handle_http(self):
                 return

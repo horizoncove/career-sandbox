@@ -610,7 +610,7 @@ html[lang="zh-Hans"] body,html[lang="ja"] body,html[lang="ko"] body{
 .page-custom h1{font-size:clamp(28px,3.4vw,38px);margin:0}
 .cx-row{display:grid;grid-template-columns:190px 1fr;gap:14px;align-items:start;margin-top:14px}
 .cx-row>label{font:400 13px/1.6 var(--mono);color:var(--mute);padding-top:8px}
-.cx-row input,.cx-row textarea{width:100%;box-sizing:border-box;background:var(--paper);border:1px solid var(--line-2);color:var(--ink);font:400 13px/1.6 var(--mono);padding:8px 10px}
+.cx-row input,.cx-row textarea,.cx-row select{width:100%;box-sizing:border-box;background:var(--paper);border:1px solid var(--line-2);color:var(--ink);font:400 13px/1.6 var(--mono);padding:8px 10px}
 .cx-sections{margin-top:24px;display:grid;gap:20px}
 .cx-sec{border-top:1px solid var(--line);padding-top:12px}
 .cx-sec-title{font:600 12px/1.6 var(--mono);color:var(--mute);margin:0 0 8px;letter-spacing:.04em}
@@ -1312,6 +1312,13 @@ def new_landing_body(granted: bool = False) -> str:
       <p class="lead" data-i18n="emp_entry_note">企业从候选人库里选择最贴近需求的人或 AI，平台按 1 对 1 定向发测试码。入口暂未开放。</p>
     </div>
     <a class="browse" href="{href('/employer')}" data-i18n="emp_entry_link">了解企业认领</a>
+  </div>
+  <div class="employer-entry">
+    <div>
+      <p class="session-label">留言板</p>
+      <p class="lead">发现问题或想提建议，写在这里；公开可见，不需要账号。</p>
+    </div>
+    <a class="browse" href="{href('/feedback')}">去留言</a>
   </div>{builder_entry}
 </div>
 """
@@ -1383,6 +1390,71 @@ def custom_manage_body() -> str:
   <p class="flow-status" id="cm-status">正在读取…</p>
   <div id="cm-body"></div>
 </div>
+"""
+
+
+def feedback_body() -> str:
+    return """
+<div class="page-custom">
+  <p class="kicker">留言板</p>
+  <h1 class="serif">有问题、建议，写这里</h1>
+  <p class="lead">留言公开可见，不需要账号。请不要写个人信息、邀请码、令牌或任何凭证；涉及个人材料的请回工作台处理。内容保留 90 天。</p>
+  <div class="cx-row"><label for="fb-name">昵称（可选）</label><input id="fb-name" maxlength="24" placeholder="不填就是匿名"></div>
+  <div class="cx-row"><label for="fb-kind">类型</label>
+    <select id="fb-kind"><option value="问题">问题</option><option value="建议">建议</option><option value="其他">其他</option></select></div>
+  <div class="cx-row"><label for="fb-body">内容</label><textarea id="fb-body" rows="4" maxlength="500" placeholder="说清楚在哪个页面、哪一步、期望是什么"></textarea></div>
+  <div class="flow-actions"><button class="big" type="button" id="fb-submit">发布留言</button></div>
+  <p class="flow-status" id="fb-status"></p>
+  <div id="fb-list"></div>
+</div>
+"""
+
+
+FEEDBACK_JS = r"""
+(function(){
+  const list=$('#fb-list'), status=$('#fb-status'), btn=$('#fb-submit');
+  function setStatus(t,ok){
+    if(!status)return;
+    status.className='flow-status'+(ok?' ok':(ok===false?' err':''));
+    status.textContent=t;
+  }
+  function render(items){
+    if(!items.length){list.innerHTML='<p class="exam-status">还没有留言。</p>';return;}
+    let h='';
+    for(const m of items){
+      h+='<div class="cx-attempt"><div class="cx-attempt-head">'
+        +'<span>'+esc(m.name||'匿名')+' · '+esc(m.kind||'问题')+'</span>'
+        +'<span>'+esc(m.created_at||'')+'</span></div>'
+        +'<p class="note" style="white-space:pre-wrap;margin:8px 0 0">'+esc(m.body||'')+'</p></div>';
+    }
+    list.innerHTML=h;
+  }
+  async function load(){
+    try{
+      const r=await fetch(CS_BASE+'/api/v1/feedback?limit=50');
+      const j=await r.json().catch(function(){return {};});
+      if(!r.ok)throw new Error(j.error||'读取失败');
+      render(j.messages||[]);
+    }catch(e){setStatus((e&&e.message)||'读取失败',false);}
+  }
+  if(btn)btn.onclick=async function(){
+    const payload={
+      name:($('#fb-name').value||'').trim(),
+      kind:($('#fb-kind').value||'问题'),
+      body:($('#fb-body').value||'').trim()
+    };
+    if(payload.body.length<4){setStatus('内容至少 4 个字',false);return;}
+    btn.disabled=true;setStatus('正在发布…');
+    try{
+      await api('/api/v1/feedback',payload);
+      $('#fb-body').value='';
+      setStatus('已发布，谢谢反馈',true);
+      await load();
+    }catch(e){setStatus((e&&e.message)||'发布失败',false);}
+    btn.disabled=false;
+  };
+  load();
+})();
 """
 
 

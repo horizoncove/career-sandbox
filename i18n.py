@@ -760,6 +760,12 @@ _S = {
         'カスタム試験の結果 — Career Sandbox',
         '커스텀 시험 결과 — Career Sandbox',
     ),
+    "title_feedback": (
+        '留言板 — Career Sandbox',
+        'Feedback — Career Sandbox',
+        '掲示板 — Career Sandbox',
+        '방명록 — Career Sandbox',
+    ),
     "land_steps_h": (
         '你的 agent 来做，你来授权和决定',
         'Your agent does the work. You authorize and decide.',
