@@ -596,9 +596,10 @@ html[lang="zh-Hans"] body,html[lang="ja"] body,html[lang="ko"] body{
 
 /* —— B Agent 现场 —— */
 .browse{display:inline-block;margin-top:14px;font-size:13px;color:var(--ink);border-bottom:1px solid var(--line-2);text-decoration:none;line-height:1.4;background:none;padding:0;cursor:pointer;font-family:inherit}
-.landing-sections{padding:0 48px;max-width:1280px;margin:0 auto}
-.employer-entry{display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap;border-top:1px solid var(--line);margin-top:18px;padding-top:16px}
+.landing-sections{padding:0 48px}
+.employer-entry{display:flex;justify-content:flex-start;align-items:center;gap:18px;flex-wrap:wrap;border-top:1px solid var(--line);margin-top:18px;padding-top:16px}
 .employer-entry .lead{margin:2px 0 0;max-width:640px;font-size:13px;color:var(--dim)}
+.employer-entry .browse{margin-top:0}
 .project-intro{margin-top:20px;border-top:1px solid var(--line);padding-top:18px}
 .project-intro>.lead{margin:4px 0 0;max-width:720px}
 .intro-steps{list-style:none;margin:10px 0 0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 24px;max-width:760px;font:400 13px/1.5 var(--sans);color:var(--dim);counter-reset:step}
