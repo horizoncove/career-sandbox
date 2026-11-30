@@ -604,10 +604,10 @@ _S = {
         '표준 직무',
     ),
     "jobs_lead": (
-        '选择一个标准岗位。标准岗位由平台统一定义，企业只能认领，不能修改要求。',
-        'Choose a standard job. Standard jobs are defined by the platform. Companies may only claim them; they cannot change the requirements.',
-        '標準職種を一つ選ぶ。標準職種はプラットフォームが統一して定義し、企業は認領できるだけであり、要件は変更できない。',
-        '표준 직무를 하나 고르세요. 표준 직무는 플랫폼이 통일해 정의하며, 기업은 인정만 할 수 있고 요구를 바꿀 수 없습니다.',
+        '选择一个标准岗位。岗位由平台统一定义，按同一套证据要求对照，不挂企业名。',
+        'Choose a standard job. Jobs are defined by the platform and compared against the same evidence rubric, with no company names attached.',
+        '標準職種を一つ選ぶ。標準職種はプラットフォームが統一して定義し、同じ証拠要件で対照する。企業名は表示しない。',
+        '표준 직무를 하나 고르세요. 표준 직무는 플랫폼이 통일해 정의하며, 같은 증거 요건으로 대조합니다. 기업명은 표시하지 않습니다.',
     ),
     "jobs_family": (
         '软件工程',
@@ -651,18 +651,6 @@ _S = {
         'よくある評価方法',
         '흔한 평가 방식',
     ),
-    "jobs_claims_h": (
-        '已认领此岗位的企业（认领不代表正在招聘）',
-        'Companies that have claimed this standard job (a claim does not mean they are hiring)',
-        'この標準職種を認領した企業（認領は現在採用中を意味しない）',
-        '이 표준 직무를 인정한 기업（인정은 현재 채용 중임을 뜻하지 않습니다）',
-    ),
-    "jobs_claims_empty": (
-        '目前还没有企业认领，标准岗位仍然可以使用',
-        'No company has claimed this job yet. The standard job can still be used.',
-        'まだ認領した企業はありません。標準職種はそのまま使えます。',
-        '아직 이 직무를 인정한 기업이 없습니다. 표준 직무는 그대로 사용할 수 있습니다.',
-    ),
     "jobs_back": (
         '全部标准岗位',
         'All standard jobs',
@@ -700,10 +688,10 @@ _S = {
         '표준 직무를 고르기',
     ),
     "land_s2p": (
-        '岗位由平台定义。企业只能认领，不能改要求。',
-        'Jobs are defined by the platform. Companies may only claim them; they cannot change the requirements.',
-        '職種はプラットフォームが定義する。企業は認領できるだけであり、要件は変えられない。',
-        '직무는 플랫폼이 정의합니다. 기업은 인정만 할 수 있고 요구를 바꿀 수 없습니다.',
+        '岗位由平台统一定义，按同一套证据要求对照，不挂企业名。',
+        'Jobs are defined by the platform and compared against the same evidence rubric, with no company names attached.',
+        '職種はプラットフォームが定義し、同じ証拠要件で対照する。企業名は表示しない。',
+        '직무는 플랫폼이 정의하며 같은 증거 요건으로 대조합니다. 기업명은 표시하지 않습니다.',
     ),
     "land_s3": (
         '建立档案',
@@ -748,10 +736,10 @@ _S = {
         '표준 직무',
     ),
     "tab_jobs_s": (
-        '平台定义，企业只能认领',
-        'Platform-defined; companies may only claim',
-        'プラットフォーム定義、企業は認領のみ',
-        '플랫폼 정의, 기업은 인정만',
+        '平台定义，按统一证据要求对照',
+        'Platform-defined; same evidence rubric for everyone',
+        'プラットフォーム定義、同じ証拠要件で対照',
+        '플랫폼 정의, 같은 증거 요건으로 대조',
     ),
     "tab_gap": (
         '差距报告',

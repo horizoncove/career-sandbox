@@ -114,7 +114,6 @@ a{color:var(--ink)}
 .req-table th{text-align:left;font:400 13px/1.4 var(--mono);color:var(--dim);padding:0 12px 10px 0;border-bottom:3px solid var(--ink)}
 .req-table td{padding:14px 12px 14px 0;border-bottom:1px solid var(--line);vertical-align:top;font-size:15px}
 .req-table td.w{width:64px;font:600 14px/1.4 var(--mono)}
-.claim-empty{border:3px solid var(--ink);padding:16px 18px;margin:0 0 40px}
 .scope-list{display:grid;gap:10px;margin:12px 0}
 .scope-list label{display:flex;align-items:flex-start;gap:10px;color:var(--ink);font:400 15px/1.5 var(--sans);margin:0}
 .scope-list input{margin-top:3px}
@@ -642,7 +641,6 @@ h1.serif,h2.serif,.job-title,.page-jobs .job-list a b{font-family:var(--serif);f
 .req-table .dim{color:var(--dim)}
 .ruler-head{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:8px;font-size:12px;color:var(--dim)}
 .ruler-head .total{font-family:var(--mono);font-variant-numeric:tabular-nums;color:var(--mute);font-size:11px}
-.claim-empty{border:0;border-top:1px solid var(--line);padding:14px 0;margin:16px 0 0}
 .page-job h1,.page-jobs h1{font-size:36px;margin:0}
 .text-link{background:none;border:0;padding:0;color:var(--mute);font:400 12px/1.4 var(--sans);cursor:pointer}
 .text-link:hover{color:var(--ink)}
@@ -1451,8 +1449,8 @@ def jobs_index_body() -> str:
 <div class="page-jobs">
   <p class="kicker" data-i18n="jobs_family">软件工程</p>
   <h1 class="serif" data-i18n="jobs_h">标准岗位</h1>
-  <p class="lead" data-i18n="jobs_lead">选择一个标准岗位。标准岗位由平台统一定义，企业只能认领，不能修改要求。</p>
-  <p class="meta"><span class="phrase" data-i18n="jobs_browse_note">只看标准岗位，不必建档。</span> <span data-i18n="jobs_claims_empty">目前还没有企业认领，标准岗位仍然可以使用</span></p>
+  <p class="lead" data-i18n="jobs_lead">选择一个标准岗位。岗位由平台统一定义，按同一套证据要求对照，不挂企业名。</p>
+  <p class="meta"><span class="phrase" data-i18n="jobs_browse_note">只看标准岗位，不必建档。</span></p>
   <div class="jobs-grid">
     <div class="job-list" id="job-list">{"".join(cards)}</div>
     <div>
@@ -1506,10 +1504,6 @@ def job_detail_body(job: dict) -> str:
       <p class="lead" data-job-levels>{esc_attr(job.get("levels") or "")}</p>
       <h3 data-i18n="jobs_methods">常见的评估方式</h3>
       <ul class="exam-reqs" id="job-methods">{"".join(methods)}</ul>
-      <div class="claim-empty">
-        <h3 data-i18n="jobs_claims_h">已认领此岗位的企业（认领不代表正在招聘）</h3>
-        <p data-i18n="jobs_claims_empty">目前还没有企业认领，标准岗位仍然可以使用</p>
-      </div>
     </div>
     <div>
       <div class="ruler-head">
@@ -1626,7 +1620,7 @@ WORKSPACE_BODY = """
     <!-- Step 02: Choose job -->
     <div class="flow-step" id="fs-2">
       <h2>选择标准岗位</h2>
-      <p class="subtitle">标准岗位由平台统一定义，企业只能认领，不能修改要求。选择一个最接近你目标的岗位。</p>
+      <p class="subtitle">标准岗位由平台统一定义，按同一套证据要求对照，不挂企业名。选择一个最接近你目标的岗位。</p>
       <div class="job-list" id="fs2-job-list"></div>
       <div id="fs2-detail" hidden style="margin-top:24px">
         <div class="platform-msg" id="fs2-selected"></div>
@@ -1804,7 +1798,7 @@ WORKSPACE_BODY = """
         <span><b class="phrase" data-i18n="tab_setup">唤醒 agent</b><small data-i18n="tab_setup_s">一次性设置码，确认授权</small></span></button>
       <button type="button" data-tab="jobs" aria-selected="false">
         <span class="step">02</span>
-        <span><b class="phrase" data-i18n="tab_jobs">标准岗位</b><small data-i18n="tab_jobs_s">平台定义，企业只能认领</small></span></button>
+        <span><b class="phrase" data-i18n="tab_jobs">标准岗位</b><small data-i18n="tab_jobs_s">平台定义，按统一证据要求对照</small></span></button>
       <button type="button" data-tab="archive" aria-selected="false">
         <span class="step">03</span>
         <span><b class="phrase" data-i18n="tab_archive">档案构建</b><small data-i18n="tab_archive_s">v0.1 · evidence set, hand to your agent</small></span></button>
@@ -1913,7 +1907,7 @@ WORKSPACE_BODY = """
     <div class="twocol">
       <div>
         <h3 data-i18n="jobs_h">标准岗位</h3>
-        <p data-i18n="jobs_lead">选择一个标准岗位。标准岗位由平台统一定义，企业只能认领，不能修改要求。</p>
+        <p data-i18n="jobs_lead">选择一个标准岗位。岗位由平台统一定义，按同一套证据要求对照，不挂企业名。</p>
         <p class="note" data-i18n="jobs_choose_note">选择权在你。推荐只说明依据和缺口。</p>
         <p class="exam-status" id="jobs-recommend" hidden></p>
         <div class="job-list" id="ws-job-list"></div>
@@ -1934,10 +1928,6 @@ WORKSPACE_BODY = """
           </tr></thead>
           <tbody></tbody>
         </table>
-        <div class="claim-empty">
-          <p data-i18n="jobs_claims_h">已认领此岗位的企业（认领不代表正在招聘）</p>
-          <p data-i18n="jobs_claims_empty">目前还没有企业认领，标准岗位仍然可以使用</p>
-        </div>
       </div>
     </div>
   </div>

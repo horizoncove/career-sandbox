@@ -320,25 +320,11 @@ JOBS = [
     },
 ]
 
-CLAIM_HEADING = {
-    "zh": "已认领此岗位的企业（认领不代表正在招聘）",
-    "en": "Companies that have claimed this standard job (a claim does not mean they are hiring)",
-    "ja": "この標準職種を認領した企業（認領は現在採用中を意味しない）",
-    "ko": "이 표준 직무를 인정한 기업（인정은 현재 채용 중임을 뜻하지 않습니다）",
-}
-
-CLAIM_EMPTY = {
-    "zh": "目前还没有企业认领，标准岗位仍然可以使用",
-    "en": "No company has claimed this job yet. The standard job can still be used.",
-    "ja": "まだ認領した企業はありません。標準職種はそのまま使えます。",
-    "ko": "아직 이 직무를 인정한 기업이 없습니다. 표준 직무는 그대로 사용할 수 있습니다.",
-}
-
 LIST_LEAD = {
-    "zh": "选择一个标准岗位。标准岗位由平台统一定义，企业只能认领，不能修改要求。",
-    "en": "Choose a standard job. Standard jobs are defined by the platform. Companies may only claim them; they cannot change the requirements.",
-    "ja": "標準職種を一つ選ぶ。標準職種はプラットフォームが統一して定義し、企業は認領できるだけであり、要件は変更できない。",
-    "ko": "표준 직무를 하나 고르세요. 표준 직무는 플랫폼이 통일해 정의하며, 기업은 인정만 할 수 있고 요구를 바꿀 수 없습니다.",
+    "zh": "选择一个标准岗位。岗位由平台统一定义，按同一套证据要求对照，不挂企业名。",
+    "en": "Choose a standard job. Jobs are defined by the platform and compared against the same evidence rubric, with no company names attached.",
+    "ja": "標準職種を一つ選ぶ。標準職種はプラットフォームが統一して定義し、同じ証拠要件で対照する。企業名は表示しない。",
+    "ko": "표준 직무를 하나 고르세요. 표준 직무는 플랫폼이 통일해 정의하며, 같은 증거 요건으로 대조합니다. 기업명은 표시하지 않습니다.",
 }
 
 
@@ -398,13 +384,6 @@ def _job_public(job: dict, lang: str, *, include_requirements: bool = True) -> d
         "blurb": _pick(job["blurb"], lang),
         "levels": _pick(LEVELS_COPY, lang),
         "assessment_methods": assessment_methods(lang),
-        "claimed_companies": {
-            "heading": _pick(CLAIM_HEADING, lang),
-            "empty": _pick(CLAIM_EMPTY, lang),
-            "companies": [],
-            "hidden": False,
-        },
-        "claim_disclaimer": _pick(CLAIM_HEADING, lang),
     }
     if include_requirements:
         out["evidence_requirements"] = requirement_list(lang, job_id=job["id"])

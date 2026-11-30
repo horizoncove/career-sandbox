@@ -47,9 +47,9 @@ class StandardJobsTest(unittest.TestCase):
         zh = standard_jobs.get_job("se-backend", "zh")
         self.assertEqual(en["id"], zh["id"])
         self.assertEqual([r["id"] for r in en["evidence_requirements"]], req_ids)
-        self.assertIn("认领不代表正在招聘", zh["claimed_companies"]["heading"])
-        self.assertEqual(zh["claimed_companies"]["companies"], [])
-        self.assertIn("标准岗位仍然可以使用", zh["claimed_companies"]["empty"])
+        # No enterprise presence on the platform: jobs never carry company claims.
+        self.assertNotIn("claimed_companies", zh)
+        self.assertNotIn("claim_disclaimer", zh)
 
     def test_recommend_backend_from_good_sample(self):
         rec = standard_jobs.recommend(load_sample(), "zh")
@@ -436,8 +436,9 @@ class HomepageHTMLTest(unittest.TestCase):
         status, job = self._get("/jobs/se-backend", cookie=cookie)
         self.assertEqual(status, 200)
         self.assertIn("后端工程师", job)
-        self.assertIn("认领不代表正在招聘", job)
-        self.assertIn("目前还没有企业认领，标准岗位仍然可以使用", job)
+        # The platform does not display or represent enterprises on job pages.
+        self.assertNotIn("认领", job)
+        self.assertNotIn("企业只能", job)
         self.assertIn("SE-01", job)
 
 
