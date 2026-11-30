@@ -216,6 +216,10 @@ class AccessInviteHTTPTest(unittest.TestCase):
         self.assertEqual(setup.get("status_v02"), "connected", setup)
         self.assertTrue(setup.get("scopes"))
         self.assertFalse(setup.get("authorized"))
+        # step 01 must be able to reveal the next button (.flow-next needs .on)
+        status, ws_html, _ = self._req("GET", "/workspace", cookie=jar)
+        self.assertEqual(status, 200)
+        self.assertIn("function showNext(", ws_html)
 
     def test_preview_without_grant_is_forbidden(self):
         status, body, _ = self._req("POST", "/api/auth/preview", {})

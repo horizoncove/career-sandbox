@@ -2142,6 +2142,12 @@ function flowGo(n){
   if(n===4)flowLoadGap();
   if(n===6)flowLoadEval();
 }
+// `.flow-next` is display:none until it also carries the `on` class; unhiding
+// alone left every “下一步” button invisible.
+function showNext(id){
+  const b=$('#'+id);if(!b)return;
+  b.hidden=false;b.classList.add('on');
+}
 // Enter flow mode on workspace load
 (function(){
   const flow=$('#ws-flow'),legacy=$('#ws-legacy');
@@ -2190,7 +2196,8 @@ async function flowLoadSetup(){
       }
       if(j.status_v02==='working'||j.status_v02==='reading'||j.status_v02==='done'){
         if(status){status.className='flow-status ok';status.textContent='授权完成。';}
-        const next=$('#fs1-next');if(next)next.hidden=false;
+        const authBtn=$('#fs1-authorize');if(authBtn)authBtn.hidden=true;
+        showNext('fs1-next');
       }
     }
     // Poll while waiting for connection
@@ -2219,7 +2226,8 @@ if(fs1Auth)fs1Auth.onclick=async()=>{
     const j=await seekerApi('POST','/setup/authorize',{granted:granted});
     const status=$('#fs1-status');
     if(status){status.className='flow-status ok';status.textContent='授权成功。';}
-    const next=$('#fs1-next');if(next)next.hidden=false;
+    const authBtn=$('#fs1-authorize');if(authBtn)authBtn.hidden=true;
+    showNext('fs1-next');
   }catch(e){toast(e.message);fs1Auth.disabled=false;}
 };
 
@@ -2251,7 +2259,7 @@ async function flowLoadJobs(){
       if(tbody)tbody.innerHTML=reqs.map(r=>'<tr><td class="id">'+esc(r.id)+'</td><td class="w">'+r.weight+'</td><td>'+esc(r.name)+'</td><td class="dim">'+esc(r.criterion||'')+'</td></tr>').join('');
       const tot=$('#fs2-req-total');if(tot)tot.textContent='权重合计 '+((jobDetail&&jobDetail.evidence_weight_total)||90);
       if(status){status.className='flow-status ok';status.textContent='岗位已选。';}
-      const next=$('#fs2-next');if(next)next.hidden=false;
+      showNext('fs2-next');
     }
   }catch(e){if(status){status.className='flow-status err';status.textContent=e.message||'';}}
 }
@@ -2275,7 +2283,7 @@ async function flowLoadArchive(){
     if(arch&&arch.entry_count>0){
       if(msg)msg.innerHTML='<b>档案已有 '+arch.entry_count+' 条证据。</b>'+(arch.claim_count?' '+arch.claim_count+' 条主张。':'')+(arch.unsupported_count?' '+arch.unsupported_count+' 条缺口。':'');
       if(status){status.className='flow-status ok';status.textContent='档案就绪。';}
-      const next=$('#fs3-next');if(next)next.hidden=false;
+      showNext('fs3-next');
     }else{
       if(msg)msg.textContent='等待 agent 提交档案。请把建档指令交给你的 agent。';
       if(status){status.className='flow-status';status.textContent='每 5 秒自动刷新…';}
@@ -2308,6 +2316,7 @@ async function flowLoadGap(){
       gapDiv.innerHTML=h;
     }
     if(status){status.className='flow-status ok';status.textContent='差距分析完成。';}
+    showNext('fs4-next');
   }catch(e){if(status){status.className='flow-status err';status.textContent=e.message||'';}}
 }
 
