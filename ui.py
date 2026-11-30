@@ -3010,7 +3010,14 @@ function renderSetup(j){
     if(emptyCopy)emptyCopy.hidden=!!msg;
   }
   const scope=$('#setup-scope'), list=$('#setup-scopes'), intro=$('#setup-intro');
+  const authBtn=$('#setup-authorize');
+  const canAuthorize=j.connected && (j.status_v02==='connected'||j.status_v02==='input-required');
   if(scope)scope.hidden=!j.connected;
+  if(authBtn){
+    authBtn.disabled=!canAuthorize;
+    authBtn.style.opacity=canAuthorize?'1':'0.4';
+    authBtn.style.cursor=canAuthorize?'pointer':'not-allowed';
+  }
   if(intro)intro.textContent=j.intro||'';
   if(list){
     const granted=j.granted||[];
@@ -3018,6 +3025,14 @@ function renderSetup(j){
       const on=granted.length?granted.indexOf(s.id)>=0:true;
       return '<label><input type="checkbox" data-scope="'+esc(s.id)+'"'+(on?' checked':'')+'>'+esc(s.label)+'</label>';
     }).join('');
+  }
+  // Auto-advance: if authorized and working/done, jump to step 02
+  if(j.status_v02==='working'||j.status_v02==='reading'||j.status_v02==='done'){
+    if(window.__evalAutoAdvance){
+      clearTimeout(window.__evalAutoAdvance);
+      window.__evalAutoAdvance=null;
+    }
+    window.__evalAutoAdvance=setTimeout(()=>{selectTab('jobs');},800);
   }
 }
 
@@ -3028,6 +3043,17 @@ async function loadSetup(forceIssue){
       j=await seekerApi('POST','/setup/codes',{});
     }
     renderSetup(j);
+    // Start polling when connected but not yet authorized
+    if(j.connected && (j.status_v02==='connected'||j.status_v02==='input-required')){
+      if(!window.__setupPoll) window.__setupPoll=setInterval(()=>loadSetup(false),3000);
+    }else if(j.status_v02==='working'||j.status_v02==='reading'||j.status_v02==='done'){
+      // Keep polling briefly to catch the auto-advance trigger
+      if(!window.__setupPoll) window.__setupPoll=setInterval(()=>loadSetup(false),3000);
+      // Stop after 10s once done
+      setTimeout(()=>{if(window.__setupPoll){clearInterval(window.__setupPoll);window.__setupPoll=null;}},10000);
+    }else{
+      if(window.__setupPoll){clearInterval(window.__setupPoll);window.__setupPoll=null;}
+    }
     return j;
   }catch(e){if(e.status!==401)toast(e.message);return null;}
 }
@@ -3053,11 +3079,18 @@ if(setupCopy)setupCopy.onclick=async()=>{
 const setupAuth=$('#setup-authorize');
 if(setupAuth)setupAuth.onclick=async()=>{
   const granted=[...document.querySelectorAll('#setup-scopes input[type=checkbox]:checked')].map(i=>i.getAttribute('data-scope'));
+  if(!granted.length){toast(t('setup_scope_empty')||'请至少选择一项读取范围');return;}
   try{
+    setupAuth.disabled=true;
     const j=await seekerApi('POST','/setup/authorize',{granted:granted});
     toast(j.status_label||t('setup_scope_confirm'));
     loadSetup(false);
-  }catch(e){toast(e.message);}
+    // Auto-advance to step 02 after short delay
+    setTimeout(()=>{selectTab('jobs');},1200);
+  }catch(e){
+    toast(e.message);
+    setupAuth.disabled=false;
+  }
 };
 async function loadEvents(){
   const box=$('#setup-log-box'), el=$('#setup-events');
