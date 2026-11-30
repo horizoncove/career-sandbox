@@ -1273,6 +1273,9 @@ WORKSPACE_BODY = """
       <button type="button" data-tab="exam" aria-selected="false">
         <span class="step">05</span>
         <span><b class="phrase" data-i18n="tab_exam">协议考场</b><span class="tag phrase">后续</span><small data-i18n="tab_exam_s">v0.1</small></span></button>
+      <button type="button" data-tab="eval" aria-selected="false">
+        <span class="step">06</span>
+        <span><b class="phrase" data-i18n="tab_eval">综合测评</b><small data-i18n="tab_eval_s">档案 · 六边形 · 报告</small></span></button>
     </div>
     <details class="drawer">
       <summary><span class="phrase" data-i18n="tab_other">其他工具</span></summary>
@@ -1650,6 +1653,43 @@ WORKSPACE_BODY = """
             <button class="line" type="button" id="exam-finish" hidden data-i18n="exam_finish">Hand in</button>
           </div>
           <p class="exam-status" id="exam-cred"></p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel" id="p-eval">
+    <div class="twocol">
+      <div>
+        <h3 data-i18n="eval_h">综合测评</h3>
+        <p data-i18n="eval_p">平台根据你的档案对照标准岗位做评估，生成六边形匹配图和综合报告。评分由平台计算，agent 不另打分。</p>
+        <div class="row" style="margin-top:14px">
+          <button class="big" type="button" id="eval-run" data-i18n="eval_run">生成测评</button>
+        </div>
+        <p class="note" id="eval-note" style="margin-top:12px"></p>
+        <div id="eval-auth-section" hidden style="margin-top:20px">
+          <h4 data-i18n="eval_auth_h">Agent 清单授权</h4>
+          <p class="note" data-i18n="eval_auth_p">授权后平台可读取 agent 的 skills、知识库和 MCP 清单进行数量与质量评估。不读取任何 token。</p>
+          <div class="row" style="margin-top:8px">
+            <label><input type="checkbox" id="eval-inv-skills"> <span data-i18n="eval_scope_skills">Skills</span></label>
+            <label><input type="checkbox" id="eval-inv-kbs"> <span data-i18n="eval_scope_kbs">知识库</span></label>
+            <label><input type="checkbox" id="eval-inv-mcps"> <span data-i18n="eval_scope_mcps">MCP</span></label>
+          </div>
+          <div class="row" style="margin-top:8px">
+            <button class="line" type="button" id="eval-inv-submit" data-i18n="eval_inv_submit">提交清单</button>
+          </div>
+        </div>
+      </div>
+      <div>
+        <div class="empty-geo" id="eval-empty">
+          <div class="dormant" aria-hidden="true"><div class="c"></div><div class="bite"></div><b>—</b></div>
+          <p class="note" data-i18n="eval_empty">点击「生成测评」查看档案评估和六边形匹配。</p>
+        </div>
+        <div class="payoff-body" id="eval-result" hidden>
+          <div id="eval-hexagon-container" style="text-align:center;margin:16px 0"></div>
+          <p class="exam-status" id="eval-summary"></p>
+          <div id="eval-archive-review" style="margin-top:16px"></div>
+          <div id="eval-inventory-result" style="margin-top:16px" hidden></div>
         </div>
       </div>
     </div>
@@ -3213,6 +3253,62 @@ const gapAccept=$('#gap-accept'); if(gapAccept)gapAccept.onclick=()=>sendPlan('a
 const gapAdjust=$('#gap-adjust'); if(gapAdjust)gapAdjust.onclick=()=>sendPlan('adjust');
 const gapReject=$('#gap-reject'); if(gapReject)gapReject.onclick=()=>sendPlan('reject');
 const gapGo=$('#gap-go-archive'); if(gapGo)gapGo.onclick=()=>selectTab('archive');
+
+// ── Evaluations (step 06) ──────────────────────────────────────────────
+const evalRun=$('#eval-run');
+if(evalRun) evalRun.onclick=async()=>{
+  const note=$('#eval-note');
+  const empty=$('#eval-empty');
+  const result=$('#eval-result');
+  const hexC=$('#eval-hexagon-container');
+  const summary=$('#eval-summary');
+  const archReview=$('#eval-archive-review');
+  if(note)note.textContent='生成中…';
+  try{
+    const [hex,arch]=await Promise.all([
+      api('/api/v1/evaluations/hexagon',{}),
+      api('/api/v1/evaluations/archive',{})
+    ]);
+    if(empty)empty.hidden=true;
+    if(result)result.hidden=false;
+    // Render hexagon SVG
+    if(hex&&hex.svg&&hexC){hexC.innerHTML=hex.svg;}
+    // Summary
+    if(summary){
+      const axes=(hex&&hex.axes)||[];
+      const total=axes.reduce((s,a)=>s+(a.score||0),0);
+      const maxT=(hex&&hex.axis_weight_total)||90;
+      summary.textContent='六边形得分: '+total+' / '+maxT+' (权重合计 '+maxT+')';
+    }
+    // Archive review
+    if(archReview&&arch){
+      let h='<h4>档案评估</h4>';
+      h+='<p>条目: '+(arch.entry_count||0)+' · 主张: '+(arch.claim_count||0)+' · 缺口: '+(arch.unsupported_count||0)+'</p>';
+      if(arch.empty) h+='<p class="note">档案为空或未上传。</p>';
+      archReview.innerHTML=h;
+    }
+    if(note)note.textContent='';
+    // Show auth section
+    const authSec=$('#eval-auth-section');
+    if(authSec)authSec.hidden=false;
+  }catch(e){
+    if(note)note.textContent=e.message||'生成失败';
+  }
+};
+const evalInvSubmit=$('#eval-inv-submit');
+if(evalInvSubmit) evalInvSubmit.onclick=async()=>{
+  const scopes=[];
+  if($('#eval-inv-skills')&&$('#eval-inv-skills').checked)scopes.push('skills');
+  if($('#eval-inv-kbs')&&$('#eval-inv-kbs').checked)scopes.push('knowledge_bases');
+  if($('#eval-inv-mcps')&&$('#eval-inv-mcps').checked)scopes.push('mcps');
+  const note=$('#eval-note');
+  try{
+    const j=await api('/api/v1/evaluations/inventory',{scopes:scopes});
+    if(note)note.textContent='清单已提交，评分: '+(j.score?JSON.stringify(j.score):'OK');
+  }catch(e){
+    if(note)note.textContent=e.message||'提交失败';
+  }
+};
 
 """
 
