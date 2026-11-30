@@ -1134,7 +1134,7 @@ INVITE_JS = r"""
     tick();
   }
   function ensureWait(){
-    return api('/api/v1/invite/wait',{}).then(j=>{
+    return api('/api/v1/invite/wait',{fresh:true}).then(j=>{
       if(j&&j.wait_id)setWaitId(j.wait_id);
       pollWait();
       return j;
@@ -1248,6 +1248,7 @@ def new_landing_body() -> str:
     <div class="well">
       <button class="big" type="button" id="hero-copy-code">复制代码</button>
     </div>
+    <p class="note">点「复制代码」才会生成一条新代码；每次打开页面都会换新，旧代码自动失效。</p>
     <pre class="invite-snippet" id="hero-snippet">{snippet}</pre>
     <p class="note" id="hero-wait-note" hidden>正在等待 agent 完成连接…通过后本页自动进入工作台。</p>
   </div>
@@ -1285,29 +1286,18 @@ NEW_LANDING_JS = r"""
 (function(){
   const PLACEHOLDER='__WAIT_ID__';
   const pre=$('#hero-snippet');
-  // Keep the raw template: every fresh wait_id must replace the one before it,
-  // otherwise a second copy on the same page keeps handing out a dead wait_id.
+  // Raw template. The page shows the placeholder until the visitor explicitly
+  // copies, so a fresh browser open never shows a previously issued snippet.
   let template='';
   if(pre){
     const origin=(window.CS_ORIGIN||location.origin||'').replace(/\/$/,'');
     template=pre.textContent.replaceAll('https://zhidaoflow.cn', origin);
     pre.textContent=template;
   }
-  function setWaitId(id){
+  let myWait='';
+  function render(id){
     if(!pre||!id||!template)return;
     pre.textContent=template.split(PLACEHOLDER).join(id);
-    waitAt=Date.now();
-  }
-  // A wait row is bound to this browser by the cs_invite_wait cookie of the
-  // /invite/wait call that minted it. Reuse a recent one so an accidental
-  // second click does not orphan the snippet already handed to the agent.
-  let waitAt=0;
-  async function ensureWait(){
-    if(waitAt && Date.now()-waitAt < 20*60*1000) return;
-    try{
-      const w=await api('/api/v1/invite/wait',{});
-      if(w&&w.wait_id)setWaitId(w.wait_id);
-    }catch(e){}
   }
   let polling=false;
   function waitNote(text){
@@ -1322,49 +1312,45 @@ NEW_LANDING_JS = r"""
     waitNote('Agent 已连接！正在进入工作台…');
     setTimeout(()=>{location.href=(window.CS_BASE||'')+'/workspace';},600);
   }
-  // Browser handoff is the invite wait poll (cookie -> granted -> session).
-  // The landing page only loads BASE_JS ($/toast/api); seekerApi lives in the
-  // workspace bundle, so it must not be called here.
+  // Polling only watches a wait that this browser session already started; it
+  // never mints a code, so a reload cannot invalidate the snippet an agent is
+  // still using. Session cookies die with the browser, so a new open sees none.
   function pollSetup(){
     if(polling)return;polling=true;
     waitNote('正在等待 agent 连接…');
     function tick(){
       api('/api/v1/invite/wait/poll',{}).then(j=>{
         if(j&&j.granted){goWorkspace();return;}
-        if(j&&j.expired){polling=false;waitNote('邀请已过期，请重新点一次「复制代码」。');return;}
+        if(j&&j.expired){polling=false;waitNote('代码已过期，请重新点一次「复制代码」生成新代码。');return;}
         if(j&&j.waiting)waitNote('正在等待 agent 连接…');
         setTimeout(tick,2000);
       }).catch(()=>{setTimeout(tick,4000);});
     }
     tick();
   }
-  // Ensure we have a session for setup polling
-  async function ensureSession(){
-    try{await api('/api/me',{});}catch(e){
-      try{await api('/api/auth/preview',{});}catch(e2){}
-    }
-  }
-  // Fetch wait_id on load and replace placeholder
-  api('/api/v1/invite/wait',{}).then(j=>{
-    if(j&&j.wait_id)setWaitId(j.wait_id);
-  }).catch(()=>{});
-  // Already granted (agent finished while this page sat open, or the user
-  // reloaded): claim the session and go straight to the workspace.
-  api('/api/v1/invite/wait/poll',{}).then(j=>{
-    if(j&&j.granted)goWorkspace();
-  }).catch(()=>{});
-  // Copy button: reuse a fresh wait (or mint one), render it into the snippet,
-  // copy, then poll for the agent handoff.
+  // One code per page load: reload or a new browser open mints a fresh code
+  // and the server invalidates the browser's previous one.
   const copyBtn=$('#hero-copy-code');
   if(copyBtn)copyBtn.onclick=async()=>{
-    await ensureSession();
-    await ensureWait();
+    if(!myWait){
+      try{
+        const w=await api('/api/v1/invite/wait',{fresh:true});
+        if(!w||!w.wait_id){toast('请稍后再试');return;}
+        myWait=w.wait_id;
+        render(myWait);
+      }catch(e){toast('请稍后再试');return;}
+    }
     const text=(pre&&pre.textContent)||'';
-    if(text.indexOf(PLACEHOLDER)>=0){toast('请稍后再试');return;}
+    if(!template||text.indexOf(PLACEHOLDER)>=0){toast('请稍后再试');return;}
     await copyText(text,'已复制');
-    // Start polling for agent connection
     pollSetup();
   };
+  // Resume only what this browser session already had: no session, no code,
+  // nothing to do. Never creates a login on load.
+  api('/api/v1/invite/wait/poll',{}).then(j=>{
+    if(j&&j.granted){goWorkspace();return;}
+    if(j&&j.waiting)waitNote('正在等待 agent 连接…');
+  }).catch(()=>{});
 })();
 """
 

@@ -1561,11 +1561,13 @@ class Handler(BaseHTTPRequestHandler):
         exp = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(time.time() + SESSION_DAYS * 86400))
         c.execute("INSERT INTO sessions(token,user_id,expires) VALUES(?,?,?)", (tok, uid, exp))
         path = (BASE or "") + "/"
-        return f"cs_session={tok}; Path={path}; HttpOnly; SameSite=Lax; Max-Age={SESSION_DAYS*86400}"
+        # Browser-session cookie: closing the browser logs the visitor out.
+        # The DB row keeps the TTL; the cookie itself is not persisted.
+        return f"cs_session={tok}; Path={path}; HttpOnly; SameSite=Lax"
 
     def _preview_cookie(self, token: str) -> str:
         path = (BASE or "") + "/"
-        return f"cs_preview={token}; Path={path}; HttpOnly; SameSite=Lax; Max-Age={365*86400}"
+        return f"cs_preview={token}; Path={path}; HttpOnly; SameSite=Lax"
 
     def _has_invite_grant(self) -> bool:
         return access_invites.has_grant(self)

@@ -299,10 +299,11 @@ def cookie_header(handler, raw: str) -> list[str]:
     import app
     path = (app.BASE or "") + "/"
     secure = "; Secure" if _secure(handler) else ""
-    max_age = SESSION_TTL_SEC
+    # Browser-session cookies: closing the browser logs the visitor out, so a
+    # fresh browser open never starts already authorized.
     return [
-        f"{COOKIE_NAME}={raw}; Path={path}; HttpOnly; SameSite=Lax; Max-Age={max_age}{secure}",
-        f"{FLAG_COOKIE}=1; Path={path}; SameSite=Lax; Max-Age={max_age}{secure}",
+        f"{COOKIE_NAME}={raw}; Path={path}; HttpOnly; SameSite=Lax{secure}",
+        f"{FLAG_COOKIE}=1; Path={path}; SameSite=Lax{secure}",
     ]
 
 
@@ -311,7 +312,8 @@ def wait_cookie_header(handler, secret: str) -> list[str]:
     path = (app.BASE or "") + "/"
     secure = "; Secure" if _secure(handler) else ""
     return [
-        f"{WAIT_COOKIE}={secret}; Path={path}; HttpOnly; SameSite=Lax; Max-Age={WAIT_TTL_SEC}{secure}",
+        # Session-scoped too: a reopened browser must not inherit an old wait.
+        f"{WAIT_COOKIE}={secret}; Path={path}; HttpOnly; SameSite=Lax{secure}",
     ]
 
 
@@ -1155,13 +1157,21 @@ def handle_quiz_submit(handler) -> None:
 def handle_wait_start(handler) -> None:
     import app
     ip = handler._ip()
+    try:
+        body = handler._body() or {}
+    except Exception:
+        body = {}
+    # fresh=true forces a new code and invalidates the browser's previous one.
+    # The landing page sends it on every explicit copy, so each browser open
+    # hands out a fresh agent snippet instead of a remembered code.
+    fresh = bool(body.get("fresh")) if isinstance(body, dict) else False
     secret = handler._cookie(WAIT_COOKIE)
     with app.db() as c:
         _purge_old(c)
         if _quiz_locked(c, ip):
             return _json_fail(handler)
         existing = _wait_row_by_cookie(c, secret) if secret else None
-        if _wait_open(existing) and not int(existing["used"] or 0):
+        if not fresh and _wait_open(existing) and not int(existing["used"] or 0):
             public = ""
             try:
                 public = existing["wait_public"] or ""
@@ -1174,8 +1184,8 @@ def handle_wait_start(handler) -> None:
                     "reused": True,
                     "expires_at": existing["expires_at"],
                 })
-        # 按小时的取号次数上限已取消（2026-11-30 先生定）；同一 cookie 仍在
-        # 有效期内复用，不会重复建行。
+        # 按小时的取号次数上限已取消（2026-11-30 先生定）；带 fresh 时必建新行，
+        # 并在下面把这枚 cookie 上仍未兑付的旧码作废，旧代码随之失效。
         wait_id, new_secret = create_wait(c)
         if existing and _wait_open(existing) and not int(existing["grant_ready"] or 0):
             c.execute(

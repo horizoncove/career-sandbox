@@ -706,6 +706,34 @@ class AccessInviteHTTPTest(unittest.TestCase):
         self.assertFalse(body.get("granted"))
         self.assertNotIn("invite_code", body if isinstance(body, dict) else {})
 
+    def test_fresh_wait_mints_new_code_and_invalidates_previous(self):
+        # Same browser asks twice: the default call reuses the open wait, but
+        # fresh=true mints a new code and marks the old one used, so a reopened
+        # browser cannot keep handing out a stale agent snippet.
+        status, first, cookies = self._req("POST", "/api/v1/invite/wait", {})
+        self.assertEqual(status, 200, first)
+        jar = self._cookie_from(cookies)
+        old_id = first.get("wait_id")
+        status, second, _ = self._req("POST", "/api/v1/invite/wait", {"fresh": True}, cookie=jar)
+        self.assertEqual(status, 200, second)
+        self.assertNotEqual(second.get("wait_id"), old_id)
+        self.assertFalse(second.get("reused"))
+        with app.db() as c:
+            row = c.execute(
+                "SELECT used FROM invite_waits WHERE wait_public=?", (old_id,)
+            ).fetchone()
+        self.assertIsNotNone(row)
+        self.assertEqual(int(row["used"] or 0), 1)
+
+    def test_session_and_grant_cookies_are_browser_session_only(self):
+        # Closing the browser must log the visitor out: no persistent Max-Age.
+        code = self._mint(1)[0]
+        status, body, cookies = self._req("POST", "/api/v1/invite/redeem", {"code": code})
+        self.assertEqual(status, 200, body)
+        grant = [c for c in cookies if c.startswith("cs_invite=")]
+        self.assertTrue(grant, cookies)
+        self.assertNotIn("Max-Age", grant[0])
+
 
 class AccessInviteUnitTest(unittest.TestCase):
     def test_code_shape_and_hmac(self):
