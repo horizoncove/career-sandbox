@@ -222,6 +222,30 @@ table.gaps{width:100%;border-collapse:collapse}
 .flow-actions{margin-top:32px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 .flow-next{display:none}
 .flow-next.on{display:inline-flex}
+.gap-hero{display:grid;grid-template-columns:minmax(240px,320px) 1fr;gap:32px;align-items:center;margin-top:8px}
+@media(max-width:760px){.gap-hero{grid-template-columns:1fr;gap:16px}}
+.gap-hex{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;align-items:center;justify-content:center}
+.gap-hex svg{max-width:100%;height:auto}
+.gap-score{display:flex;align-items:baseline;gap:10px;margin:0 0 6px}
+.gap-score b{font-family:"Archivo",var(--sans);font-size:52px;line-height:1;letter-spacing:-.04em}
+.gap-score span{font:400 14px/1.4 var(--mono);color:var(--mute)}
+.gap-axes{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:8px}
+.gap-axes li{display:grid;grid-template-columns:10px 1fr auto;gap:10px;align-items:center;font:400 14px/1.4 var(--sans)}
+.gap-axes .dot{width:10px;height:10px;border-radius:50%;background:var(--line-2)}
+.gap-axes .dot.has{background:var(--teal)}.gap-axes .dot.weak{background:#D9A62E}
+.gap-axes .v{font-family:var(--mono);font-size:12px;color:var(--mute)}
+.gap-chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+.gap-chip{font:400 12px/1 var(--mono);padding:6px 10px;border-radius:999px;border:1px solid var(--line-2);color:var(--dim)}
+.gap-chip.has{color:var(--teal);border-color:rgba(69,181,168,.5)}
+.gap-chip.weak{color:#D9A62E;border-color:rgba(217,166,46,.5)}
+.gap-chip.gap{color:var(--red);border-color:rgba(228,53,30,.45)}
+.gap-table{margin-top:24px}
+.gap-table th{white-space:nowrap}
+.badge{display:inline-block;font:500 11px/1 var(--mono);padding:5px 8px;border-radius:999px;border:1px solid}
+.badge.has{color:var(--teal);border-color:rgba(69,181,168,.5)}
+.badge.weak{color:#D9A62E;border-color:rgba(217,166,46,.5)}
+.badge.gap{color:var(--red);border-color:rgba(228,53,30,.45)}
+.gap-sug{color:var(--dim);font-size:13px;line-height:1.5}
 .flow-status{font:400 13px/1.6 var(--mono);color:var(--dim);margin-top:12px}
 .flow-status.ok{color:var(--teal)}
 .flow-status.err{color:var(--red)}
@@ -1552,9 +1576,17 @@ WORKSPACE_BODY = """
     <!-- Step 04: Gap report -->
     <div class="flow-step" id="fs-4">
       <h2>差距报告</h2>
-      <p class="subtitle">平台对照标准岗位的证据要求，给出差距分析。评分由平台计算。</p>
-      <div id="fs4-hexagon" style="text-align:center;margin:16px 0"></div>
-      <div id="fs4-gap-table"></div>
+      <p class="subtitle">平台对照标准岗位的证据要求给出差距分析；分数由平台计算，不由 agent 报。</p>
+      <div class="gap-hero">
+        <div class="gap-hex" id="fs4-hexagon"></div>
+        <div>
+          <div class="gap-score"><b id="fs4-score">0</b><span>/ <span id="fs4-score-total">90</span> 分 · <span id="fs4-job">—</span></span></div>
+          <ul class="gap-axes" id="fs4-axes"></ul>
+          <div class="gap-chips" id="fs4-chips"></div>
+        </div>
+      </div>
+      <p class="note" id="fs4-empty" hidden></p>
+      <div class="gap-table" id="fs4-gap-table"></div>
       <div class="flow-status" id="fs4-status"></div>
       <div class="flow-actions"><button class="big flow-next" type="button" id="fs4-next" hidden onclick="flowGo(5)">下一步：协议考场</button></div>
     </div>
@@ -2459,20 +2491,49 @@ if(fs3Upload)fs3Upload.onclick=async()=>{
 // Step 04: Gap report
 async function flowLoadGap(){
   const hexC=$('#fs4-hexagon'),gapDiv=$('#fs4-gap-table'),status=$('#fs4-status');
+  const empty=$('#fs4-empty');
   try{
     const [hex,gap]=await Promise.all([
       apiGet('/api/v1/evaluations/hexagon'),
       seekerApi('GET','/gap-report')
     ]);
-    if(hex&&hex.svg&&hexC)hexC.innerHTML=hex.svg;
+    if(hex){
+      if(hexC)hexC.innerHTML=hex.svg||'';
+      const score=$('#fs4-score');if(score)score.textContent=Math.round((hex.score_total||0)*10)/10;
+      const total=$('#fs4-score-total');if(total)total.textContent=hex.axis_weight_total||90;
+      const job=$('#fs4-job');
+      if(job)job.textContent=(hex.job&&(hex.job.title||hex.job.id))||'—';
+      const axes=$('#fs4-axes');
+      if(axes){
+        axes.innerHTML=(hex.axes||[]).map(a=>{
+          const cls=a['对照结果']==='有证据'?'has':a['对照结果']==='弱证据'?'weak':'';
+          return '<li><span class="dot '+cls+'"></span><span>'+esc(a.name)+'</span>'
+            +'<span class="v">'+((Math.round((a.score||0)*10)/10))+' / '+esc(String(a.weight||0))+'</span></li>';
+        }).join('');
+      }
+    }
     if(gap&&gap.items&&gapDiv){
-      let h='<table class="req-table"><thead><tr><th>编号</th><th>能力</th><th>对照结果</th></tr></thead><tbody>';
+      const c=gap.counts||{};
+      const chips=$('#fs4-chips');
+      if(chips){
+        chips.innerHTML='<span class="gap-chip has">有证据 '+((c['有证据'])||0)+'</span>'
+          +'<span class="gap-chip weak">弱证据 '+((c['弱证据'])||0)+'</span>'
+          +'<span class="gap-chip gap">缺口 '+((c['缺口'])||0)+'</span>';
+      }
+      let h='<table class="req-table"><thead><tr><th>编号</th><th>能力</th><th class="w">权重</th><th>对照结果</th><th>怎么补</th></tr></thead><tbody>';
       for(const it of gap.items){
-        const cls=it.state==='有证据'?'st-has':it.state==='弱证据'?'st-weak':'st-gap';
-        h+='<tr><td class="id">'+esc(it.id)+'</td><td>'+esc(it.name)+'</td><td class="'+cls+'">'+esc(it.state)+'</td></tr>';
+        const cls=it.state==='有证据'?'has':it.state==='弱证据'?'weak':'gap';
+        h+='<tr><td class="id">'+esc(it.id)+'</td><td>'+esc(it.name)+'</td><td class="w">'+esc(String(it.weight||0))+'</td>'
+          +'<td><span class="badge '+cls+'">'+esc(it.state)+'</span></td>'
+          +'<td class="gap-sug">'+esc(it.suggestion||'')+'</td></tr>';
       }
       h+='</tbody></table>';
       gapDiv.innerHTML=h;
+      const allGap=(c['有证据']||0)===0&&(c['弱证据']||0)===0;
+      if(empty){
+        empty.hidden=!allGap;
+        empty.textContent=allGap?'档案里还没有可用的证据条目，所以六项都是缺口。先把材料交给你的 agent 建档，这里会按原文重算。':'';
+      }
     }
     if(status){status.className='flow-status ok';status.textContent='差距分析完成。';}
     showNext('fs4-next');
