@@ -271,6 +271,9 @@ def handle_http(handler) -> bool:
     method = handler.command
     try:
         return handle_dispatch(handler, method, p)
+    except ep.ExamError:
+        # exam_protocol formats these (401 SESSION_INVALID, 404 NOT_FOUND, ...).
+        raise
     except Exception:
         import traceback
         import app as appmod

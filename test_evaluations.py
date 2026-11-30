@@ -17,11 +17,14 @@ import os
 import shutil
 import tempfile
 import unittest
+from pathlib import Path
 
 import app
 import evaluations
 import exam_bank
 import gap_report
+
+SAMPLES = Path(__file__).resolve().parent / "samples"
 
 
 class EvaluationsTest(unittest.TestCase):
@@ -143,6 +146,53 @@ class EvaluationsTest(unittest.TestCase):
         with app.db() as c:
             result = evaluations.stress_finished(c, user_id=999)
         self.assertFalse(result)
+
+    # ------------------------------------------------------------------ #
+    # Comprehensive summary: deterministic, grounded in platform payloads
+    # ------------------------------------------------------------------ #
+    def test_summary_empty_archive_lists_next_actions(self):
+        arch = evaluations.evaluate_archive(None)
+        hexa = evaluations.hexagon_match(None)
+        summary = evaluations._comprehensive_summary(
+            arch, hexa, {"authorized": False, "score": None}, None, None, [])
+        self.assertEqual(summary["hexagon_max"], 90)
+        self.assertEqual(summary["hexagon_score"], 0)
+        self.assertIn("档案还是空的", summary["headline"])
+        keys = [a["key"] for a in summary["actions"]]
+        self.assertIn("archive", keys)
+        self.assertIn("stress", keys)
+        self.assertIn("inventory", keys)
+        self.assertNotIn("task", keys)  # locked until the stress test is done
+        self.assertIn("压力测试未完成", summary["verdict"])
+        self.assertEqual([s["key"] for s in summary["sections"]],
+                         ["archive", "hexagon", "stress", "task", "inventory"])
+
+    def test_summary_with_archive_and_stress_score(self):
+        with open(SAMPLES / "sample_archive_good.json", "r", encoding="utf-8") as f:
+            obj = json.load(f)
+        arch = evaluations.evaluate_archive(obj)
+        hexa = evaluations.hexagon_match(obj)
+        self.assertGreater(hexa["score_total"], 0)
+        stress_pub = {"status": "completed",
+                      "score": {"score": 75, "max": 100,
+                                "items": [{"id": "completeness", "score": 40, "max": 40}]}}
+        inv = {"authorized": True,
+               "score": {"quality": {"index": 62}, "quantity": {"total": 7}}}
+        summary = evaluations._comprehensive_summary(
+            arch, hexa, inv, stress_pub, None, arch.get("gap_items") or [])
+        self.assertTrue(summary["stress"]["done"])
+        self.assertEqual(summary["stress"]["score"], 75)
+        self.assertTrue(summary["inventory"]["authorized"])
+        self.assertEqual(summary["inventory"]["index"], 62)
+        self.assertIn("压力测试已完成 75/100", summary["verdict"])
+        self.assertGreater(summary["hexagon_pct"], 0)
+        self.assertTrue(any(a["key"].startswith("evidence:") for a in summary["actions"]))
+
+    def test_report_id_stable_and_not_shared(self):
+        a = evaluations._report_id(1, "se-backend", 3)
+        self.assertEqual(a, evaluations._report_id(1, "se-backend", 3))
+        self.assertTrue(a.startswith("rep_"))
+        self.assertNotEqual(a, evaluations._report_id(2, "se-backend", 3))
 
     # ------------------------------------------------------------------ #
     # 7. Comprehensive report excludes tokens and invite codes

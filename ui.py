@@ -263,6 +263,24 @@ table.gaps{width:100%;border-collapse:collapse}
 .fs5-stat span{font:400 12px/1.6 var(--mono);color:var(--mute)}
 @media(max-width:640px){.fs5-stats{grid-template-columns:1fr 1fr}}
 .fs5-axes li{grid-template-columns:10px minmax(90px,1fr) 180px 84px!important}
+/* step 06 evaluation */
+.fs6-overview{border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:18px 20px;margin:10px 0 4px}
+.fs6-head{display:flex;justify-content:space-between;align-items:flex-start;gap:28px;flex-wrap:wrap}
+.fs6-head b{display:block;font:600 17px/1.55 var(--sans);color:var(--ink);max-width:560px}
+.fs6-card{border:1px solid var(--line);border-radius:10px;padding:20px 22px;margin-top:18px;background:var(--paper)}
+.fs6-card-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:4px}
+.fs6-num{font:600 12px/1 var(--mono);color:var(--mute);border:1px solid var(--line-2);border-radius:999px;padding:4px 7px}
+.fs6-card-head h3{font:700 18px/1.3 var(--sans);letter-spacing:-.02em;margin:0}
+.fs6-card-head .badge{margin-left:auto}
+.fs6-grid2{display:grid;grid-template-columns:minmax(230px,300px) 1fr;gap:26px;align-items:start;margin-top:8px}
+@media(max-width:760px){.fs6-grid2{grid-template-columns:1fr;gap:16px}}
+.fs6-checks{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px}
+.fs6-checks li{display:grid;grid-template-columns:14px 1fr auto;gap:8px;font:400 13px/1.55 var(--mono);color:var(--dim)}
+.fs6-checks .ok{color:var(--teal)}.fs6-checks .no{color:var(--red)}
+.fs6-split{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0 4px}
+.fs6-check{display:flex;align-items:center;gap:8px;border:1px solid var(--line-2);border-radius:999px;padding:8px 12px;font:400 13px/1 var(--mono);color:var(--dim);cursor:pointer}
+.fs6-check.on{border-color:var(--teal);color:var(--teal)}
+.fs6-check input{margin:0}
 .flow-status{font:400 13px/1.6 var(--mono);color:var(--dim);margin-top:12px}
 .flow-status.ok{color:var(--teal)}
 .flow-status.err{color:var(--red)}
@@ -1669,13 +1687,28 @@ WORKSPACE_BODY = """
     <!-- Step 06: Comprehensive evaluation -->
     <div class="flow-step" id="fs-6">
       <h2>综合测评</h2>
-      <p class="subtitle">档案评估、六边形匹配、压力测试、模拟任务、清单授权、综合报告。</p>
-      <div class="flow-actions">
-        <button class="big" type="button" id="fs6-run">生成测评</button>
+      <p class="subtitle">六块一起算：档案评估、六边形匹配、压力测试、模拟任务、清单授权、综合报告。分数全部由平台计算，页面只负责展示和发起。</p>
+
+      <div class="fs6-overview" id="fs6-overview" hidden>
+        <div class="fs6-head">
+          <div>
+            <b id="fs6-headline">—</b>
+            <span class="fs5-meta" id="fs6-report-meta"></span>
+          </div>
+          <div class="gap-score"><b id="fs6-total">—</b><span id="fs6-total-label">六轴 / 90</span></div>
+        </div>
+        <div class="gap-bar"><i id="fs6-total-bar"></i></div>
+        <div class="gap-chips" id="fs6-section-chips"></div>
       </div>
-      <div id="fs6-content" hidden style="margin-top:24px"></div>
+
+      <div class="flow-actions">
+        <button class="big" type="button" id="fs6-run">重新测评</button>
+        <button class="line" type="button" id="fs6-copy-report" hidden>复制报告</button>
+      </div>
+      <div id="fs6-content" hidden style="margin-top:8px"></div>
       <div class="flow-status" id="fs6-status"></div>
     </div>
+
 
   </div>
 </div>
@@ -2277,7 +2310,7 @@ function flowGo(n){
   if(n===3)flowLoadArchive();
   if(n===4)flowLoadGap();
   if(n===5)flowLoadExam();else fs5StopWatchers();
-  if(n===6)flowLoadEval();
+  if(n===6)flowLoadEval();else fs6StopPoll();
 }
 // `.flow-next` is display:none until it also carries the `on` class; unhiding
 // alone left every “下一步” button invisible.
@@ -2909,24 +2942,551 @@ async function flowLoadGap(){
     status.textContent=(e&&(e.message||e.code))||String(e||'加载失败');}}
 }
 
-// Step 06: Comprehensive eval (reuse existing eval logic)
-async function flowLoadEval(){
-  const content=$('#fs6-content'),status=$('#fs6-status');
-  const runBtn=$('#fs6-run');
-  if(runBtn)runBtn.onclick=async()=>{
-    if(content)content.innerHTML='<p class="note">生成中…</p>';
-    content.hidden=false;
-    try{
-      const [hex,arch]=await Promise.all([apiGet('/api/v1/evaluations/hexagon'),apiGet('/api/v1/evaluations/archive')]);
-      let h='';
-      if(hex&&hex.svg)h+='<div style="text-align:center;margin:16px 0">'+hex.svg+'</div>';
-      if(hex){const axes=hex.axes||[];const total=axes.reduce((s,a)=>s+(a.score||0),0);h+='<p class="platform-msg">六边形得分: '+total+' / '+(hex.axis_weight_total||90)+'</p>';}
-      if(arch)h+='<p class="note">条目: '+(arch.entry_count||0)+' · 主张: '+(arch.claim_count||0)+' · 缺口: '+(arch.unsupported_count||0)+'</p>';
-      if(content)content.innerHTML=h;
-      if(status){status.className='flow-status ok';status.textContent='测评完成。';}
-    }catch(e){if(content)content.innerHTML='<p class="note">'+(e.message||'生成失败')+'</p>';}
-  };
+// Step 06: 综合测评（档案评估 / 六边形匹配 / 压力测试 / 模拟任务 / 清单授权 / 综合报告）
+const FS6_STRENGTH={strong:'强证据',medium:'中等',weak:'弱证据',none:'无证据'};
+const fs6State={report:null,stress:null,task:null,inventory:null,poll:null,tick:null,sig:'',busy:'',
+  scopes:{skills:true,knowledge_bases:true,mcps:true},inventoryCode:'',inventoryPacket:''};
+
+function fs6Stat(v,label){return '<div class="fs5-stat"><b>'+esc(String(v))+'</b><span>'+esc(label)+'</span></div>';}
+function fs6Badge(text,kind){return '<span class="badge '+(kind||'gap')+'">'+esc(text)+'</span>';}
+function fs6Class(v){return v>=70?'has':v>=40?'weak':'gap';}
+function fs6Num(v){return v==null?'—':(Math.round(Number(v)*10)/10);}
+function fs6Duration(a,b){
+  if(!a||!b)return '—';
+  const sec=Math.max(0,Math.floor((Date.parse(b)-Date.parse(a))/1000));
+  if(sec<60)return '不到 1 分钟';
+  return fs5Clock(sec);
 }
+function fs6Set(id,text){const el=$('#'+id);if(el)el.textContent=text;}
+
+async function fs6FetchAll(){
+  const all=await Promise.all([
+    seekerApi('GET','/evaluations'),
+    seekerApi('GET','/evaluations/stress'),
+    seekerApi('GET','/evaluations/task'),
+    seekerApi('GET','/evaluations/inventory')
+  ]);
+  return {report:all[0],stress:all[1],task:all[2],inventory:all[3]};
+}
+
+async function flowLoadEval(){
+  await fs6Load(true);
+}
+
+async function fs6Load(first){
+  const status=$('#fs6-status');
+  if(first&&status){status.className='flow-status';status.textContent='正在读取平台测评…';}
+  try{
+    const r=await fs6FetchAll();
+    fs6State.report=r.report;fs6State.stress=r.stress;fs6State.task=r.task;fs6State.inventory=r.inventory;
+    fs6Render(true);
+    fs6StartPoll();
+    if(status&&first){status.className='flow-status ok';status.textContent='测评已生成。';}
+  }catch(e){
+    if(status){status.className='flow-status err';status.textContent=(e&&(e.message||e.code))||'加载失败';}
+  }
+}
+
+function fs6Sig(){
+  const r=fs6State.report||{},sum=r.summary||{};
+  const s=((fs6State.stress||{}).session)||{},t=((fs6State.task||{}).session)||{};
+  const inv=fs6State.inventory||{};
+  return [r.report_id||'',sum.verdict||'',
+    s.session_id||'',s.status||'',s.item_index||0,((s.score||{}).score),
+    t.session_id||'',t.status||'',((t.score||{}).score),
+    inv.authorized?1:0,inv.submitted_at||'',inv.empty_reason||'',
+    ((fs6State.stress||{}).setup_code)||'',((fs6State.task||{}).setup_code)||'',
+    fs6State.inventoryCode||''].join('|');
+}
+
+function fs6Render(force){
+  const rep=fs6State.report;if(!rep)return;
+  const sig=fs6Sig();
+  if(!force&&sig===fs6State.sig)return;
+  fs6State.sig=sig;
+  const sum=rep.summary||{};
+  const ov=$('#fs6-overview');if(ov)ov.hidden=false;
+  fs6Set('fs6-headline',sum.headline||'—');
+  fs6Set('fs6-report-meta','报告 '+(rep.report_id||'—')+' · 生成 '+(rep.generated_at?fs5Local(rep.generated_at):'—')
+    +' · 岗位 '+((rep.job&&rep.job.title)||'—'));
+  fs6Set('fs6-total',fs6Num(sum.hexagon_score));
+  fs6Set('fs6-total-label','六轴 / '+(sum.hexagon_max||90));
+  const bar=$('#fs6-total-bar');
+  if(bar)bar.style.width=Math.max(0,Math.min(100,sum.hexagon_pct||0)).toFixed(0)+'%';
+  const chips=$('#fs6-section-chips');
+  if(chips){
+    chips.innerHTML=(sum.sections||[]).map(function(s){
+      return '<span class="gap-chip '+(s.done?'has':'gap')+'">'+esc(s.label)+' · '+esc(s.metric||'')+'</span>';
+    }).join('');
+  }
+  const copyBtn=$('#fs6-copy-report');if(copyBtn)copyBtn.hidden=false;
+  const content=$('#fs6-content');
+  if(content){
+    content.hidden=false;
+    content.innerHTML=[
+      fs6ArchiveHtml(),fs6HexHtml(),fs6StressHtml(),fs6TaskHtml(),fs6InventoryHtml(),fs6ReportHtml()
+    ].join('');
+  }
+  fs6Tick();
+}
+
+// ---- 01 archive
+function fs6ArchiveHtml(){
+  const a=((fs6State.report||{}).archive)||{};
+  const cov=a.coverage||{};
+  const has=(a.entry_count||0)>0;
+  let h='<section class="fs6-card"><div class="fs6-card-head"><span class="fs6-num">01</span><h3>档案评估</h3>'
+    +fs6Badge(has?'有档案':'空档案',has?'has':'gap')+'</div>';
+  h+='<p class="exam-status">平台把档案逐条对照岗位的八项证据要求。档案是证据集合，不是简历；没有原文依据的内容不进证据。</p>';
+  h+='<div class="fs5-stats">'
+    +fs6Stat(a.entry_count||0,'证据条目')
+    +fs6Stat(a.claim_count||0,'声明')
+    +fs6Stat(a.unsupported_count||0,'自述缺口')
+    +fs6Stat((cov['有证据']||0)+' / '+(cov.requirements||8),'有证据 / 要求')
+    +'</div>';
+  h+='<div class="gap-chips"><span class="gap-chip has">有证据 '+(cov['有证据']||0)+'</span>'
+    +'<span class="gap-chip weak">弱证据 '+(cov['弱证据']||0)+'</span>'
+    +'<span class="gap-chip gap">缺口 '+(cov['缺口']||0)+'</span></div>';
+  if(a.narrative)h+='<p class="platform-msg" style="margin-top:14px">'+esc(a.narrative)+'</p>';
+  if(a.narrative_note)h+='<p class="note">'+esc(a.narrative_note)+'</p>';
+  const rec=a.recency||{};
+  h+='<p class="exam-status">新鲜度：'+(rec.available
+    ?('可核对日期 '+esc((rec.dates_found||[]).join('、')))
+    :'档案里没有可解析的日期，无法判断新鲜度')+'</p>';
+  const missing=a.missing||[];
+  if(missing.length){
+    h+='<div class="gap-table"><table class="req-table"><thead><tr><th>编号</th><th>证据要求</th><th class="w">权重</th><th>状态</th><th>怎么补</th></tr></thead><tbody>';
+    for(const m of missing){
+      const cls=m.state==='弱证据'?'weak':'gap';
+      h+='<tr><td class="id">'+esc(m.id)+'</td><td>'+esc(m.name)+'</td><td class="w">'+esc(String(m.weight||0))+'</td>'
+        +'<td><span class="badge '+cls+'">'+esc(m.state)+'</span></td>'
+        +'<td class="gap-sug">'+esc(m.suggestion||m.criterion||'')+'</td></tr>';
+    }
+    h+='</tbody></table></div>';
+  }else if(has){
+    h+='<p class="exam-status">八项证据要求全部有证据。</p>';
+  }
+  const cons=a.consistency||[];
+  if(cons.length){
+    h+='<p class="exam-status" style="margin-top:14px">一致性问题 '+cons.length+' 处（弱证据，或声明没有挂证据编号）</p><ul class="fs6-checks">';
+    for(const c0 of cons.slice(0,6)){
+      h+='<li><span class="no">·</span><span>'+esc(c0.evidence_id||c0.claim_id||'—')
+        +(c0.req_id?(' → '+esc(c0.req_id)):'')+'</span><span>'+esc((c0.notes||[]).join(' / '))+'</span></li>';
+    }
+    h+='</ul>';
+  }
+  h+='</section>';
+  return h;
+}
+
+// ---- 02 hexagon
+function fs6HexHtml(){
+  const rep=fs6State.report||{},hex=rep.hexagon||{},sum=rep.summary||{};
+  const axes=hex.axes||[],pct=sum.hexagon_pct||0;
+  let h='<section class="fs6-card"><div class="fs6-card-head"><span class="fs6-num">02</span><h3>六边形匹配</h3>'
+    +fs6Badge(pct+'%',fs6Class(pct))+'</div>';
+  h+='<p class="exam-status">六轴由官方八项证据要求合并，权重合计 90（不是 100）。每轴按该项满分比例绘制，分数来自平台对照。</p>';
+  h+='<div class="fs6-grid2"><div class="gap-hex">'+(hex.svg||'')+'</div><div>';
+  h+='<div class="gap-score"><b>'+fs6Num(sum.hexagon_score)+'</b><span>/ '+(sum.hexagon_max||90)+'</span></div>';
+  h+='<div class="gap-bar"><i style="width:'+Math.max(0,Math.min(100,pct))+'%"></i></div>';
+  h+='<ul class="gap-axes fs5-axes">';
+  for(const ax of axes){
+    const w=Number(ax.weight||0),v=Number(ax.score||0);
+    const ap=w?Math.round(100*v/w):0;
+    const cls=fs6Class(ap);
+    h+='<li><span class="dot '+cls+'"></span><span>'+esc(ax.name)+'</span>'
+      +'<span class="ax-mini"><i class="'+(cls==='weak'?'w':'')+'" style="width:'+ap+'%"></i></span>'
+      +'<span class="v">'+fs6Num(v)+' / '+w+'</span></li>';
+  }
+  h+='</ul>';
+  const strong=sum.strong||[],weak=sum.weak||[];
+  if(strong.length)h+='<p class="exam-status">强项：'+strong.map(function(x){return esc(x.name)+' '+x.pct+'%';}).join('、')+'</p>';
+  if(weak.length)h+='<p class="exam-status">短板：'+weak.map(function(x){return esc(x.name)+' '+x.pct+'%';}).join('、')+'</p>';
+  h+='</div></div>';
+  h+='<div class="gap-table"><table class="req-table"><thead><tr><th>轴</th><th>证据要求</th><th class="w">权重</th><th>证据强度</th><th class="w">折算分</th></tr></thead><tbody>';
+  for(const ax of axes){
+    const comps=ax.components||[];
+    for(const c of comps){
+      const cls=c.strength==='strong'?'has':c.strength==='medium'?'weak':'gap';
+      h+='<tr><td>'+esc(ax.name)+'</td><td class="id">'+esc(c.id)+' '+esc(c.name)+'</td>'
+        +'<td class="w">'+esc(String(c.weight||0))+'</td>'
+        +'<td><span class="badge '+cls+'">'+esc(FS6_STRENGTH[c.strength]||c.strength||'—')+'</span></td>'
+        +'<td class="w">'+fs6Num(c.score)+'</td></tr>';
+    }
+  }
+  h+='</tbody></table></div>';
+  h+='<p class="note">'+esc(hex.note||'')+'</p></section>';
+  return h;
+}
+
+// ---- 03 stress test
+function fs6StressHtml(){
+  const st=fs6State.stress||{},ses=st.session;
+  const status=(ses&&ses.status)||'none';
+  const badge=status==='completed'?['已完成','has']
+    :status==='in_progress'?['进行中','weak']
+    :status==='expired'?['已超时','gap']:['未开始','gap'];
+  let h='<section class="fs6-card"><div class="fs6-card-head"><span class="fs6-num">03</span><h3>压力测试</h3>'
+    +fs6Badge(badge[0],badge[1])+'</div>';
+  h+='<p class="exam-status">3 题、每题 5 分钟、共 15 分钟。平台出题，agent 只依据档案作答，平台按规则判分：完整性 40 / 忠实度 40 / 判断边界 20。编造证据编号或数字直接扣分。</p>';
+  if(ses){
+    const total=ses.total_items||3,idx=Math.min(total,ses.item_index||0);
+    const done=status==='completed';
+    const sc=ses.score||{};
+    h+='<div class="fs5-stats">'
+      +fs6Stat(idx+' / '+total,'已答题')
+      +(done
+        ?fs6Stat(fs6Duration(ses.started_at,ses.finished_at),'用时')
+        :'<div class="fs5-stat"><b id="fs6-stress-item-left">—</b><span>本题剩余</span></div>')
+      +(done
+        ?fs6Stat(sc.score!=null?(sc.score+' / '+(sc.max||100)):'—','得分')
+        :'<div class="fs5-stat"><b id="fs6-stress-left">—</b><span>总剩余</span></div>')
+      +fs6Stat(done?'完成':(status==='in_progress'?'作答中':(status==='expired'?'已超时':'待连接')),'状态')
+      +'</div>';
+    if(sc.score!=null&&status!=='in_progress'){
+      const max=sc.max||100,pct=Math.round(100*(sc.score||0)/max);
+      h+='<div class="gap-score"><b>'+sc.score+'</b><span>/ '+max+' 压力测试得分</span></div>'
+        +'<div class="gap-bar"><i style="width:'+pct+'%"></i></div>';
+      if(sc.items&&sc.items.length){
+        h+='<div class="gap-table"><table class="req-table"><thead><tr><th>题目</th><th class="w">得分</th><th>说明</th></tr></thead><tbody>';
+        for(const it of sc.items){
+          const label={completeness:'完整性',faithfulness:'忠实度',trap:'判断边界'}[it.id]||it.id;
+          let note=it.note||'';
+          if(it.invented_ids&&it.invented_ids.length)note+=' 编造编号：'+it.invented_ids.join('、');
+          if(it.invented_numbers&&it.invented_numbers.length)note+=' 编造数字：'+it.invented_numbers.join('、');
+          if(it.coverage!=null)note+=' 证据覆盖 '+Math.round(it.coverage*100)+'%。';
+          if(it.late)note+=' 超时。';
+          h+='<tr><td>'+esc(label)+'</td><td class="w">'+(it.score||0)+' / '+(it.max||0)+'</td>'
+            +'<td class="gap-sug">'+esc(note)+'</td></tr>';
+        }
+        h+='</tbody></table></div>';
+      }
+    }
+  }else{
+    h+='<p class="exam-status">还没有压力测试记录。</p>';
+  }
+  h+='<div class="flow-actions"><button class="big" type="button" data-act="stress-issue">'
+    +(st.setup_code?'重新签发压力测试码':'签发压力测试码')+'</button>'
+    +(st.setup_code?'<button class="line" type="button" data-act="stress-copy">复制给 agent 的协议</button>':'')+'</div>';
+  if(st.setup_code){
+    h+='<div class="gap-score" style="margin-top:14px"><b>'+esc(st.setup_code)+'</b><span>压力测试码'
+      +(st.expires_at?' · '+esc(fs5Local(st.expires_at))+' 过期':'')+'</span></div>';
+    h+='<div class="snippet-box" style="margin-top:12px"><pre class="quote contract" id="fs6-stress-packet">'+esc(st.packet||'')+'</pre></div>';
+  }
+  h+='</section>';
+  return h;
+}
+
+// ---- 04 simulated task
+function fs6TaskHtml(){
+  const tk=fs6State.task||{},ses=tk.session,unlocked=!!tk.unlocked;
+  const status=(ses&&ses.status)||'none';
+  const badge=!unlocked?['未解锁','gap']
+    :(status==='completed'?['已完成','has']:status==='in_progress'?['进行中','weak']:['已解锁','has']);
+  let h='<section class="fs6-card"><div class="fs6-card-head"><span class="fs6-num">04</span><h3>模拟任务</h3>'
+    +fs6Badge(badge[0],badge[1])+'</div>';
+  h+='<p class="exam-status">30 分钟交付一份可核验的网关日志分析。平台只按写死的检查项判分（峰值、取舍、质量），不用模型补分、不额外加分。</p>';
+  if(!unlocked){
+    h+='<p class="platform-msg">'+(esc(tk.lock_reason||'需要先完成压力测试，才能开始模拟任务。'))+'</p></section>';
+    return h;
+  }
+  const brief=tk.brief||{};
+  if(brief.prompt){
+    h+='<p class="platform-msg">'+esc(brief.prompt)+'</p>';
+    const reqs=brief.requirements||[];
+    if(reqs.length)h+='<ul class="exam-reqs">'+reqs.map(function(r){
+      return '<li>'+esc((r.req_id||'')+'. '+(r.text||''))+'</li>';
+    }).join('')+'</ul>';
+    if(brief.sample){
+      h+='<details class="exam-fold"><summary>样例数据（gateway-5min-sample）</summary><pre class="quote contract">'+esc(brief.sample)+'</pre></details>';
+    }
+  }
+  if(ses){
+    const done=status==='completed';
+    const sc=ses.score||{};
+    h+='<div class="fs5-stats">'
+      +fs6Stat(done?'已交付':(status==='in_progress'?'作答中':'—'),'状态')
+      +(done
+        ?fs6Stat(fs6Duration(ses.started_at,ses.finished_at),'用时')
+        :'<div class="fs5-stat"><b id="fs6-task-left">—</b><span>剩余时间</span></div>')
+      +fs6Stat(ses.agent_name||'—','agent')
+      +fs6Stat(done?((sc.passed!=null?sc.passed:'—')+' / '+(sc.total||'—')):'—','检查项')
+      +'</div>';
+    if(sc.score!=null&&status==='completed'){
+      h+='<div class="gap-score"><b>'+sc.score+'</b><span>/ '+(sc.max||100)+' 任务得分'
+        +(sc.late?' · 超时提交':'')+'</span></div>'
+        +'<div class="gap-bar"><i style="width:'+Math.max(0,Math.min(100,sc.score||0))+'%"></i></div>';
+      if(sc.checks&&sc.checks.length){
+        h+='<ul class="fs6-checks">'+sc.checks.map(function(c){
+          return '<li><span class="'+(c.ok?'ok':'no')+'">'+(c.ok?'✓':'✕')+'</span><span>'+esc(c.description||c.id||'')+'</span><span></span></li>';
+        }).join('')+'</ul>';
+      }
+      if(sc.note)h+='<p class="note">'+esc(sc.note)+'</p>';
+    }
+  }
+  h+='<div class="flow-actions"><button class="big" type="button" data-act="task-issue">'
+    +(tk.setup_code?'重新签发任务码':'签发任务码')+'</button>'
+    +(tk.setup_code?'<button class="line" type="button" data-act="task-copy">复制给 agent 的协议</button>':'')+'</div>';
+  if(tk.setup_code){
+    h+='<div class="gap-score" style="margin-top:14px"><b>'+esc(tk.setup_code)+'</b><span>任务码'
+      +(tk.expires_at?' · '+esc(fs5Local(tk.expires_at))+' 过期':'')+'</span></div>';
+    h+='<div class="snippet-box" style="margin-top:12px"><pre class="quote contract" id="fs6-task-packet">'+esc(tk.packet||'')+'</pre></div>';
+  }
+  h+='</section>';
+  return h;
+}
+
+// ---- 05 inventory authorization
+function fs6Scope(name,label,desc){
+  const on=!!fs6State.scopes[name];
+  return '<label class="fs6-check'+(on?' on':'')+'"><input type="checkbox" data-scope="'+esc(name)+'"'
+    +(on?' checked':'')+'><span>'+esc(label)+' <span class="fs5-meta">'+esc(desc)+'</span></span></label>';
+}
+function fs6InventoryHtml(){
+  const inv=fs6State.inventory||{};
+  const auth=!!inv.authorized;
+  let h='<section class="fs6-card"><div class="fs6-card-head"><span class="fs6-num">05</span><h3>清单授权</h3>'
+    +fs6Badge(auth?'已授权':'未授权',auth?'has':'gap')+'</div>';
+  h+='<p class="exam-status">授权后 agent 才能上报本机 skills、知识库和 MCP，平台据此算清单质量。永远不上报 token、cookie、API key、密码、邀请码。</p>';
+  if(!auth){
+    h+='<div class="fs6-split">'
+      +fs6Scope('skills','Skills','本机技能目录')
+      +fs6Scope('knowledge_bases','知识库','本地或线上知识库')
+      +fs6Scope('mcps','MCP','已接入的 MCP 服务')
+      +'</div>'
+      +'<div class="flow-actions"><button class="big" type="button" data-act="inv-auth">授权并生成上报码</button></div>';
+  }else{
+    const scopes=(inv.scopes||[]).join('、');
+    h+='<p class="exam-status">已授权范围：'+esc(scopes||'—')+' · 授权时间 '
+      +esc(inv.authorized_at?fs5Local(inv.authorized_at):'—')+'</p>';
+    const sc=inv.score||{},q=sc.quality||{},qty=sc.quantity||{};
+    if(sc.quality||sc.quantity){
+      h+='<div class="fs5-stats">'
+        +fs6Stat(qty.total||0,'条目总数')
+        +fs6Stat(qty.band||'—','规模档')
+        +fs6Stat(q.index!=null?q.index:'—','质量指数')
+        +fs6Stat((q.with_description||0)+' / '+(qty.total||0),'有说明')
+        +'</div>';
+      h+='<div class="gap-chips"><span class="gap-chip has">规模 '+esc(qty.band||'—')+'</span>'
+        +'<span class="gap-chip">说明完整率 '+Math.round((q.description_ratio||0)*100)+'%</span>'
+        +'<span class="gap-chip">新鲜度 '+Math.round((q.freshness_ratio||0)*100)+'%</span>'
+        +'<span class="gap-chip">岗位信号 '+(q.coverage_hits||[]).length+' 个</span></div>';
+      if((q.gaps||[]).length){
+        h+='<ul class="fs6-checks">'+q.gaps.map(function(g){
+          return '<li><span class="no">·</span><span>'+esc(g)+'</span><span></span></li>';
+        }).join('')+'</ul>';
+      }
+      if(q.index_formula)h+='<p class="note">'+esc(q.index_formula)+'</p>';
+    }
+    if(fs6State.inventoryCode){
+      h+='<div class="gap-score" style="margin-top:14px"><b>'+esc(fs6State.inventoryCode)+'</b><span>清单上报码</span></div>';
+      h+='<div class="snippet-box" style="margin-top:12px"><pre class="quote contract" id="fs6-inventory-packet">'+esc(fs6State.inventoryPacket||'')+'</pre></div>';
+      h+='<div class="flow-actions"><button class="line" type="button" data-act="inv-copy">复制上报协议</button>'
+        +'<button class="line" type="button" data-act="inv-recode">重新生成上报码</button></div>';
+    }else{
+      h+='<div class="flow-actions"><button class="line" type="button" data-act="inv-recode">重新生成上报码</button>'
+        +'<button class="line" type="button" data-act="inv-revoke">撤销授权</button></div>';
+    }
+  }
+  h+='</section>';
+  return h;
+}
+
+// ---- 06 report
+function fs6ReportHtml(){
+  const rep=fs6State.report||{},sum=rep.summary||{};
+  const pct=sum.hexagon_pct||0;
+  let h='<section class="fs6-card"><div class="fs6-card-head"><span class="fs6-num">06</span><h3>综合报告</h3>'
+    +fs6Badge(pct+'%',fs6Class(pct))+'</div>';
+  h+='<p class="platform-msg">'+esc(sum.headline||'—')+'</p>';
+  h+='<p>'+esc(sum.verdict||'')+'</p>';
+  const st=sum.stress||{},tk=sum.task||{},inv=sum.inventory||{};
+  h+='<div class="fs5-stats">'
+    +fs6Stat(st.done?st.score:'未做','压力测试 / 100')
+    +fs6Stat(tk.done?tk.score:'未做','模拟任务 / 100')
+    +fs6Stat(inv.authorized?(inv.index!=null?inv.index:'已授权'):'未授权','清单质量指数')
+    +fs6Stat(((sum.coverage&&sum.coverage.has)||0)+' / '+((sum.coverage&&sum.coverage.requirements)||8),'有证据项')
+    +'</div>';
+  const actions=sum.actions||[];
+  if(actions.length){
+    h+='<p class="exam-status" style="margin-top:16px">下一步（先补权重高的）</p><ol class="exam-reqs">'
+      +actions.map(function(a){return '<li>'+esc(a.text)+'</li>';}).join('')+'</ol>';
+  }else{
+    h+='<p class="exam-status">六块都已完成，没有待补项。</p>';
+  }
+  h+='<p class="note">'+esc(sum.note||'')+'</p>';
+  h+='<p class="exam-status">报告编号 <b>'+esc(rep.report_id||'—')+'</b> · 生成 '
+    +esc(rep.generated_at?fs5Local(rep.generated_at):'—')+'</p></section>';
+  return h;
+}
+
+// ---- counts / polling / actions
+function fs6Tick(){
+  const put=function(id,iso){
+    const el=$('#'+id);if(!el||!iso)return;
+    const left=Math.max(0,Math.floor((Date.parse(iso)-Date.now())/1000));
+    el.textContent=fs5Clock(left);
+    el.style.color=left<60?'var(--red)':'';
+  };
+  const s=(fs6State.stress||{}).session;
+  if(s&&s.status==='in_progress'){put('fs6-stress-item-left',s.item_deadline);put('fs6-stress-left',s.expires_at);}
+  const t=(fs6State.task||{}).session;
+  if(t&&t.status==='in_progress'){put('fs6-task-left',t.expires_at);}
+}
+function fs6StopPoll(){
+  if(fs6State.poll){clearInterval(fs6State.poll);fs6State.poll=null;}
+  if(fs6State.tick){clearInterval(fs6State.tick);fs6State.tick=null;}
+}
+function fs6StartPoll(){
+  fs6StopPoll();
+  fs6State.poll=setInterval(function(){
+    if(document.visibilityState==='hidden')return;
+    const box=$('#fs-6');if(!box||!box.classList.contains('on'))return;
+    fs6Load(false);
+  },5000);
+  fs6State.tick=setInterval(fs6Tick,1000);
+  fs6Tick();
+}
+
+async function fs6Copy(text,label){
+  if(!text){toast('没有可复制的内容');return;}
+  try{await navigator.clipboard.writeText(text);toast(label+'已复制');}
+  catch(e){toast('已显示，请手动复制');}
+}
+function fs6ReportText(){
+  const rep=fs6State.report||{},sum=rep.summary||{},a=rep.archive||{},hex=rep.hexagon||{};
+  const st=fs6State.stress||{},ses=st.session||{},tk=fs6State.task||{},tses=tk.session||{};
+  const L=[];
+  L.push('Career Sandbox 综合测评报告 '+(rep.report_id||''));
+  L.push('岗位：'+((rep.job&&rep.job.title)||'—')+' · 生成：'+(rep.generated_at||'—'));
+  L.push('');
+  L.push('结论：'+(sum.headline||''));
+  L.push(sum.verdict||'');
+  L.push('');
+  L.push('一、档案评估');
+  L.push('证据 '+(a.entry_count||0)+' 条、声明 '+(a.claim_count||0)+' 条、自述缺口 '+(a.unsupported_count||0)+' 条。');
+  for(const m of (a.missing||[])){
+    L.push('  · '+m.id+' '+m.name+'（权重 '+m.weight+'，'+m.state+'）：'+(m.suggestion||''));
+  }
+  L.push('');
+  L.push('二、六边形匹配：'+fs6Num(sum.hexagon_score)+'/'+(sum.hexagon_max||90)+'（'+(sum.hexagon_pct||0)+'%）');
+  for(const ax of (hex.axes||[])){
+    L.push('  · '+ax.name+' '+ax.score+'/'+ax.weight+'（'+(ax['对照结果']||'')+'）');
+  }
+  L.push('');
+  L.push('三、压力测试：'+((ses.score&&ses.score.score!=null)?(ses.score.score+'/'+(ses.score.max||100)):'未完成'));
+  const sitems=(ses.score&&ses.score.items)||[];
+  for(const it of sitems){
+    L.push('  · '+({completeness:'完整性',faithfulness:'忠实度',trap:'判断边界'}[it.id]||it.id)
+      +' '+(it.score||0)+'/'+(it.max||0)+(it.note?('：'+it.note):''));
+  }
+  L.push('');
+  L.push('四、模拟任务：'+((tses.score&&tses.score.score!=null)?(tses.score.score+'/'+(tses.score.max||100)):'未完成'));
+  L.push('');
+  L.push('五、清单授权：'+((fs6State.inventory||{}).authorized?'已授权':'未授权')
+    +(((fs6State.inventory||{}).score&&(fs6State.inventory||{}).score.quality
+      &&(fs6State.inventory||{}).score.quality.index!=null)
+      ?('，质量指数 '+fs6State.inventory.score.quality.index):''));
+  L.push('');
+  L.push('六、下一步');
+  for(const act of (sum.actions||[]))L.push('  - '+act.text);
+  L.push('');
+  L.push('说明：'+(sum.note||''));
+  return L.join('\n');
+}
+
+async function fs6StressIssue(){
+  if(fs6State.busy)return;fs6State.busy='stress';
+  const status=$('#fs6-status');
+  try{
+    const j=await seekerApi('POST','/evaluations/stress/codes',{});
+    fs6State.stress=fs6State.stress||{};
+    fs6State.stress.setup_code=j.stress_code||'';
+    fs6State.stress.expires_at=j.expires_at||'';
+    fs6State.stress.packet=j.packet||'';
+    fs6Render(true);
+    if(status){status.className='flow-status ok';status.textContent='压力测试码已签发，交给你的 agent。';}
+  }catch(e){
+    if(status){status.className='flow-status err';status.textContent=(e&&(e.message||e.code))||'签发失败';}
+  }finally{fs6State.busy='';}
+}
+async function fs6TaskIssue(){
+  if(fs6State.busy)return;fs6State.busy='task';
+  const status=$('#fs6-status');
+  try{
+    const j=await seekerApi('POST','/evaluations/task/codes',{});
+    fs6State.task=fs6State.task||{};
+    fs6State.task.setup_code=j.task_code||'';
+    fs6State.task.expires_at=j.expires_at||'';
+    fs6State.task.packet=j.packet||'';
+    if(j.brief)fs6State.task.brief=j.brief;
+    fs6Render(true);
+    if(status){status.className='flow-status ok';status.textContent='任务码已签发，交给你的 agent。';}
+  }catch(e){
+    if(status){status.className='flow-status err';status.textContent=(e&&(e.message||e.code))||'签发失败';}
+  }finally{fs6State.busy='';}
+}
+async function fs6InventoryAuthorize(){
+  if(fs6State.busy)return;
+  const scopes=[];
+  for(const k in fs6State.scopes)if(fs6State.scopes[k])scopes.push(k);
+  if(!scopes.length){toast('至少勾选一项授权范围');return;}
+  fs6State.busy='inv';
+  const status=$('#fs6-status');
+  try{
+    const j=await seekerApi('POST','/evaluations/inventory/authorize',{scopes:scopes});
+    fs6State.inventoryCode=j.inventory_code||'';
+    fs6State.inventoryPacket=j.packet||'';
+    fs6State.sig='';
+    await fs6Load(false);
+    if(status){status.className='flow-status ok';status.textContent='已授权，上报码交给你的 agent。';}
+  }catch(e){
+    if(status){status.className='flow-status err';status.textContent=(e&&(e.message||e.code))||'授权失败';}
+  }finally{fs6State.busy='';}
+}
+async function fs6InventoryRevoke(){
+  if(fs6State.busy)return;fs6State.busy='inv';
+  const status=$('#fs6-status');
+  try{
+    await seekerApi('POST','/evaluations/inventory/revoke',{});
+    fs6State.inventoryCode='';fs6State.inventoryPacket='';
+    fs6State.sig='';
+    await fs6Load(false);
+    if(status){status.className='flow-status ok';status.textContent='已撤销授权。';}
+  }catch(e){
+    if(status){status.className='flow-status err';status.textContent=(e&&(e.message||e.code))||'撤销失败';}
+  }finally{fs6State.busy='';}
+}
+
+(function(){
+  const box=$('#fs6-content');
+  if(box){
+    box.addEventListener('click',function(e){
+      const b=e.target.closest?e.target.closest('[data-act]'):null;
+      if(!b)return;
+      const act=b.getAttribute('data-act');
+      if(act==='stress-issue')fs6StressIssue();
+      else if(act==='stress-copy'){const pre=$('#fs6-stress-packet');fs6Copy(pre?pre.textContent:'','压力测试协议');}
+      else if(act==='task-issue')fs6TaskIssue();
+      else if(act==='task-copy'){const pre=$('#fs6-task-packet');fs6Copy(pre?pre.textContent:'','模拟任务协议');}
+      else if(act==='inv-auth')fs6InventoryAuthorize();
+      else if(act==='inv-recode')fs6InventoryAuthorize();
+      else if(act==='inv-revoke')fs6InventoryRevoke();
+      else if(act==='inv-copy')fs6Copy(fs6State.inventoryPacket,'清单上报协议');
+    });
+    box.addEventListener('change',function(e){
+      const c=e.target.closest?e.target.closest('[data-scope]'):null;
+      if(!c)return;
+      fs6State.scopes[c.getAttribute('data-scope')]=!!c.checked;
+      const lab=c.closest('.fs6-check');
+      if(lab)lab.classList.toggle('on',!!c.checked);
+    });
+  }
+  const run=$('#fs6-run');
+  if(run)run.onclick=function(){fs6State.sig='';fs6Load(true);};
+  const cp=$('#fs6-copy-report');
+  if(cp)cp.onclick=function(){fs6Copy(fs6ReportText(),'报告');};
+})();
 
 // ── Legacy state (kept for compatibility) ──
 let state={jd:'',runId:null,round:0,credits:0,hasResume:false,answers:0,byoaUrl:'',byoaModel:'',byoaConnected:false};

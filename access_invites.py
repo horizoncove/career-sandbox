@@ -871,6 +871,17 @@ _PUBLIC_EXACT = {
     "/api/v1/exams/redeem",
     "/api/v1/archive/search",
     "/api/v1/setup/connect",
+    # Agent-facing evaluation endpoints: authenticated by one-time code or
+    # bearer token issued from an authorized human session, exactly like
+    # /invite and /exams/redeem. Without these the agent cannot reach the
+    # stress test, the simulated task, or the inventory upload at all.
+    "/api/v1/evaluations/stress/connect",
+    "/api/v1/evaluations/stress/next",
+    "/api/v1/evaluations/stress/answer",
+    "/api/v1/evaluations/task/connect",
+    "/api/v1/evaluations/task/brief",
+    "/api/v1/evaluations/task/submit",
+    "/api/v1/evaluations/inventory/submit",
     "/api/agent/next",
     "/api/agent/reply",
 }

@@ -615,7 +615,10 @@ def evaluate_archive(obj: dict | None, *, decisions: dict | None = None,
                 "notes": ["claim_without_evidence_ids"],
             })
     missing = [
-        {"id": it["id"], "name": it["name"], "weight": it["weight"], "state": it["state"]}
+        {"id": it["id"], "name": it["name"], "weight": it["weight"], "state": it["state"],
+         "suggestion": it.get("suggestion") or "",
+         "criterion": it.get("criterion") or "",
+         "supports": len(it.get("supports") or [])}
         for it in report.get("items") or []
         if it["state"] in (gap_report.STATE_GAP, gap_report.STATE_WEAK)
     ]
@@ -773,26 +776,32 @@ def hexagon_match(obj: dict | None, *, decisions: dict | None = None,
             result = gap_report.STATE_WEAK
         score = round(score, 2)
         total += score
+        # Axis weight must match the job's own evidence weights: the radar and
+        # the "x / 90" reading are per-job, so the old fixed table would show a
+        # 20-weight requirement inside a 15-weight axis.
+        comp_weight = sum(float(c["weight"] or 0) for c in components)
+        axis_weight = comp_weight if comp_weight > 0 else ax["weight"]
         axes_out.append({
             "id": ax["id"],
             "name": ax["name"].get(lang) or ax["name"]["zh"],
-            "weight": ax["weight"],
+            "weight": axis_weight,
             "se": list(ax["se"]),
             "components": components,
             "score": score,
             "对照结果": result,
         })
     total = round(total, 2)
+    axis_total = round(sum(float(ax["weight"] or 0) for ax in axes_out), 2) or AXIS_WEIGHT_TOTAL
     svg = hexagon_svg(axes_out)
     return {
         "ok": True,
         "source": "platform",
         "job": {"id": job["id"], "title": job["title"], "family": job.get("family")} if job else None,
-        "axis_weight_total": AXIS_WEIGHT_TOTAL,
+        "axis_weight_total": axis_total,
         "score_total": total,
         "axes": axes_out,
         "svg": svg,
-        "note": "六轴由官方八项证据要求合并，权重合计 90，不是 100。对照结果来自平台差距报告。映射见 HEXAGON_AXES.md。",
+        "note": "六轴由官方八项证据要求合并，按岗位自身的八项权重折算，合计 90，不是 100。对照结果来自平台差距报告。",
     }
 
 
@@ -1073,7 +1082,7 @@ def _item_expired(row) -> bool:
 
 def task_brief(lang: str = "zh") -> dict:
     item = None
-    for q in exam_bank.QUESTIONS:
+    for q in exam_bank.QUESTION_BANK:
         if q.get("item_id") == "se-th-pipeline-001":
             item = q
             break
@@ -1267,7 +1276,152 @@ def _session_public(row, obj=None) -> dict | None:
         "item_index": int(row["item_index"] or 0),
         "score": score,
     }
+    try:
+        if "item_deadline" in row.keys():
+            out["item_deadline"] = row["item_deadline"]
+    except Exception:
+        pass
+    if row["kind"] == "stress":
+        out["total_items"] = len(stress_items(None))
+        out["max_score"] = sum(STRESS_WEIGHTS.values())
+        out["item_seconds"] = STRESS_ITEM_SEC
+        out["total_seconds"] = STRESS_TOTAL_SEC
+    elif row["kind"] == "task":
+        out["max_score"] = 100
     return out
+
+
+def _report_id(uid: int, job_id: str, entry_count: int) -> str:
+    import hashlib
+    raw = "%s:%s:%s" % (uid, job_id, entry_count)
+    return "rep_" + hashlib.sha1(raw.encode("utf-8")).hexdigest()[:10]
+
+
+def _comprehensive_summary(archive_eval: dict, hexagon: dict, inventory: dict,
+                           stress_pub, task_pub, gap_items: list) -> dict:
+    """Deterministic overall read. Every number is taken from a platform payload.
+
+    This is a summary of what the platform already computed, not a second score:
+    no new weight is invented here, and gaps are quoted from the gap report.
+    """
+    score = float(hexagon.get("score_total") or 0)
+    max_score = float(hexagon.get("axis_weight_total") or AXIS_WEIGHT_TOTAL)
+    pct = int(round(100.0 * score / max_score)) if max_score else 0
+    coverage = archive_eval.get("coverage") or {}
+    entries = int(archive_eval.get("entry_count") or 0)
+    claims = int(archive_eval.get("claim_count") or 0)
+    unsupported = int(archive_eval.get("unsupported_count") or 0)
+
+    stress_score = ((stress_pub or {}).get("score") or {}) if stress_pub else {}
+    stress_done = bool(stress_pub) and (stress_pub.get("status") in ("completed", "expired")) \
+        and stress_score.get("score") is not None
+    task_score = ((task_pub or {}).get("score") or {}) if task_pub else {}
+    task_done = bool(task_pub) and task_pub.get("status") == "completed" \
+        and task_score.get("score") is not None
+    inv_score = (inventory.get("score") or {}) if isinstance(inventory, dict) else {}
+    inv_index = (inv_score.get("quality") or {}).get("index")
+    inv_qty = (inv_score.get("quantity") or {}).get("total")
+
+    axes = list(hexagon.get("axes") or [])
+    ratios = []
+    for ax in axes:
+        w = float(ax.get("weight") or 0)
+        s = float(ax.get("score") or 0)
+        ratios.append((round(100.0 * s / w) if w else 0, ax))
+    ratios.sort(key=lambda x: x[0])
+    strong = [{"name": ax["name"], "pct": p} for p, ax in ratios if p >= 70]
+    weak = [{"name": ax["name"], "pct": p} for p, ax in ratios if p < 60]
+
+    actions = []
+    if entries == 0:
+        actions.append({"key": "archive",
+                        "text": "先把授权材料交给 agent 建档：档案里现在没有证据条目，其余测评都按空档案计算。"})
+    else:
+        ordered = sorted(
+            [it for it in gap_items or [] if it.get("state") != gap_report.STATE_HAS],
+            key=lambda it: -(it.get("weight") or 0),
+        )
+        for it in ordered[:3]:
+            actions.append({
+                "key": "evidence:" + str(it.get("id")),
+                "text": "补 %s（%s，权重 %s）：%s" % (
+                    it.get("name") or it.get("id"), it.get("id"), it.get("weight") or 0,
+                    it.get("suggestion") or it.get("criterion") or "按岗位要求补原文证据。"),
+            })
+    if not stress_done:
+        actions.append({"key": "stress",
+                        "text": "让 agent 完成压力测试：3 题、每题 5 分钟、共 15 分钟，测证据完整性与会不会编造。"})
+    if stress_done and not task_done:
+        actions.append({"key": "task",
+                        "text": "让 agent 完成模拟任务：30 分钟，交付一份可核验的分析。"})
+    if not inventory.get("authorized"):
+        actions.append({"key": "inventory",
+                        "text": "勾选清单授权范围，让 agent 上报本机 skills、知识库和 MCP；不授权时这一块不计分。"})
+
+    if entries == 0:
+        headline = "档案还是空的，先把材料交给 agent，后面的测评才有依据。"
+    elif pct >= 70:
+        headline = "证据面够用了，短板集中在少数几项。"
+    elif pct >= 40:
+        headline = "证据面覆盖一半左右，岗位关键项还缺强证据。"
+    else:
+        headline = "档案有内容，但对岗位关键项几乎没有强证据。"
+
+    verdict = (
+        "六轴 {s}/{m}（{p}%）：有证据 {a} 项、弱证据 {b} 项、缺口 {g} 项；"
+        "证据条目 {n} 条、声明 {c} 条、自述缺口 {u} 条。"
+        "压力测试{t}；模拟任务{k}；清单授权{iv}。"
+    ).format(
+        s=int(round(score)) if score == int(score) else round(score, 1), m=int(max_score), p=pct,
+        a=coverage.get("有证据") or 0, b=coverage.get("弱证据") or 0, g=coverage.get("缺口") or 0,
+        n=entries, c=claims, u=unsupported,
+        t=("已完成 %s/100" % stress_score.get("score")) if stress_done else "未完成",
+        k=("已完成 %s/100" % task_score.get("score")) if task_done else "未完成",
+        iv=(("已授权，目录 %s 项，质量指数 %s" % (inv_qty, inv_index))
+            if inventory.get("authorized") and inv_index is not None
+            else ("已授权，但目录为空" if inventory.get("authorized") else "未授权")),
+    )
+
+    sections = [
+        {"key": "archive", "label": "档案评估", "done": entries > 0,
+         "metric": "证据 %s 条" % entries},
+        {"key": "hexagon", "label": "六边形匹配", "done": True,
+         "metric": "%s/%s" % (int(round(score)) if score == int(score) else round(score, 1), int(max_score))},
+        {"key": "stress", "label": "压力测试", "done": stress_done,
+         "metric": ("%s/100" % stress_score.get("score")) if stress_done else "未完成"},
+        {"key": "task", "label": "模拟任务", "done": task_done,
+         "metric": ("%s/100" % task_score.get("score")) if task_done else "未完成"},
+        {"key": "inventory", "label": "清单授权", "done": bool(inventory.get("authorized")),
+         "metric": ("目录 %s 项" % inv_qty) if inventory.get("authorized") and inv_qty is not None
+         else ("已授权" if inventory.get("authorized") else "未授权")},
+    ]
+    return {
+        "headline": headline,
+        "hexagon_pct": pct,
+        "hexagon_score": round(score, 2),
+        "hexagon_max": int(max_score),
+        "coverage": {
+            "has": coverage.get("有证据") or 0,
+            "weak": coverage.get("弱证据") or 0,
+            "gap": coverage.get("缺口") or 0,
+            "requirements": coverage.get("requirements") or 8,
+        },
+        "stress": {"done": stress_done,
+                   "score": stress_score.get("score") if stress_done else None,
+                   "max": stress_score.get("max") if stress_done else None},
+        "task": {"done": task_done,
+                 "score": task_score.get("score") if task_done else None,
+                 "max": task_score.get("max") if task_done else None},
+        "inventory": {"authorized": bool(inventory.get("authorized")),
+                      "items": inv_qty, "index": inv_index},
+        "strong": strong[:2],
+        "weak": weak[:3],
+        "actions": actions[:5],
+        "sections": sections,
+        "verdict": verdict,
+        "note": "以上分数全部由平台计算：六轴来自八项证据要求的权重折算（合计 90），"
+                "压力测试与模拟任务按平台规则判分，清单质量指数按说明完整率、新鲜度与岗位信号重合计算。",
+    }
 
 
 def comprehensive_report(c, uid, me, lang, handler) -> dict:
@@ -1297,12 +1451,21 @@ def comprehensive_report(c, uid, me, lang, handler) -> dict:
             "task_code_issued", "task_connected", "task_scored", "task_submitted",
         )
     ]
+    stress_pub = _session_public(stress_row, obj)
+    task_pub = _session_public(task_row)
+    summary = _comprehensive_summary(
+        archive_eval, hexagon, inventory, stress_pub, task_pub,
+        archive_eval.get("gap_items") or [],
+    )
     slim_archive = dict(archive_eval)
     slim_archive.pop("gap_items", None)
     return {
         "ok": True,
         "source": "platform",
+        "report_id": _report_id(uid, job_id, int(archive_eval.get("entry_count") or 0)),
+        "generated_at": ep.utc_iso(),
         "job": {"id": job["id"], "title": job["title"], "family": job.get("family")} if job else None,
+        "summary": summary,
         "archive": slim_archive,
         "hexagon": {
             "axis_weight_total": hexagon["axis_weight_total"],
@@ -1312,8 +1475,8 @@ def comprehensive_report(c, uid, me, lang, handler) -> dict:
             "note": hexagon["note"],
         },
         "inventory": inventory,
-        "stress": _session_public(stress_row, obj),
-        "task": _session_public(task_row),
+        "stress": stress_pub,
+        "task": task_pub,
         "task_unlocked": finished,
         "events": events,
         "weight_total": AXIS_WEIGHT_TOTAL,
@@ -1724,6 +1887,10 @@ def handle_http(handler) -> bool:
     method = handler.command
     try:
         return handle_dispatch(handler, method, p)
+    except ep.ExamError:
+        # Let exam_protocol turn this into the documented JSON error envelope
+        # (403 NOT_AVAILABLE, 400 SETUP_CODE_USED, ...) instead of a 500.
+        raise
     except Exception:
         import traceback
         import app as appmod
