@@ -949,6 +949,9 @@ WORKSPACE_BODY = """
     <button type="button" data-tab="exam" aria-selected="false">
       <span class="step">04</span>
       <span><b data-i18n="tab_exam">Exam hall</b><small data-i18n="tab_exam_s">v0.1 · redeem a code, answer, credential draft</small></span></button>
+    <button type="button" data-tab="archive" aria-selected="false">
+      <span class="step">05</span>
+      <span><b data-i18n="tab_archive">Archive</b><small data-i18n="tab_archive_s">v0.1 · evidence set, hand to your agent</small></span></button>
   </div>
 
   <!-- sniper: left input, right payoff -->
@@ -1172,6 +1175,44 @@ WORKSPACE_BODY = """
             <button class="line" type="button" id="exam-finish" hidden data-i18n="exam_finish">Hand in</button>
           </div>
           <p class="exam-status" id="exam-cred"></p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel" id="p-archive">
+    <div class="twocol">
+      <div>
+        <h3 data-i18n="arch_h">Archive v0.1</h3>
+        <p data-i18n="arch_p">The archive is a set of evidence; a resume is only a view generated from it. Copy the complete brief to your seeker agent so it can extract entries from materials you authorize. Do not polish or invent a resume.</p>
+        <div class="row" style="margin-top:14px">
+          <button class="big" type="button" id="arch-copy" data-i18n="arch_copy_packet">Copy the complete brief for your agent</button>
+        </div>
+        <div class="snippet-box" id="arch-snippet-box" hidden>
+          <pre class="quote contract" id="arch-snippet"></pre>
+        </div>
+        <details class="exam-fold" id="arch-upload-fold">
+          <summary data-i18n="arch_upload_fold">Upload archive.json yourself</summary>
+          <label for="arch-file" style="margin-top:12px" data-i18n="arch_file">Choose a JSON file</label>
+          <input type="file" id="arch-file" accept=".json,application/json">
+          <div class="row" style="margin-top:14px">
+            <button class="line" type="button" id="arch-upload" data-i18n="arch_upload">Upload and validate</button>
+          </div>
+        </details>
+        <p class="note" id="arch-note" style="margin-top:12px"></p>
+      </div>
+      <div>
+        <div id="arch-empty">
+          <p class="note" data-i18n="arch_empty">No archive yet. Copy the brief to your agent, or upload an existing archive.json.</p>
+        </div>
+        <div class="payoff-body" id="arch-result" hidden>
+          <p class="exam-status" id="arch-status"></p>
+          <p class="note" id="arch-counts" style="margin-top:12px"></p>
+          <p class="note" id="arch-usable-counts"></p>
+          <p class="exam-status" id="arch-errors-h" style="margin-top:16px" hidden></p>
+          <ul class="exam-reqs" id="arch-errors"></ul>
+          <p class="exam-status" id="arch-warnings-h" style="margin-top:16px" hidden></p>
+          <ul class="exam-reqs" id="arch-warnings"></ul>
         </div>
       </div>
     </div>
@@ -1582,6 +1623,7 @@ $$('.shapes button').forEach(b=>b.onclick=()=>{
   $$('.panel').forEach(p=>p.classList.remove('on'));
   $('#p-'+b.dataset.tab).classList.add('on');
   if(window.CS_onExamTab)try{window.CS_onExamTab(b.dataset.tab==='exam');}catch(e){}
+  if(b.dataset.tab==='archive'&&window.CS_onArchiveTab)try{window.CS_onArchiveTab();}catch(e){}
 });
 function openAgentConnect(){
   const tab=document.querySelector('.shapes button[data-tab="sample"]');
@@ -2183,6 +2225,140 @@ if(examHits)examHits.addEventListener('click',ev=>{
   if(cur.indexOf(eid)<0)cur.push(eid);
   input.value=cur.join(', ');
 });
+
+/* ---------- archive builder ---------- */
+const archState={prompt:'',loaded:false};
+function archErrText(err){
+  if(!err)return '';
+  if(typeof err==='string')return err;
+  return err.message||err.code||JSON.stringify(err);
+}
+async function archApi(method,path,body){
+  const headers={'Content-Type':'application/json'};
+  const r=await fetch(CS_BASE+'/api/v1'+path,{method:method,headers:headers,
+    body:body===undefined?undefined:JSON.stringify(body)});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok){
+    const msg=(j.error&&(j.error.message||j.error.code))||('HTTP '+r.status);
+    const e=new Error(msg);e.status=r.status;e.payload=j;throw e;
+  }
+  return j;
+}
+async function loadArchPrompt(){
+  if(archState.prompt)return archState.prompt;
+  try{
+    const meta=await archApi('GET','/meta');
+    archState.prompt=(meta.archives&&meta.archives.agent_prompt)||'';
+  }catch(e){archState.prompt=archState.prompt||'';}
+  return archState.prompt;
+}
+function archPacketText(prompt){
+  return t('arch_packet_head',{base:examBase()})+'\n\n'+(prompt||'');
+}
+async function showArchPacket(){
+  const prompt=await loadArchPrompt();
+  const pre=$('#arch-snippet'), box=$('#arch-snippet-box');
+  if(pre)pre.textContent=archPacketText(prompt);
+  if(box)box.hidden=false;
+}
+async function copyArchPacket(){
+  await showArchPacket();
+  const text=($('#arch-snippet')&&$('#arch-snippet').textContent)||'';
+  try{await navigator.clipboard.writeText(text);toast(t('arch_copied'));return true;}
+  catch(e){return false;}
+}
+function renderArchSummary(j){
+  const empty=$('#arch-empty'), result=$('#arch-result');
+  const has=!!(j&&(j.archive_id||(j.entry_counts&&j.entry_counts.total)||(j.errors&&j.errors.length)));
+  if(empty)empty.hidden=has&&!!j.archive_id;
+  if(result)result.hidden=!j||!(j.archive_id||(j.errors&&j.errors.length)||(j.warnings&&j.warnings.length));
+  if(!j)return;
+  const status=$('#arch-status'), note=$('#arch-note');
+  if(status){
+    if(j.ok)setT(status,'arch_ok');
+    else if(j.archive_id||j.stored)setT(status,'arch_has_errors');
+    else setT(status,'arch_has_errors');
+  }
+  if(note){
+    if(j.archive_id)note.textContent=j.archive_id;
+    else {clearT(note);note.textContent='';}
+  }
+  const c=j.entry_counts||{};
+  const by=c.by_level||{};
+  const usable=c.usable_by_level||{};
+  if($('#arch-counts'))setT($('#arch-counts'),'arch_counts',{
+    total:c.total||0,usable:c.usable||0,
+    verified:by.verified!=null?by.verified:(c.verified||0),
+    source_linked:by.source_linked!=null?by.source_linked:(c.source_linked||0),
+    self_declared:by.self_declared!=null?by.self_declared:(c.self_declared||0)
+  });
+  if($('#arch-usable-counts'))setT($('#arch-usable-counts'),'arch_usable_counts',{
+    verified:usable.verified!=null?usable.verified:(c.usable_verified||0),
+    source_linked:usable.source_linked!=null?usable.source_linked:(c.usable_source_linked||0),
+    self_declared:usable.self_declared!=null?usable.self_declared:(c.usable_self_declared||0)
+  });
+  const errors=j.errors||[], warnings=j.warnings||[];
+  const eh=$('#arch-errors-h'), el=$('#arch-errors'), wh=$('#arch-warnings-h'), wl=$('#arch-warnings');
+  if(eh){eh.hidden=!errors.length;if(errors.length)setT(eh,'arch_errors_h');}
+  if(el)el.innerHTML=errors.map(e=>'<li>'+esc(archErrText(e))+'</li>').join('');
+  if(wh){wh.hidden=!warnings.length;if(warnings.length)setT(wh,'arch_warnings_h');}
+  if(wl)wl.innerHTML=warnings.map(e=>'<li>'+esc(archErrText(e))+'</li>').join('');
+  if(has&&result){if(empty)empty.hidden=true;result.hidden=false;}
+}
+async function loadArchSummary(){
+  try{
+    const j=await archApi('GET','/archives');
+    archState.loaded=true;
+    if(!j.archive_id&&!(j.entry_counts&&j.entry_counts.total)){
+      const empty=$('#arch-empty'), result=$('#arch-result');
+      if(empty)empty.hidden=false;
+      if(result)result.hidden=true;
+      return j;
+    }
+    renderArchSummary(j);
+    return j;
+  }catch(e){
+    if(e.status===401)return null;
+    toast(e.message);
+    return null;
+  }
+}
+window.CS_onArchiveTab=function(){loadArchPrompt();loadArchSummary();};
+window.CS_onLang=(function(prev){
+  return function(lang){
+    if(typeof prev==='function')try{prev(lang);}catch(e){}
+    if($('#arch-snippet-box')&&!$('#arch-snippet-box').hidden)showArchPacket();
+    if(archState.loaded)loadArchSummary();
+  };
+})(window.CS_onLang);
+const archCopy=$('#arch-copy');
+if(archCopy)archCopy.onclick=async()=>{
+  try{
+    archCopy.disabled=true;
+    const ok=await copyArchPacket();
+    if(!ok)toast(t('arch_copy_packet'));
+  }catch(e){toast(e.message);}
+  finally{archCopy.disabled=false;}
+};
+const archUpload=$('#arch-upload');
+if(archUpload)archUpload.onclick=async()=>{
+  const input=$('#arch-file');
+  const file=input&&input.files&&input.files[0];
+  if(!file){toast(t('arch_need_file'));return;}
+  let obj=null;
+  try{
+    const text=await file.text();
+    obj=JSON.parse(text);
+  }catch(e){toast(t('arch_bad_json'));return;}
+  try{
+    archUpload.disabled=true;
+    const j=await archApi('POST','/archives',obj);
+    renderArchSummary(j);
+    if(j.ok)toast(t('arch_ok'));
+    else toast(t('arch_has_errors'));
+  }catch(e){toast(e.message);}
+  finally{archUpload.disabled=false;}
+};
 """
 
 
