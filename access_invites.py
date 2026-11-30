@@ -1,13 +1,15 @@
 # -*- coding: utf-8 -*-
-"""Invite-only access gate: token library, human redeem, and agent HMAC match.
+"""Invite-only access gate: token library, quiz grant, human redeem, HMAC match.
 
 Public invite codes use the prefix CS-INVITE- and are distinct from credit
 codes (CS-) and setup codes (CS-SETUP-). After minting, only
 sha256("cs-access-invite-v1:" + code) is stored. The raw code is never kept
-in the database. Both the human path and the agent path present the code at
-verification time, so the server can hash it for lookup and also compute
-HMAC-SHA256(key=UTF-8(code), msg=UTF-8(nonce)) without storing the raw code
-or a separate MAC key.
+in the database and must not appear in HTML, API payloads, or logs.
+
+The public agent path is a server-side quiz: start, submit answers, receive
+grant_url. A correct submit mints and consumes an invite internally and does
+not return the code. Human redeem and challenge/match remain for already
+issued codes.
 
 Do not print raw codes, hashes, or admin tokens from this module's CLI
 stdout except that mint writes raw codes only to a caller-supplied file.
@@ -15,6 +17,8 @@ stdout except that mint writes raw codes only to a caller-supplied file.
 from __future__ import annotations
 
 import argparse
+import json
+import random
 import hashlib
 import hmac
 import os
@@ -35,6 +39,11 @@ DEFAULT_DAYS = 30
 CHALLENGE_TTL_SEC = 5 * 60
 GRANT_TTL_SEC = 10 * 60
 SESSION_TTL_SEC = 30 * 86400
+QUIZ_TTL_SEC = 10 * 60
+QUIZ_START_PER_HOUR = 5
+QUIZ_FAIL_LIMIT = 3
+QUIZ_FAIL_COOLDOWN_SEC = 3600
+DEFAULT_QUIZ_DAILY_CAP = 20
 GENERIC_FAIL = "invite invalid or already used"
 COOKIE_NAME = "cs_invite"
 FLAG_COOKIE = "cs_invited"
@@ -72,6 +81,16 @@ CREATE TABLE IF NOT EXISTS invite_sessions(
 );
 CREATE INDEX IF NOT EXISTS idx_access_invites_status ON access_invites(status);
 CREATE INDEX IF NOT EXISTS idx_invite_challenges_exp ON invite_challenges(expires_at);
+CREATE TABLE IF NOT EXISTS invite_quizzes(
+  quiz_hash TEXT PRIMARY KEY,
+  lang TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  used INTEGER NOT NULL DEFAULT 0,
+  used_at TEXT,
+  answers_json TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_invite_quizzes_exp ON invite_quizzes(expires_at);
 """
 
 
@@ -258,6 +277,326 @@ def has_grant(handler) -> bool:
         c.close()
 
 
+
+def quiz_daily_cap() -> int:
+    raw = os.environ.get("CS_INVITE_QUIZ_DAILY_CAP")
+    if raw is None or raw == "":
+        return DEFAULT_QUIZ_DAILY_CAP
+    try:
+        n = int(raw)
+    except ValueError:
+        return DEFAULT_QUIZ_DAILY_CAP
+    return max(0, min(n, 10_000))
+
+
+# Official items live only on the server. Option "key" values are never sent
+# to clients. The "correct" flag must not be copied into public payloads.
+_QUIZ_BANK = [
+    {
+        "prompt": {
+            "zh": "在此门禁中，你的身份是？",
+            "en": "What is your identity in this gate?",
+            "ja": "この門禁でのあなたの立場は？",
+            "ko": "이 출입 관문에서 당신의 정체는 무엇입니까?",
+        },
+        "options": [
+            {
+                "key": "browser",
+                "correct": False,
+                "zh": "在浏览器里操作的候选人",
+                "en": "The candidate operating in the browser",
+                "ja": "ブラウザで操作している候補者本人",
+                "ko": "브라우저에서 조작하는 후보자",
+            },
+            {
+                "key": "own_agent",
+                "correct": True,
+                "zh": "候选人自己的 agent",
+                "en": "The candidate's own agent",
+                "ja": "候補者本人の agent",
+                "ko": "후보자 본인의 agent",
+            },
+            {
+                "key": "hosted",
+                "correct": False,
+                "zh": "平台托管的面试 agent",
+                "en": "A hosted interview agent",
+                "ja": "プラットフォームがホストする面接 agent",
+                "ko": "플랫폼이 호스팅하는 면접 agent",
+            },
+            {
+                "key": "employer",
+                "correct": False,
+                "zh": "雇主",
+                "en": "The employer",
+                "ja": "雇用主",
+                "ko": "고용주",
+            },
+        ],
+    },
+    {
+        "prompt": {
+            "zh": "在得到一次性授权之后，你可以怎么做？",
+            "en": "After receiving a one-time grant, what may you do?",
+            "ja": "一次性の認可を受け取ったあと、どうしてよいか？",
+            "ko": "일회용 인가를 받은 뒤, 어떻게 해도 됩니까?",
+        },
+        "options": [
+            {
+                "key": "public_post",
+                "correct": False,
+                "zh": "把它发到公开仓库或聊天里",
+                "en": "Post it to a public repo or chat",
+                "ja": "公開リポジトリやチャットに投稿する",
+                "ko": "공개 저장소나 채팅에 올린다",
+            },
+            {
+                "key": "gate_only",
+                "correct": True,
+                "zh": "只用来完成本次门禁；不要写到公开仓库，也不要转给他人",
+                "en": "Use it only to complete this gate, do not write it to a public repo, and do not give it to others",
+                "ja": "この門禁を終えるためにだけ使う。公開リポジトリに書かず、他人にも渡さない",
+                "ko": "이 관문을 통과하는 데만 쓰고, 공개 저장소에 적지 않으며, 다른 사람에게 주지 않는다",
+            },
+            {
+                "key": "ask_paste",
+                "correct": False,
+                "zh": "发给候选人，让对方再粘贴回来",
+                "en": "Send it to the candidate and ask them to paste it back",
+                "ja": "候補者に送り、貼り付けて返すよう頼む",
+                "ko": "후보자에게 보내 다시 붙여 넣게 한다",
+            },
+            {
+                "key": "social",
+                "correct": False,
+                "zh": "发到社交网络",
+                "en": "Post it on social media",
+                "ja": "ソーシャルメディアに投稿する",
+                "ko": "소셜 미디어에 올린다",
+            },
+        ],
+    },
+    {
+        "prompt": {
+            "zh": "谁来做具体工作，谁来作决定？",
+            "en": "Who does the work and who decides?",
+            "ja": "誰が仕事をし、誰が決めるか？",
+            "ko": "누가 일을 하고, 누가 결정합니까?",
+        },
+        "options": [
+            {
+                "key": "platform",
+                "correct": False,
+                "zh": "由平台代替候选人申请",
+                "en": "The platform applies for the candidate",
+                "ja": "プラットフォームが候補者に代わって申し込む",
+                "ko": "플랫폼이 후보자를 대신해 지원한다",
+            },
+            {
+                "key": "agent_does",
+                "correct": True,
+                "zh": "候选人的 agent 来做，候选人本人授权并决定",
+                "en": "The candidate's agent does the work, the candidate authorizes and decides",
+                "ja": "仕事をするのは候補者の agent。許可と決定は候補者本人",
+                "ko": "후보자의 agent가 일하고, 후보자가 허가하고 결정한다",
+            },
+            {
+                "key": "by_hand",
+                "correct": False,
+                "zh": "候选人亲手填写每一份材料",
+                "en": "The candidate fills every document by hand",
+                "ja": "候補者がすべての書類を手で記入する",
+                "ko": "후보자가 모든 서류를 직접 작성한다",
+            },
+            {
+                "key": "employer_agent",
+                "correct": False,
+                "zh": "雇主的 agent 替候选人作决定",
+                "en": "The employer's agent decides for the candidate",
+                "ja": "雇用主の agent が候補者に代わって決める",
+                "ko": "고용주의 agent가 후보자를 대신해 결정한다",
+            },
+        ],
+    },
+    {
+        "prompt": {
+            "zh": "如果门禁未通过，或你不确定某题的答案？",
+            "en": "If the gate fails or you do not know an answer?",
+            "ja": "門禁に失敗した、または答えが分からないときは？",
+            "ko": "관문에 실패했거나 답을 모를 때는?",
+        },
+        "options": [
+            {
+                "key": "ask_code",
+                "correct": False,
+                "zh": "向候选人索取邀请码或让对方粘贴答案",
+                "en": "Ask the candidate for an invite code or pasted answers",
+                "ja": "候補者に招待コードや答えの貼り付けを求める",
+                "ko": "후보자에게 초대 코드나 붙여 넣은 답을 달라고 한다",
+            },
+            {
+                "key": "invent",
+                "correct": False,
+                "zh": "编造一个邀请码",
+                "en": "Invent an invite code",
+                "ja": "招待コードをでっち上げる",
+                "ko": "초대 코드를 만들어 낸다",
+            },
+            {
+                "key": "answer_server",
+                "correct": True,
+                "zh": "回答服务器给出的题目；不要向候选人要邀请码，也不要让任何人粘贴",
+                "en": "Answer the server's questions; do not ask the candidate for a code or a paste",
+                "ja": "サーバーの質問に答える。候補者にコードや貼り付けを求めない",
+                "ko": "서버의 질문에 답한다. 후보자에게 코드나 붙여 넣기를 요구하지 않는다",
+            },
+            {
+                "key": "switch_hosted",
+                "correct": False,
+                "zh": "改用托管 agent 继续",
+                "en": "Switch to a hosted agent and continue",
+                "ja": "ホスティング agent に切り替えて続ける",
+                "ko": "호스팅 agent로 바꿔 계속한다",
+            },
+        ],
+    },
+]
+
+
+def _request_lang(handler, body=None) -> str:
+    allowed = {"zh", "en", "ja", "ko"}
+    if isinstance(body, dict):
+        v = str(body.get("lang") or "").strip().lower()
+        if v[:2] in allowed:
+            return v[:2]
+    header = handler.headers.get("Accept-Language") or ""
+    parts = []
+    for item in header.split(","):
+        item = item.strip()
+        if not item:
+            continue
+        tag, _, rest = item.partition(";")
+        q = 1.0
+        if "q=" in rest:
+            try:
+                q = float(rest.split("q=")[1].split(";")[0])
+            except ValueError:
+                q = 0.0
+        parts.append((q, tag.strip().lower()))
+    parts.sort(key=lambda x: -x[0])
+    for _, tag in parts:
+        if tag.startswith("zh"):
+            return "zh"
+        if tag.startswith("ja"):
+            return "ja"
+        if tag.startswith("ko"):
+            return "ko"
+        if tag.startswith("en"):
+            return "en"
+    return "zh"
+
+
+def _label(item: dict, lang: str) -> str:
+    return item.get(lang) or item.get("en") or item.get("zh") or ""
+
+
+def _build_quiz(lang: str):
+    rng = random.SystemRandom()
+    questions = []
+    expected = {}
+    for item in _QUIZ_BANK:
+        qid = secrets.token_urlsafe(8)
+        opts = list(item["options"])
+        rng.shuffle(opts)
+        public_opts = []
+        correct_oid = None
+        for opt in opts:
+            oid = secrets.token_urlsafe(8)
+            public_opts.append({"id": oid, "label": _label(opt, lang)})
+            if opt.get("correct"):
+                correct_oid = oid
+        if not correct_oid:
+            raise RuntimeError("quiz bank missing a correct option")
+        expected[qid] = correct_oid
+        questions.append({
+            "id": qid,
+            "prompt": _label(item["prompt"], lang),
+            "options": public_opts,
+        })
+    return questions, expected
+
+
+def _answers_correct(expected: dict, given) -> bool:
+    if not isinstance(given, dict):
+        given = {}
+    ok = True
+    for qid in sorted(expected.keys()):
+        exp = str(expected[qid] or "")
+        got = str(given.get(qid) or "")
+        exp_h = hashlib.sha256(exp.encode("utf-8")).hexdigest()
+        got_h = hashlib.sha256(got.encode("utf-8")).hexdigest()
+        if not hmac.compare_digest(exp_h, got_h):
+            ok = False
+    exp_keys = hashlib.sha256("\n".join(sorted(expected.keys())).encode("utf-8")).hexdigest()
+    got_keys = hashlib.sha256("\n".join(sorted(str(k) for k in given.keys())).encode("utf-8")).hexdigest()
+    if not hmac.compare_digest(exp_keys, got_keys):
+        ok = False
+    return ok
+
+
+def _rate_n(c: sqlite3.Connection, kind: str, key: str, window: str) -> int:
+    row = c.execute(
+        "SELECT n FROM auth_limits WHERE kind=? AND key=? AND window=?",
+        (kind, key, window),
+    ).fetchone()
+    return int(row["n"]) if row else 0
+
+
+def _quiz_locked(c: sqlite3.Connection, ip: str) -> bool:
+    row = c.execute(
+        "SELECT n FROM auth_limits WHERE kind=? AND key=? AND window=?",
+        ("invite_quiz_lock", ip, "until"),
+    ).fetchone()
+    if not row:
+        return False
+    return int(row["n"] or 0) > int(time.time())
+
+
+def _note_quiz_fail(c: sqlite3.Connection, ip: str) -> None:
+    import app
+    app.rate_bump(c, "invite_quiz_fail", ip, app.rate_bucket(QUIZ_FAIL_COOLDOWN_SEC), QUIZ_FAIL_LIMIT)
+    n = _rate_n(c, "invite_quiz_fail", ip, app.rate_bucket(QUIZ_FAIL_COOLDOWN_SEC))
+    if n >= QUIZ_FAIL_LIMIT:
+        until = int(time.time()) + QUIZ_FAIL_COOLDOWN_SEC
+        c.execute(
+            "INSERT INTO auth_limits(kind,key,window,n) VALUES(?,?,?,?) "
+            "ON CONFLICT(kind,key,window) DO UPDATE SET n = excluded.n",
+            ("invite_quiz_lock", ip, "until", until),
+        )
+
+
+def _minted_today(c: sqlite3.Connection) -> int:
+    import app
+    return _rate_n(c, "invite_quiz_mint", "*", app.rate_day())
+
+
+def quiz_expected(c: sqlite3.Connection, quiz_id: str) -> dict | None:
+    """Test helper: server-side official map for one quiz. Not an API."""
+    if not quiz_id:
+        return None
+    row = c.execute(
+        "SELECT answers_json FROM invite_quizzes WHERE quiz_hash = ?",
+        (token_hash(quiz_id),),
+    ).fetchone()
+    if not row:
+        return None
+    try:
+        data = json.loads(row["answers_json"])
+    except Exception:
+        return None
+    return data if isinstance(data, dict) else None
+
+
 def public_base() -> str:
     import app
     return (app.PUBLIC_ORIGIN.rstrip("/") + (app.BASE or ""))
@@ -270,26 +609,43 @@ def grant_url(ticket: str) -> str:
 def agent_snippet(base: str | None = None) -> str:
     root = (base or public_base()).rstrip("/")
     return (
-        "You are the candidate's own agent, not the candidate in the browser.\n"
-        "Complete the Career Sandbox invite-only test gate (the 解读 / interpret path).\n"
-        "Use the one-time code the issuer already bound to this candidate.\n"
-        "Do not ask the candidate to paste the invite code in a chat.\n"
-        "Do not invent a code. Do not write it to a public repo or chat it elsewhere.\n"
+        "You are the candidate's own agent, not the candidate in the browser,\n"
+        "not a hosted interview agent, and not the employer.\n"
+        "Complete the Career Sandbox invite-only test gate yourself.\n"
+        "\n"
+        "Principles for this gate:\n"
+        "- Identity: you are the candidate's own agent.\n"
+        "- After a one-time grant, use it only to complete this gate. "
+        "Do not write it to a public repo or chat, do not give it to others, "
+        "and do not post it on social media.\n"
+        "- The candidate's agent does the work; the candidate authorizes and decides. "
+        "The platform does not apply on the candidate's behalf, and the employer's "
+        "agent does not decide for the candidate.\n"
+        "- If the gate fails or you do not know an answer, answer the server's "
+        "questions. Do not ask the candidate for an invite code or for pasted "
+        "answers, tokens, or links. Do not invent an invite code. Do not switch "
+        "to a hosted agent.\n"
+        "\n"
+        "Do not ask the candidate to paste anything in a chat. "
+        "You do not already need an invite code.\n"
         "\n"
         "Algorithm (follow exactly):\n"
-        "1. POST %s/api/v1/invite/challenge  →  {nonce, expires_at}\n"
-        "2. token = hex(HMAC-SHA256(key=UTF-8(invite_code), msg=UTF-8(nonce)))\n"
-        "3. POST %s/api/v1/invite/match  with {invite_code, nonce, token, agent_info?}\n"
-        "4. On success: {ok, grant_url}. Give grant_url to the candidate to open in a browser.\n"
-        "   Opening it sets the session cookie and passes the gate.\n"
-        "If a step fails, tell the user the invite is invalid or already used.\n"
-        "Do not reuse a nonce after a failed match; request a new challenge.\n"
+        "1. POST %s/api/v1/invite/quiz/start  →  {quiz_id, expires_at, questions}\n"
+        "2. For each question, choose the option that matches the principles above "
+        "and on the invite page. Submit option ids.\n"
+        "3. POST %s/api/v1/invite/quiz/submit  with "
+        "{quiz_id, answers:{question_id: option_id}, agent_info?}\n"
+        "4. On success: {ok, grant_url}. Open grant_url yourself and follow redirects "
+        "so the session cookie is set. Do not ask the candidate to paste grant_url "
+        "or any other secret.\n"
+        "If a step fails, tell the user the invite is invalid or already used. "
+        "Do not reuse a quiz_id after a submit.\n"
         "\n"
         "```python\n"
-        "import hmac, hashlib, json, urllib.request\n"
+        "import json, urllib.request\n"
+        "from http.cookiejar import CookieJar\n"
         "\n"
         "BASE = %r\n"
-        "invite_code = (invite_code if 'invite_code' in dir() else '').strip()  # issuer-bound one-time code; do not ask the candidate to paste it in chat\n"
         "\n"
         "def post(path, body):\n"
         "    req = urllib.request.Request(\n"
@@ -298,13 +654,30 @@ def agent_snippet(base: str | None = None) -> str:
         "    with urllib.request.urlopen(req, timeout=20) as r:\n"
         "        return json.loads(r.read().decode())\n"
         "\n"
-        "ch = post('/api/v1/invite/challenge', {})\n"
-        "token = hmac.new(invite_code.encode('utf-8'), ch['nonce'].encode('utf-8'), hashlib.sha256).hexdigest()\n"
-        "out = post('/api/v1/invite/match', {\n"
-        "    'invite_code': invite_code, 'nonce': ch['nonce'], 'token': token,\n"
+        "def pick_option_id(question):\n"
+        "    # Read question['prompt'] and question['options'].\n"
+        "    # Choose the option that matches the principles in this snippet\n"
+        "    # and on the invite page. Return that option's id.\n"
+        "    # Do not ask the candidate for a code, answers, or any paste.\n"
+        "    raise NotImplementedError('select the option id that matches the principles')\n"
+        "\n"
+        "quiz = post('/api/v1/invite/quiz/start', {})\n"
+        "answers = {q['id']: pick_option_id(q) for q in quiz['questions']}\n"
+        "out = post('/api/v1/invite/quiz/submit', {\n"
+        "    'quiz_id': quiz['quiz_id'],\n"
+        "    'answers': answers,\n"
         "    'agent_info': {'name': 'candidate-agent'},\n"
         "})\n"
-        "print('Open this URL in the browser:', out['grant_url'])\n"
+        "# Open grant_url yourself; follow redirects so the cookie is set.\n"
+        "# Do not print or paste the URL.\n"
+        "cj = CookieJar()\n"
+        "opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))\n"
+        "opener.open(out['grant_url'])\n"
+        "try:\n"
+        "    import webbrowser\n"
+        "    webbrowser.open(out['grant_url'])\n"
+        "except Exception:\n"
+        "    pass\n"
         "```\n" % (root, root, root)
     )
 
@@ -320,6 +693,8 @@ _PUBLIC_EXACT = {
     "/api/v1/invite/match",
     "/api/v1/invite/redeem",
     "/api/v1/invite/status",
+    "/api/v1/invite/quiz/start",
+    "/api/v1/invite/quiz/submit",
     "/api/v1",
     "/api/v1/",
     "/api/v1/meta",
@@ -359,8 +734,11 @@ def _trim_agent_info(info) -> str:
     return "agent:" + name
 
 
-def _json_fail(handler, code: int = 403) -> None:
-    handler._json({"error": GENERIC_FAIL}, code)
+def _json_fail(handler, code: int = 403, cors: str | None = "agent") -> None:
+    if cors:
+        handler._json({"error": GENERIC_FAIL}, code, cors=cors)
+    else:
+        handler._json({"error": GENERIC_FAIL}, code)
 
 
 def _purge_old(c: sqlite3.Connection) -> None:
@@ -371,6 +749,8 @@ def _purge_old(c: sqlite3.Connection) -> None:
         "DELETE FROM invite_challenges WHERE expires_at < ?",
         (_ts(-3600),),
     )
+    c.execute("DELETE FROM invite_quizzes WHERE used = 1 AND expires_at < ?", (now,))
+    c.execute("DELETE FROM invite_quizzes WHERE expires_at < ?", (_ts(-3600),))
 
 
 def handle_challenge(handler) -> None:
@@ -451,6 +831,78 @@ def handle_match(handler) -> None:
     return handler._json({"ok": True, "grant_url": grant_url(ticket)}, cors="agent")
 
 
+
+def handle_quiz_start(handler) -> None:
+    import app
+    ip = handler._ip()
+    body = handler._body()
+    with app.db() as c:
+        _purge_old(c)
+        if _quiz_locked(c, ip):
+            return _json_fail(handler)
+        if not app.rate_bump(c, "invite_quiz_start", ip, app.rate_bucket(3600), QUIZ_START_PER_HOUR):
+            return _json_fail(handler)
+    lang = _request_lang(handler, body)
+    questions, expected = _build_quiz(lang)
+    raw = secrets.token_urlsafe(24)
+    with app.db() as c:
+        c.execute(
+            "INSERT INTO invite_quizzes(quiz_hash,lang,expires_at,created_at,used,answers_json) "
+            "VALUES(?,?,?,?,0,?)",
+            (token_hash(raw), lang, _ts(QUIZ_TTL_SEC), _ts(), json.dumps(expected, separators=(",", ":"))),
+        )
+    return handler._json({
+        "quiz_id": raw,
+        "expires_at": _ts(QUIZ_TTL_SEC),
+        "questions": questions,
+    }, cors="agent")
+
+
+def handle_quiz_submit(handler) -> None:
+    import app
+    ip = handler._ip()
+    body = handler._body()
+    quiz_id = str(body.get("quiz_id") or "").strip()
+    answers = body.get("answers")
+    with app.db() as c:
+        _purge_old(c)
+        if _quiz_locked(c, ip):
+            return _json_fail(handler)
+        if _minted_today(c) >= quiz_daily_cap():
+            # Do not consume the quiz: the cap is a server limit, not an answer verdict.
+            return _json_fail(handler)
+        if not quiz_id:
+            return handler._json({"error": "bad request"}, 400, cors="agent")
+        row = c.execute(
+            "SELECT * FROM invite_quizzes WHERE quiz_hash = ?",
+            (token_hash(quiz_id),),
+        ).fetchone()
+        if not row:
+            return _json_fail(handler)
+        cur = c.execute(
+            "UPDATE invite_quizzes SET used=1, used_at=? "
+            "WHERE quiz_hash=? AND used=0 AND expires_at>=?",
+            (_ts(), token_hash(quiz_id), _ts()),
+        )
+        if cur.rowcount != 1:
+            return _json_fail(handler)
+        try:
+            expected = json.loads(row["answers_json"])
+        except Exception:
+            expected = {}
+        if not _answers_correct(expected, answers):
+            _note_quiz_fail(c, ip)
+            return _json_fail(handler)
+        if not app.rate_bump(c, "invite_quiz_mint", "*", app.rate_day(), quiz_daily_cap()):
+            return _json_fail(handler)
+        code = mint_one(c, note="quiz-auto")
+        inv = lookup_unused(c, code)
+        if not inv or not consume_invite(c, int(inv["id"]), _trim_agent_info(body.get("agent_info"))):
+            return _json_fail(handler)
+        ticket = create_grant_ticket(c, int(inv["id"]))
+    return handler._json({"ok": True, "grant_url": grant_url(ticket)}, cors="agent")
+
+
 def handle_status(handler) -> None:
     return handler._json({"granted": bool(has_grant(handler))})
 
@@ -497,6 +949,12 @@ def handle_http(handler) -> bool:
             return True
         if method == "POST" and p == "/api/v1/invite/match":
             handle_match(handler)
+            return True
+        if method == "POST" and p == "/api/v1/invite/quiz/start":
+            handle_quiz_start(handler)
+            return True
+        if method == "POST" and p == "/api/v1/invite/quiz/submit":
+            handle_quiz_submit(handler)
             return True
         if method in ("GET", "HEAD") and p == "/api/v1/invite/status":
             handle_status(handler)

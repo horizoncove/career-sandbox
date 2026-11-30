@@ -213,9 +213,13 @@ class AccessInviteHTTPTest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn("invite-go", html)
         self.assertIn("invite-snippet", html)
-        self.assertIn("HMAC-SHA256", html)
-        self.assertIn("/api/v1/invite/challenge", html)
+        self.assertIn("invite-copy", html)
+        self.assertIn("/api/v1/invite/quiz/start", html)
+        self.assertIn("/api/v1/invite/quiz/submit", html)
+        self.assertIn("这条门禁怎么运作", html)
         self.assertNotIn("hero-setup", html)
+        self.assertNotIn("ask the candidate to paste the invite code", html.lower())
+        self.assertNotIn("CS-INVITE- followed by 16", html)
         for path in ("/workspace", "/jobs", "/jobs/se-backend", "/login", "/register"):
             status, _, _ = self._req("GET", path, follow=False)
             self.assertEqual(status, 302, path)
@@ -269,6 +273,197 @@ class AccessInviteHTTPTest(unittest.TestCase):
         self.assertEqual(status, 401)
 
 
+
+    def _quiz_start(self, lang=None, accept=None):
+        data = {} if lang is None else {"lang": lang}
+        # _req does not support extra headers; use a raw request when needed
+        if accept:
+            url = self.origin + "/api/v1/invite/quiz/start"
+            raw = json.dumps(data, ensure_ascii=False).encode()
+            req = urllib.request.Request(url, data=raw, method="POST")
+            req.add_header("Content-Type", "application/json")
+            req.add_header("Accept-Language", accept)
+            try:
+                with _opener(True).open(req, timeout=5) as r:
+                    return r.status, json.loads(r.read().decode()), r.headers.get_all("Set-Cookie") or []
+            except urllib.error.HTTPError as e:
+                rawb = e.read().decode()
+                try:
+                    payload = json.loads(rawb)
+                except Exception:
+                    payload = rawb
+                return e.code, payload, []
+        return self._req("POST", "/api/v1/invite/quiz/start", data)
+
+    def _official_answers(self, quiz_id):
+        with app.db() as c:
+            return access_invites.quiz_expected(c, quiz_id)
+
+    def _assert_no_answer_leak(self, payload):
+        blob = json.dumps(payload, ensure_ascii=False) if not isinstance(payload, str) else payload
+        low = blob.lower()
+        self.assertNotIn("invite_code", low)
+        self.assertNotIn("answers_json", low)
+        self.assertNotIn("correct", low)
+        self.assertNotIn("answer_key", low)
+        if isinstance(payload, dict):
+            for q in payload.get("questions") or []:
+                self.assertIn("id", q)
+                self.assertIn("prompt", q)
+                self.assertIn("options", q)
+                for opt in q["options"]:
+                    self.assertEqual(set(opt.keys()), {"id", "label"})
+
+    def test_quiz_start_has_no_answers(self):
+        status, body, _ = self._quiz_start()
+        self.assertEqual(status, 200, body)
+        self.assertTrue(body.get("quiz_id"))
+        self.assertTrue(body.get("expires_at"))
+        self.assertEqual(len(body.get("questions") or []), 4)
+        self._assert_no_answer_leak(body)
+        for q in body["questions"]:
+            self.assertEqual(len(q["options"]), 4)
+
+    def test_quiz_start_respects_accept_language(self):
+        status, body, _ = self._quiz_start(accept="en-US,en;q=0.9")
+        self.assertEqual(status, 200, body)
+        prompts = [q["prompt"] for q in body["questions"]]
+        self.assertTrue(any("identity" in p.lower() or "who does the work" in p.lower()
+                            or "one-time grant" in p.lower() or "gate fails" in p.lower()
+                            for p in prompts), prompts)
+
+    def test_quiz_all_correct_returns_grant_url_without_code(self):
+        status, quiz, _ = self._quiz_start()
+        self.assertEqual(status, 200, quiz)
+        answers = self._official_answers(quiz["quiz_id"])
+        self.assertTrue(answers)
+        status, body, _ = self._req("POST", "/api/v1/invite/quiz/submit", {
+            "quiz_id": quiz["quiz_id"],
+            "answers": answers,
+            "agent_info": {"name": "unit-agent"},
+        })
+        self.assertEqual(status, 200, body)
+        self.assertTrue(body.get("ok"))
+        self.assertIn("grant_url", body)
+        self.assertNotIn("invite_code", body)
+        self._assert_no_answer_leak(body)
+        ticket = parse_qs(urlparse(body["grant_url"]).query).get("t", [""])[0]
+        self.assertTrue(ticket)
+        status, _, cookies = self._req("GET", "/invite/grant?t=" + ticket, follow=False)
+        self.assertEqual(status, 302)
+        jar = self._cookie_from(cookies)
+        self.assertIn("cs_invite=", jar)
+        self.assertTrue(any("HttpOnly" in c and c.startswith("cs_invite=") for c in cookies))
+        status, html, _ = self._req("GET", "/", cookie=jar)
+        self.assertEqual(status, 200)
+        self.assertIn("整理证据，对着标准岗位练习", html)
+        status, jobs, _ = self._req("GET", "/jobs", cookie=jar, follow=False)
+        self.assertEqual(status, 200)
+        self.assertIn("权重合计 90", jobs if isinstance(jobs, str) else "")
+        req = urllib.request.Request(self.origin + "/workspace", method="GET")
+        req.add_header("Cookie", jar)
+        try:
+            _opener(False).open(req, timeout=5)
+            self.fail("expected redirect to login, not the workspace itself")
+        except urllib.error.HTTPError as e:
+            self.assertEqual(e.code, 302)
+            loc = e.headers.get("Location") or ""
+            self.assertTrue(loc.endswith("/login") or "/login?" in loc, loc)
+            self.assertNotIn("/invite", loc)
+
+    def test_quiz_wrong_replay_expired_are_generic(self):
+        status, quiz, _ = self._quiz_start()
+        qid = quiz["quiz_id"]
+        # wrong: map every question to the first option
+        wrong = {q["id"]: q["options"][0]["id"] for q in quiz["questions"]}
+        official = self._official_answers(qid)
+        if wrong == official:
+            wrong[quiz["questions"][0]["id"]] = quiz["questions"][0]["options"][1]["id"]
+        status, body, _ = self._req("POST", "/api/v1/invite/quiz/submit", {
+            "quiz_id": qid, "answers": wrong,
+        })
+        self.assertEqual(status, 403)
+        self.assertEqual(body.get("error"), access_invites.GENERIC_FAIL)
+        self.assertNotIn("invite_code", body if isinstance(body, dict) else {})
+        blob = json.dumps(body, ensure_ascii=False)
+        for opt in official.values():
+            self.assertNotIn(opt, blob)
+        # replay of the same quiz (even with official answers) fails
+        status, body, _ = self._req("POST", "/api/v1/invite/quiz/submit", {
+            "quiz_id": qid, "answers": official,
+        })
+        self.assertEqual(status, 403)
+        self.assertEqual(body.get("error"), access_invites.GENERIC_FAIL)
+        # expired quiz
+        status, quiz2, _ = self._quiz_start()
+        with app.db() as c:
+            c.execute(
+                "UPDATE invite_quizzes SET expires_at=? WHERE quiz_hash=?",
+                ("2000-01-01 00:00:00", access_invites.token_hash(quiz2["quiz_id"])),
+            )
+        status, body, _ = self._req("POST", "/api/v1/invite/quiz/submit", {
+            "quiz_id": quiz2["quiz_id"],
+            "answers": self._official_answers(quiz2["quiz_id"]),
+        })
+        self.assertEqual(status, 403)
+        self.assertEqual(body.get("error"), access_invites.GENERIC_FAIL)
+
+    def test_quiz_start_rate_and_fail_cooldown_are_generic(self):
+        for i in range(access_invites.QUIZ_START_PER_HOUR):
+            status, body, _ = self._quiz_start()
+            self.assertEqual(status, 200, (i, body))
+        status, body, _ = self._quiz_start()
+        self.assertEqual(status, 403)
+        self.assertEqual(body.get("error"), access_invites.GENERIC_FAIL)
+        # fresh database in this test already burned start quota; use a new IP via
+        # fail cooldown on a separate server? Same IP. Restart rate by new test.
+        # Cooldown is tested in test_quiz_fail_cooldown.
+
+    def test_quiz_fail_cooldown(self):
+        for i in range(access_invites.QUIZ_FAIL_LIMIT):
+            status, quiz, _ = self._quiz_start()
+            self.assertEqual(status, 200, (i, quiz))
+            wrong = {q["id"]: q["options"][0]["id"] for q in quiz["questions"]}
+            official = self._official_answers(quiz["quiz_id"])
+            if wrong == official:
+                wrong[quiz["questions"][0]["id"]] = quiz["questions"][0]["options"][1]["id"]
+            status, body, _ = self._req("POST", "/api/v1/invite/quiz/submit", {
+                "quiz_id": quiz["quiz_id"], "answers": wrong,
+            })
+            self.assertEqual(status, 403)
+            self.assertEqual(body.get("error"), access_invites.GENERIC_FAIL)
+        status, body, _ = self._quiz_start()
+        self.assertEqual(status, 403)
+        self.assertEqual(body.get("error"), access_invites.GENERIC_FAIL)
+
+    def test_quiz_daily_cap_is_generic(self):
+        old = os.environ.get("CS_INVITE_QUIZ_DAILY_CAP")
+        os.environ["CS_INVITE_QUIZ_DAILY_CAP"] = "1"
+        try:
+            status, quiz, _ = self._quiz_start()
+            self.assertEqual(status, 200, quiz)
+            status, body, _ = self._req("POST", "/api/v1/invite/quiz/submit", {
+                "quiz_id": quiz["quiz_id"],
+                "answers": self._official_answers(quiz["quiz_id"]),
+            })
+            self.assertEqual(status, 200, body)
+            status, quiz2, _ = self._quiz_start()
+            self.assertEqual(status, 200, quiz2)
+            status, body, _ = self._req("POST", "/api/v1/invite/quiz/submit", {
+                "quiz_id": quiz2["quiz_id"],
+                "answers": self._official_answers(quiz2["quiz_id"]),
+            })
+            self.assertEqual(status, 403)
+            self.assertEqual(body.get("error"), access_invites.GENERIC_FAIL)
+            self.assertNotIn("invite_code", body if isinstance(body, dict) else {})
+        finally:
+            if old is None:
+                os.environ.pop("CS_INVITE_QUIZ_DAILY_CAP", None)
+            else:
+                os.environ["CS_INVITE_QUIZ_DAILY_CAP"] = old
+
+
+
 class AccessInviteUnitTest(unittest.TestCase):
     def test_code_shape_and_hmac(self):
         code = access_invites.mint_code()
@@ -283,10 +478,16 @@ class AccessInviteUnitTest(unittest.TestCase):
 
     def test_snippet_documents_the_algorithm(self):
         text = access_invites.agent_snippet("https://zhidaoflow.cn/career")
-        self.assertIn("POST https://zhidaoflow.cn/career/api/v1/invite/challenge", text)
-        self.assertIn("hex(HMAC-SHA256(key=UTF-8(invite_code), msg=UTF-8(nonce)))", text)
-        self.assertIn("POST https://zhidaoflow.cn/career/api/v1/invite/match", text)
+        self.assertIn("POST https://zhidaoflow.cn/career/api/v1/invite/quiz/start", text)
+        self.assertIn("POST https://zhidaoflow.cn/career/api/v1/invite/quiz/submit", text)
         self.assertIn("grant_url", text)
+        self.assertIn("follow redirects", text)
+        self.assertNotIn("invite_code", text)
+        self.assertNotIn("/invite/challenge", text)
+        self.assertNotIn("HMAC-SHA256", text)
+        self.assertNotIn("CS-INVITE-", text)
+        self.assertIn("Do not ask the candidate to paste anything in a chat", text)
+        self.assertIn("You do not already need an invite code", text)
 
 
 if __name__ == "__main__":

@@ -471,8 +471,14 @@ button.line{background:transparent;color:var(--ink);border:1px solid var(--line-
 button.line:hover{background:transparent;color:var(--ink)}
 .field-row{display:flex;gap:10px;align-items:stretch}
 .field-row input{flex:1;height:40px;background:var(--paper);border:1px solid var(--line-2);padding:0 12px;font-family:var(--mono);font-size:13px;color:var(--ink)}
-.agent-block{margin-top:28px;padding-top:24px;border-top:1px solid var(--line)}
+.agent-block{margin-top:0;padding-top:0;border-top:0}
 .agent-block h2{margin:0 0 8px;font-size:13px;font-weight:500;color:var(--ink)}
+.agent-block .well{margin-top:18px;padding-top:0}
+.issued-block{margin-top:28px;padding-top:24px;border-top:1px solid var(--line)}
+.principles{margin-top:28px}
+.principles .session-label{margin-bottom:0}
+.principles .lead{margin-top:12px}
+pre.invite-snippet{max-height:360px}
 pre.invite-snippet,.snippet-box pre,pre.quote{margin:0 0 12px;max-height:220px;overflow:auto;background:var(--paper);border:1px solid var(--line);padding:12px 14px;font-family:var(--mono);font-size:11px;line-height:1.55;color:var(--dim);white-space:pre-wrap}
 h1.serif,h2.serif,.job-title,.page-jobs .job-list a b{font-family:var(--serif);font-weight:500}
 .page-jobs,.page-job{padding:32px 56px 48px}
@@ -872,24 +878,35 @@ def invite_gate_body() -> str:
     import access_invites
     snippet = esc_attr(access_invites.agent_snippet())
     return f"""
-<div class="split">
+<div class="split invite-gate">
   <div class="col">
     <h1 data-i18n="invite_h">邀请测试</h1>
-    <p class="sub" data-i18n="invite_p">本站目前仅向获邀测试者开放。输入邀请码，或把下面的代码复制给你自己的 agent。</p>
+    <p class="sub" data-i18n="invite_p">本站目前仅向获邀测试者开放。把下面的代码复制给你自己的 agent。它会向本站领取题目、作答，通过后自行完成门禁。不必把邀请码、答案或链接贴到聊天里。若你已经持有邀请码，也可在右侧输入。</p>
     <p class="lead" data-i18n="invite_after">通过后进入当前首页。预览仍然免密，不用再注册。</p>
+    <div class="principles">
+      <p class="session-label" data-i18n="invite_principles_h">这条门禁怎么运作</p>
+      <p class="lead" data-i18n="invite_principle_1">在此门禁里，前来连接的是候选人自己的 agent，不是浏览器里的候选人本人，也不是平台托管的面试 agent，更不是雇主。</p>
+      <p class="lead" data-i18n="invite_principle_2">一次性授权只用于完成本次门禁。不要把它写到公开仓库，也不要转给他人，也不要发到社交网络。</p>
+      <p class="lead" data-i18n="invite_principle_3">候选人的 agent 来做具体工作，候选人本人授权并作出决定。平台不会代替候选人申请，雇主的 agent 也不能替候选人作决定。</p>
+      <p class="lead" data-i18n="invite_principle_4">若门禁未通过，或你不确定某题的答案，就根据本页原则回答服务器给出的题目。不要向候选人索取邀请码，也不要让任何人把答案或链接粘贴到聊天里。不要编造邀请码，也不要改用平台托管的 agent。</p>
+    </div>
   </div>
   <div class="col-session">
-    <p class="session-label" data-i18n="invite_access_label">测试邀请码</p>
-    <div class="field-row">
-      <input type="text" id="invite-code" autocomplete="off" spellcheck="false"
-             data-i18n-placeholder="invite_ph" placeholder="CS-INVITE-…" aria-label="测试邀请码">
-      <button class="big" type="button" id="invite-go" data-i18n="invite_enter">进入</button>
-    </div>
     <div class="agent-block">
-      <h2 data-i18n="invite_agent_h">解读：复制给自己的 agent</h2>
-      <p class="lead" data-i18n="invite_agent_p">这段代码会向本站申请一次挑战，用发起人已绑定的一次性代码计算匹配值，成功后打开返回的 grant_url。使用发起人签发的已绑定一次性代码；不要让候选人在聊天里贴邀请码。</p>
+      <h2 data-i18n="invite_agent_h">复制代码给你自己的 agent</h2>
+      <p class="lead" data-i18n="invite_agent_p">点一次「复制代码」，交给你自己的 agent。它会向本站领取题目并作答；全部通过后，由它打开授权链接、自行完成门禁。不要让候选人在聊天里粘贴邀请码、答案、令牌或链接。</p>
+      <div class="well">
+        <button class="big" type="button" id="invite-copy" data-i18n="invite_copy">复制代码</button>
+      </div>
       <pre class="invite-snippet" id="invite-snippet">{snippet}</pre>
-      <button class="line" type="button" id="invite-copy" data-i18n="invite_copy">复制代码</button>
+    </div>
+    <div class="issued-block">
+      <p class="session-label" data-i18n="invite_access_label">已有邀请码</p>
+      <div class="field-row">
+        <input type="text" id="invite-code" autocomplete="off" spellcheck="false"
+               data-i18n-placeholder="invite_ph" placeholder="CS-INVITE-…" aria-label="已有邀请码">
+        <button class="line" type="button" id="invite-go" data-i18n="invite_enter">进入</button>
+      </div>
     </div>
   </div>
 </div>
