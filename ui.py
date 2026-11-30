@@ -675,6 +675,64 @@ async function api(path,body){
 }
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
 function markBold(s){return esc(s).replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>');}
+// One copy path for every button. navigator.clipboard needs a secure context and
+// is missing in some in-app WebViews, so fall back to a hidden textarea +
+// execCommand, and only as a last resort show a selectable dialog.
+function _copyFallback(text){
+  try{
+    const ta=document.createElement('textarea');
+    ta.value=text;
+    ta.setAttribute('readonly','');
+    ta.style.cssText='position:fixed;top:-1000px;left:-1000px;width:1px;height:1px;opacity:0';
+    document.body.appendChild(ta);
+    const sel=document.getSelection();
+    const prev=sel&&sel.rangeCount?sel.getRangeAt(0):null;
+    ta.select();
+    if(ta.setSelectionRange)ta.setSelectionRange(0,text.length);
+    const ok=document.execCommand('copy');
+    document.body.removeChild(ta);
+    if(prev&&sel){sel.removeAllRanges();sel.addRange(prev);}
+    return !!ok;
+  }catch(e){return false;}
+}
+function _copyDialog(text){
+  let box=document.getElementById('copy-fallback');
+  if(!box){
+    box=document.createElement('div');
+    box.id='copy-fallback';
+    box.style.cssText='position:fixed;inset:0;z-index:99999;background:rgba(18,17,16,.86);display:flex;align-items:center;justify-content:center;padding:20px';
+    box.innerHTML='<div style="max-width:680px;width:100%;max-height:82vh;overflow:auto;background:#1B1917;border:1px solid #3A352C;border-radius:10px;padding:18px">'
+      +'<p style="margin:0 0 10px;font:600 14px/1.5 sans-serif;color:#EFE9DA">剪贴板不可用，已全选下面的文本，复制后关闭</p>'
+      +'<textarea id="copy-fallback-text" readonly style="width:100%;height:40vh;box-sizing:border-box;background:#121110;color:#EFE9DA;border:1px solid #3A352C;border-radius:6px;font:12px/1.6 monospace;padding:10px"></textarea>'
+      +'<div style="display:flex;gap:10px;margin-top:12px"><button id="copy-fallback-close" type="button" style="padding:8px 14px;border-radius:6px;border:1px solid #3A352C;background:transparent;color:#EFE9DA;cursor:pointer">关闭</button></div></div>';
+    document.body.appendChild(box);
+    box.addEventListener('click',function(e){
+      if(e.target===box){box.remove();}
+    });
+    const close=box.querySelector('#copy-fallback-close');
+    if(close)close.addEventListener('click',function(){box.remove();});
+  }
+  const ta=document.getElementById('copy-fallback-text');
+  if(ta){ta.value=text;ta.focus();ta.select();if(ta.setSelectionRange)ta.setSelectionRange(0,text.length);}
+}
+function copyToClipboard(text){
+  text=String(text==null?'':text);
+  if(!text)return Promise.resolve(false);
+  if(navigator.clipboard&&navigator.clipboard.writeText&&window.isSecureContext){
+    return navigator.clipboard.writeText(text).then(()=>true).catch(()=>_copyFallback(text));
+  }
+  return Promise.resolve(_copyFallback(text));
+}
+async function copyText(text,okMsg,failMsg){
+  const ok=await copyToClipboard(text);
+  if(ok){
+    if(okMsg)toast(okMsg);
+    return true;
+  }
+  _copyDialog(String(text==null?'':text));
+  if(failMsg)toast(failMsg);
+  return false;
+}
 """
 
 I18N_RUNTIME = r"""
@@ -1078,7 +1136,7 @@ INVITE_JS = r"""
       const text=(pre&&pre.textContent)||'';
       if(text.indexOf(PLACEHOLDER)>=0){toast(t('invite_fail'));btn.disabled=false;return;}
       showWait('invite_waiting');
-      return navigator.clipboard.writeText(text).then(()=>toast(t('invite_copied'))).catch(()=>toast(t('invite_copied')));
+      return copyText(text,t('invite_copied'),t('invite_fail'));
     }).catch(()=>{toast(t('invite_fail'));}).finally(()=>{btn.disabled=false;});
   };
   ensureWait().catch(()=>{});
@@ -1255,7 +1313,7 @@ NEW_LANDING_JS = r"""
     await ensureWait();
     const text=(pre&&pre.textContent)||'';
     if(text.indexOf(PLACEHOLDER)>=0){toast('请稍后再试');return;}
-    try{await navigator.clipboard.writeText(text);toast('已复制');}catch(e){toast(text);}
+    await copyText(text,'已复制');
     // Start polling for agent connection
     pollSetup();
   };
@@ -1285,10 +1343,10 @@ LANDING_JS = r"""
       if(j&&j.wait_id)setWaitId(j.wait_id);
       const text=(pre&&pre.textContent)||'';
       if(text.indexOf(PLACEHOLDER)>=0){toast('请稍后再试');return;}
-      navigator.clipboard.writeText(text).then(()=>toast('已复制')).catch(()=>toast(text));
+      copyText(text,'已复制');
     }).catch(()=>{
       const text=(pre&&pre.textContent)||'';
-      navigator.clipboard.writeText(text).then(()=>toast('已复制')).catch(()=>toast(text));
+      copyText(text,'已复制');
     });
   };
 })();
@@ -2584,14 +2642,13 @@ if(fs5Issue)fs5Issue.onclick=async()=>{
 const fs5CopyCode=$('#fs5-copy-code');
 if(fs5CopyCode)fs5CopyCode.onclick=async()=>{
   const t=($('#fs5-code')||{}).textContent||'';
-  try{await navigator.clipboard.writeText(t);toast('已复制考场码');}catch(e){toast(t);}
+  await copyText(t,'已复制考场码','剪贴板不可用，已弹出考场码');
 };
 const fs5CopyProto=$('#fs5-copy-protocol');
 if(fs5CopyProto)fs5CopyProto.onclick=async()=>{
   const box=$('#fs5-protocol-box');if(box)box.hidden=false;
   const t=($('#fs5-protocol')||{}).textContent||'';
-  try{await navigator.clipboard.writeText(t);toast('协议已复制，交给你的 agent');}
-  catch(e){toast('已显示，请手动复制');}
+  await copyText(t,'协议已复制，交给你的 agent','剪贴板不可用，已弹出协议');
 };
 // Enter flow mode on workspace load
 (function(){
@@ -2668,7 +2725,7 @@ async function flowLoadSetup(){
 const fs1Copy=$('#fs1-copy');
 if(fs1Copy)fs1Copy.onclick=async()=>{
   const code=$('#fs1-code');
-  if(code&&code.textContent){try{await navigator.clipboard.writeText(code.textContent);toast('已复制');}catch(e){toast(code.textContent);}}
+  if(code&&code.textContent)await copyText(code.textContent,'已复制','剪贴板不可用，已弹出代码');
 };
 // Authorize button
 const fs1Auth=$('#fs1-authorize');
@@ -2768,8 +2825,7 @@ if(fs3BriefBtn)fs3BriefBtn.onclick=async()=>{
     const text=j.brief||'';
     const box=$('#fs3-brief-box'),pre=$('#fs3-brief');
     if(box)box.hidden=false;if(pre)pre.textContent=text;
-    try{await navigator.clipboard.writeText(text);toast('继续指令已复制，发给你的 agent');}
-    catch(e){toast('已显示在下方，请手动复制');}
+    await copyText(text,'继续指令已复制，发给你的 agent','剪贴板不可用，已弹出继续指令');
   }catch(e){toast(e.message||'取继续指令失败');}
   finally{fs3BriefBtn.disabled=false;}
 };
@@ -2835,8 +2891,7 @@ if(fs3CopyPacket)fs3CopyPacket.onclick=async()=>{
     if(matsText)text+='\n\n候选人提供的材料原文（只依据这些内容，不要自行翻找）：\n'+matsText;
     const box=$('#fs3-packet-box'),pre=$('#fs3-packet');
     if(box)box.hidden=false;if(pre)pre.textContent=text;
-    try{await navigator.clipboard.writeText(text);toast('建档指令已复制，交给你的 agent');}
-    catch(e){toast('已显示在下方，请手动复制');}
+    await copyText(text,'建档指令已复制，交给你的 agent','剪贴板不可用，已弹出建档指令');
   }catch(e){toast(e.message||'取建档指令失败');}
   finally{fs3CopyPacket.disabled=false;}
 };
@@ -3364,8 +3419,7 @@ function fs6StartPoll(){
 
 async function fs6Copy(text,label){
   if(!text){toast('没有可复制的内容');return;}
-  try{await navigator.clipboard.writeText(text);toast(label+'已复制');}
-  catch(e){toast('已显示，请手动复制');}
+  await copyText(text,label+'已复制','剪贴板不可用，已弹出'+label);
 }
 function fs6ReportText(){
   const rep=fs6State.report||{},sum=rep.summary||{},a=rep.archive||{},hex=rep.hexagon||{};
@@ -3681,7 +3735,7 @@ function copySnippet(kind){
   const pre=$(kind==='mock'?'#mock-snippet':'#sample-snippet');
   const text=pre?pre.textContent:'';
   if(!text)return;
-  navigator.clipboard.writeText(text).then(()=>toast(t('snippet_copied'))).catch(()=>toast(text));
+  copyText(text,t('snippet_copied'),'剪贴板不可用，已弹出连接代码');
 }
 function applyAgentStatus(kind,j){
   if(!j)return;
@@ -3756,8 +3810,7 @@ function renderSandboxEval(j){
     const url=location.origin+j.verifyPath;
     setT($('#cred-caption'),'cred_caption_t',{total:total,url:url});
     $('#copy-link').onclick=async()=>{
-      try{await navigator.clipboard.writeText(url);toast(t('toast_link_copied'));}
-      catch(e){toast(url);}
+      await copyText(url,t('toast_link_copied'),'剪贴板不可用，已弹出链接');
     };
   }
   if(ev.grade||j.grade)setT($('#memo-note'),'grade_created',{grade:ev.grade||j.grade});
@@ -4329,8 +4382,7 @@ function examPacketText(){
 }
 async function copyExamPacket(){
   const text=($('#exam-snippet')&&$('#exam-snippet').textContent)||'';
-  try{await navigator.clipboard.writeText(text);toast(t('exam_copied'));return true;}
-  catch(e){return false;}
+  return copyText(text,t('exam_copied'),'剪贴板不可用，已弹出连接代码');
 }
 function showExamPacket(){
   const pre=$('#exam-snippet'), box=$('#exam-snippet-box');
@@ -4548,8 +4600,7 @@ async function showArchPacket(){
 async function copyArchPacket(){
   await showArchPacket();
   const text=($('#arch-snippet')&&$('#arch-snippet').textContent)||'';
-  try{await navigator.clipboard.writeText(text);toast(t('arch_copied'));return true;}
-  catch(e){return false;}
+  return copyText(text,t('arch_copied'),'剪贴板不可用，已弹出建档指令');
 }
 function renderArchSummary(j){
   const empty=$('#arch-empty'), result=$('#arch-result');
@@ -4750,6 +4801,10 @@ if(setupGen)setupGen.onclick=async()=>{
     setupGen.disabled=true;
     const j=await seekerApi('POST','/setup/codes',{});
     renderSetup(j);
+    // The button promises "复制设置码" — generate and copy in one click.
+    const pre=$('#setup-snippet');
+    await copyText(pre?pre.textContent:(j.packet||j.setup_code||''),
+                   t('setup_copied'),'剪贴板不可用，已弹出设置码');
   }catch(e){toast(e.message);}
   finally{setupGen.disabled=false;}
 };
@@ -4757,8 +4812,7 @@ const setupCopy=$('#setup-copy');
 if(setupCopy)setupCopy.onclick=async()=>{
   const text=($('#setup-snippet')&&$('#setup-snippet').textContent)||'';
   if(!text)return;
-  try{await navigator.clipboard.writeText(text);toast(t('setup_copied'));}
-  catch(e){toast(text);}
+  await copyText(text,t('setup_copied'),'剪贴板不可用，已弹出设置码');
 };
 const setupAuth=$('#setup-authorize');
 if(setupAuth)setupAuth.onclick=async()=>{
@@ -5139,9 +5193,7 @@ if(evalStressConnect) evalStressConnect.onclick=async()=>{
 const evalStressCopy=$('#eval-stress-copy');
 if(evalStressCopy) evalStressCopy.onclick=async()=>{
   const codeEl=$('#eval-stress-code');
-  if(codeEl&&codeEl.textContent){
-    try{await navigator.clipboard.writeText(codeEl.textContent);toast('已复制');}catch(e){toast('复制失败');}
-  }
+  if(codeEl&&codeEl.textContent)await copyText(codeEl.textContent,'已复制','剪贴板不可用，已弹出压力测试码');
 };
 const evalStressRefresh=$('#eval-stress-refresh');
 if(evalStressRefresh) evalStressRefresh.onclick=()=>_refreshStressStatus();
@@ -5205,9 +5257,7 @@ if(evalTaskConnect) evalTaskConnect.onclick=async()=>{
 const evalTaskCopy=$('#eval-task-copy');
 if(evalTaskCopy) evalTaskCopy.onclick=async()=>{
   const codeEl=$('#eval-task-code');
-  if(codeEl&&codeEl.textContent){
-    try{await navigator.clipboard.writeText(codeEl.textContent);toast('已复制');}catch(e){toast('复制失败');}
-  }
+  if(codeEl&&codeEl.textContent)await copyText(codeEl.textContent,'已复制','剪贴板不可用，已弹出任务码');
 };
 const evalTaskRefresh=$('#eval-task-refresh');
 if(evalTaskRefresh) evalTaskRefresh.onclick=()=>_refreshTaskStatus();
