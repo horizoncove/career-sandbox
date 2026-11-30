@@ -220,6 +220,9 @@ class AccessInviteHTTPTest(unittest.TestCase):
         status, ws_html, _ = self._req("GET", "/workspace", cookie=jar)
         self.assertEqual(status, 200)
         self.assertIn("function showNext(", ws_html)
+        # step 03 must offer the archive brief and an upload path
+        self.assertIn("fs3-copy-packet", ws_html)
+        self.assertIn("fs3-upload", ws_html)
 
     def test_agent_self_report_fields_are_shown(self):
         # 厂家/类型/模型是 agent 自报，只用于展示，不当作认证。

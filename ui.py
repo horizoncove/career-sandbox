@@ -1503,6 +1503,21 @@ WORKSPACE_BODY = """
       <h2>档案构建</h2>
       <p class="subtitle">你的 agent 根据授权材料整理证据。档案是证据集合，不是简历。</p>
       <div class="agent-msg" id="fs3-agent-msg">等待 agent 提交档案…</div>
+      <div class="flow-actions" style="margin-top:16px">
+        <button class="big" type="button" id="fs3-copy-packet">复制建档指令</button>
+      </div>
+      <div class="snippet-box" id="fs3-packet-box" hidden style="margin-top:12px">
+        <pre class="quote contract" id="fs3-packet"></pre>
+      </div>
+      <details class="exam-fold" id="fs3-upload-fold" style="margin-top:16px">
+        <summary>也可以自己上传 archive.json</summary>
+        <label for="fs3-file" style="margin-top:12px">选择 JSON 文件</label>
+        <input type="file" id="fs3-file" accept=".json,application/json">
+        <div class="row" style="margin-top:10px">
+          <button class="line" type="button" id="fs3-upload">上传并校验</button>
+        </div>
+        <p class="note" id="fs3-upload-note"></p>
+      </details>
       <div id="fs3-entries" hidden style="margin-top:16px"></div>
       <div class="flow-actions">
         <button class="line" type="button" id="fs3-refresh">刷新状态</button>
@@ -2306,6 +2321,35 @@ async function flowLoadArchive(){
 }
 const fs3Refresh=$('#fs3-refresh');
 if(fs3Refresh)fs3Refresh.onclick=()=>flowLoadArchive();
+// 03 建档：把建档指令给候选人，agent 照它整理证据；也可直接上传 archive.json。
+const fs3CopyPacket=$('#fs3-copy-packet');
+if(fs3CopyPacket)fs3CopyPacket.onclick=async()=>{
+  fs3CopyPacket.disabled=true;
+  try{
+    const prompt=await loadArchPrompt();
+    if(!prompt){toast('暂时取不到建档指令，请刷新重试');return;}
+    const text=archPacketText(prompt);
+    const box=$('#fs3-packet-box'),pre=$('#fs3-packet');
+    if(box)box.hidden=false;if(pre)pre.textContent=text;
+    try{await navigator.clipboard.writeText(text);toast('建档指令已复制，交给你的 agent');}
+    catch(e){toast('已显示在下方，请手动复制');}
+  }catch(e){toast(e.message||'取建档指令失败');}
+  finally{fs3CopyPacket.disabled=false;}
+};
+const fs3Upload=$('#fs3-upload');
+if(fs3Upload)fs3Upload.onclick=async()=>{
+  const input=$('#fs3-file'),note=$('#fs3-upload-note');
+  const f=input&&input.files&&input.files[0];
+  if(!f){toast('请先选择 archive.json');return;}
+  fs3Upload.disabled=true;
+  try{
+    const obj=JSON.parse(await f.text());
+    const j=await archApi('POST','/archives',obj);
+    if(note)note.textContent='已上传：条目 '+(j.entry_count||0)+' · 主张 '+(j.claim_count||0)+' · 缺口 '+(j.unsupported_count||0);
+    flowLoadArchive();
+  }catch(e){toast(e.message||'上传失败');}
+  finally{fs3Upload.disabled=false;}
+};
 
 // Step 04: Gap report
 async function flowLoadGap(){
