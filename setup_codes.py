@@ -647,6 +647,8 @@ def issue_agent_brief(c: sqlite3.Connection, user_id: int, me, *, base: str = ""
         "token：" + token,
         "",
         "先 GET 规则接口；granted 为空表示候选人还没在工作台确认授权，等 5 秒重试。",
+        "如果候选人还没给材料：向他要一次路径 / 仓库地址 / 文档链接 / 原文；"
+        "你读不到对方文件时（例如在云端运行），请他贴原文。没有材料就只写 unsupported，不要编。",
         "确认后读取候选人授权的材料：" + "、".join(s["label"] for s in scopes) + "。",
         "候选人没有提供的材料不要编造；写进 unsupported 并说明未找到什么。",
     ]
