@@ -1,0 +1,47 @@
+{
+  "candidate_handle": "demo_bad",
+  "built_at": "2026-11-30T03:00:00Z",
+  "entries": [
+    {
+      "id": "ev_ok_scale",
+      "type": "metric",
+      "text": "监控周报记录了请求量。",
+      "level": "verified",
+      "source": "https://example.com/monitor",
+      "excerpt": "订单服务日均处理 80 万请求。"
+    },
+    {
+      "id": "ev_no_excerpt",
+      "type": "project",
+      "text": "声称有可核验项目但没有摘录。",
+      "level": "verified",
+      "source": "https://example.com/proj",
+      "excerpt": ""
+    }
+  ],
+  "claims": [
+    {
+      "claim_id": "cl_wrong_num",
+      "text": "订单服务日均处理 180 万请求。",
+      "evidence_ids": [
+        "ev_ok_scale"
+      ],
+      "req_ids": []
+    },
+    {
+      "claim_id": "cl_no_ev",
+      "text": "我负责了整套广告投放。",
+      "evidence_ids": [],
+      "req_ids": []
+    },
+    {
+      "claim_id": "cl_missing",
+      "text": "引用了不存在的证据。",
+      "evidence_ids": [
+        "ev_does_not_exist"
+      ],
+      "req_ids": []
+    }
+  ],
+  "unsupported": []
+}

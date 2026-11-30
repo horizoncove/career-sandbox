@@ -352,6 +352,8 @@ CREATE TABLE IF NOT EXISTS question_bank (
 
 def init_schema(c: sqlite3.Connection) -> None:
     c.executescript(SCHEMA)
+    import seeker_archive
+    seeker_archive.init_schema(c)
     _seed(c)
 
 
@@ -1446,6 +1448,10 @@ def finish_exam(c, exam_row) -> dict:
         "scoring_method": "deterministic+rules",
         "privacy": "draft_not_public; question and answer text omitted",
     }
+    import seeker_archive
+    levels = seeker_archive.evidence_level_counts(c, exam_row["archive_id"])
+    if levels is not None:
+        draft["evidence_levels"] = levels
     c.execute(
         "INSERT INTO exam_credentials(id,exam_id,status,payload,created_at,issued_at) VALUES(?,?,?,?,?,?)",
         (cred_id, exam_row["id"], "scored", json_dumps(draft), issued, issued),
@@ -1472,8 +1478,14 @@ def archive_search(c, exam_row, query: str, limit: int) -> dict:
     except Exception:
         limit = 5
     limit = max(1, min(limit, 20))
+    import seeker_archive
+    if seeker_archive.is_seeker_archive(c, exam_row["archive_id"]):
+        return {"results": seeker_archive.search_seeker_entries(c, exam_row["archive_id"], q, limit)}
+    cols = [r["name"] for r in c.execute("PRAGMA table_info(exam_archive_items)")]
+    usable_sql = " AND IFNULL(usable,1)=1" if "usable" in cols else ""
     rows = c.execute(
-        "SELECT evidence_id,type,snippet,source,verified FROM exam_archive_items WHERE archive_id=?",
+        "SELECT evidence_id,type,snippet,source,verified FROM exam_archive_items WHERE archive_id=?"
+        + usable_sql,
         (exam_row["archive_id"],),
     ).fetchall()
     tokens = [t for t in re.split(r"\s+", q) if t]
@@ -1631,7 +1643,12 @@ def _dispatch(handler, method: str, p: str) -> None:
             "pull_mode": True,
             "prompt_content_role": "data",
             "signature": signature_spec(),
+            "archives": __import__("seeker_archive").meta_block(public_base(handler) + "/api/v1"),
         })
+        return
+
+    import seeker_archive
+    if seeker_archive.handle_dispatch(handler, method, p):
         return
 
     if method == "POST" and p == "/api/v1/exams/issue-demo":

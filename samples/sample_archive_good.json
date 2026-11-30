@@ -1,0 +1,54 @@
+{
+  "candidate_handle": "demo_seeker",
+  "built_at": "2026-11-30T03:00:00Z",
+  "entries": [
+    {
+      "id": "ev_repo_order",
+      "type": "project",
+      "text": "公开仓库记录了订单服务分库改造。",
+      "level": "verified",
+      "source": "https://example.com/repos/order-shard",
+      "excerpt": "林安于 2024 年主导订单服务分库方案，按买家 ID 取模切分为 8 个分片，写路径改造已合入主分支。"
+    },
+    {
+      "id": "ev_metric_qps",
+      "type": "metric",
+      "text": "内部监控周报给出订单服务日均请求量。",
+      "level": "source_linked",
+      "source": "file:reports/q3-monitor.md#sha256=aabbccddeeff",
+      "excerpt": "2024 年第三季度监控周报：订单服务日均处理 180 万请求，峰值约 3200 QPS。"
+    },
+    {
+      "id": "ev_pref_stack",
+      "type": "other",
+      "text": "候选人声明自己熟悉 Kafka。",
+      "level": "self_declared",
+      "source": null,
+      "excerpt": ""
+    }
+  ],
+  "claims": [
+    {
+      "claim_id": "cl_shard",
+      "text": "林安主导订单服务分库方案，按买家 ID 取模切分为 8 个分片。",
+      "evidence_ids": [
+        "ev_repo_order"
+      ],
+      "req_ids": []
+    },
+    {
+      "claim_id": "cl_volume",
+      "text": "2024 年第三季度订单服务日均处理 180 万请求，峰值约 3200 QPS。",
+      "evidence_ids": [
+        "ev_metric_qps"
+      ],
+      "req_ids": []
+    }
+  ],
+  "unsupported": [
+    {
+      "text": "未找到候选人在库存服务上的个人贡献记录。",
+      "req_ids": []
+    }
+  ]
+}
