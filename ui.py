@@ -11,6 +11,7 @@ CSS = r"""
   --paper:#121110; --ink:#EFE9DA; --red:#E4351E; --teal:#45B5A8; --dim:#B4AB96;
   --mute:#7A7468; --line:#2A2824; --line-2:#3A3732; --panel:#161513;
   --orange:#E4351E;
+  --ease-out:cubic-bezier(0.23,1,0.32,1);
   --mono:"IBM Plex Mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace;
   --sans:"Archivo","PingFang SC","Hiragino Sans GB","Noto Sans SC","Microsoft YaHei","Heiti SC",-apple-system,"Segoe UI","Helvetica Neue",Arial,sans-serif;
   --serif:"Noto Serif SC","Songti SC","STSong","SimSun","Noto Serif CJK SC",serif;
@@ -601,8 +602,9 @@ html[lang="zh-Hans"] body,html[lang="ja"] body,html[lang="ko"] body{
 .btn-accent{display:inline-flex;align-items:center;justify-content:center;gap:6px;
   background:var(--orange);border:1px solid var(--orange);color:#FFF7F0;
   font:600 13px/1 var(--sans);height:38px;padding:0 18px;border-radius:4px;
-  text-decoration:none;cursor:pointer;transition:filter .15s ease,transform .15s ease}
+  text-decoration:none;cursor:pointer;transition:filter .12s var(--ease-out),transform .12s var(--ease-out)}
 .btn-accent:hover{filter:brightness(1.08);color:#FFF7F0;transform:translateY(-1px)}
+.btn-accent:active{transform:scale(.97)}
 .btn-accent.small{height:34px;padding:0 14px;font-size:12px}
 button.big.accent{background:var(--orange);border-color:var(--orange);color:#FFF7F0}
 button.big.accent:hover{filter:brightness(1.08);color:#FFF7F0}
@@ -623,7 +625,7 @@ button.big.accent:hover{filter:brightness(1.08);color:#FFF7F0}
 .landing-foot a{color:var(--dim);text-decoration:none}
 .landing-foot a:hover{color:var(--ink)}
 @keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
-.split>.col>*, .split>.col-session>*{animation:rise .45s ease both}
+.split>.col>*, .split>.col-session>*{animation:rise .28s var(--ease-out) both}
 .split>.col>*:nth-child(2),.split>.col-session>*:nth-child(2){animation-delay:.05s}
 .split>.col>*:nth-child(3),.split>.col-session>*:nth-child(3){animation-delay:.1s}
 .split>.col>*:nth-child(4),.split>.col-session>*:nth-child(4){animation-delay:.15s}
@@ -658,13 +660,15 @@ button.big.accent:hover{filter:brightness(1.08);color:#FFF7F0}
 .cx-qscore{border-top:1px dashed var(--line);padding-top:8px;margin-top:8px;font:400 12px/1.6 var(--mono);color:var(--dim)}
 .cx-code{font-family:var(--mono);font-size:20px;letter-spacing:.04em;color:var(--ink)}
 @media(max-width:640px){.cx-row{grid-template-columns:1fr;gap:4px}.cx-row>label{padding-top:0}.page-custom{padding:20px 16px 40px}}
-.split{display:grid;grid-template-columns:1fr 1fr;min-height:0}
+.split{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,0.9fr);min-height:0}
 .split>.col{padding:28px 48px 24px;min-width:0}
 .split>.col-session{background:var(--panel);border-left:1px solid var(--line);padding:28px 40px 24px;display:flex;flex-direction:column}
-.kicker{font-family:"Archivo",var(--sans);font-size:11px;font-weight:500;letter-spacing:.08em;color:var(--mute);margin:0 0 18px}
-.split h1{margin:0;font-family:var(--sans);font-weight:500;font-size:clamp(30px,3.6vw,40px);line-height:1.15;letter-spacing:-.01em}
-.sub{margin:10px 0 0;font-size:16px;font-weight:500;line-height:1.45;color:var(--ink)}
-.lead{margin:12px 0 0;font-size:14px;line-height:1.65;color:var(--dim);max-width:36em}
+.kicker{position:relative;padding-left:14px;font-family:"Archivo",var(--sans);font-size:11px;font-weight:500;letter-spacing:.08em;color:var(--mute);margin:0 0 18px}
+.kicker:before{content:"";position:absolute;left:0;top:.5em;width:6px;height:6px;background:var(--red)}
+.split h1{margin:0;font-family:var(--sans);font-weight:500;font-size:clamp(30px,3.6vw,40px);line-height:1.15;letter-spacing:-.01em;text-wrap:balance}
+.split h1 .serif-line{font-family:var(--serif);font-weight:500;letter-spacing:-.02em}
+.sub{margin:10px 0 0;font-size:17px;font-weight:500;line-height:1.45;color:var(--ink)}
+.lead{margin:12px 0 0;font-size:15px;line-height:1.65;color:var(--dim);max-width:36em;text-wrap:pretty}
 .dont{margin:10px 0 0;font-size:13px;line-height:1.55;color:var(--teal)}
 .session-label{font-family:"Archivo",var(--sans);font-size:11px;font-weight:500;letter-spacing:.08em;color:var(--mute);margin:0 0 12px}
 .session-status{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--dim);margin:0 0 20px}
@@ -1310,7 +1314,7 @@ def new_landing_body(granted: bool = False) -> str:
 <div class="split">
   <div class="col">
     <p class="kicker">Career Sandbox · 邀请制能力沙盘</p>
-    <h1><span class="phrase">整理证据，</span><br><span class="phrase">对着标准岗位练习</span></h1>
+    <h1><span class="phrase">整理证据，</span><br><span class="phrase serif-line">对着标准岗位练习</span></h1>
     <p class="sub phrase">你的 agent 来做，你来授权和决定</p>
     <p class="lead">你的 agent 根据你授权的材料整理证据，对照平台定义的标准岗位做模拟练习。平台负责规则、考场和裁判。</p>
     <p class="dont">不替你投递，也不编造经历。</p>
