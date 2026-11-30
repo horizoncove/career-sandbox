@@ -1101,36 +1101,23 @@ LANDING_JS = r"""
     if(!pre||!id)return;
     pre.textContent=pre.textContent.split(PLACEHOLDER).join(id);
   }
-  let polling=false;
-  function pollWait(){
-    if(polling)return;polling=true;
-    function tick(){
-      api('/api/v1/invite/wait/poll',{}).then(j=>{
-        if(j&&j.granted){location.href=j.next||((window.CS_BASE||'')+'/workspace');return;}
-        if(j&&j.expired){polling=false;return;}
-        setTimeout(tick,2000);
-      }).catch(()=>{setTimeout(tick,4000);});
-    }
-    tick();
-  }
-  function ensureWait(){
-    return api('/api/v1/invite/wait',{}).then(j=>{
-      if(j&&j.wait_id)setWaitId(j.wait_id);
-      pollWait();
-      return j;
-    });
-  }
+  // Fetch wait_id once on load (no polling)
+  api('/api/v1/invite/wait',{}).then(j=>{
+    if(j&&j.wait_id)setWaitId(j.wait_id);
+  }).catch(()=>{});
   const copyBtn=$('#hero-copy-code');
   if(copyBtn)copyBtn.onclick=()=>{
-    copyBtn.disabled=true;
-    ensureWait().then(()=>{
+    // Ensure wait_id is fetched before copying
+    api('/api/v1/invite/wait',{}).then(j=>{
+      if(j&&j.wait_id)setWaitId(j.wait_id);
       const text=(pre&&pre.textContent)||'';
-      if(text.indexOf(PLACEHOLDER)>=0){toast('等待码生成中…');copyBtn.disabled=false;return;}
+      if(text.indexOf(PLACEHOLDER)>=0){toast('请稍后再试');return;}
       navigator.clipboard.writeText(text).then(()=>toast('已复制')).catch(()=>toast(text));
-    }).catch(()=>{toast('获取失败');}).finally(()=>{copyBtn.disabled=false;});
+    }).catch(()=>{
+      const text=(pre&&pre.textContent)||'';
+      navigator.clipboard.writeText(text).then(()=>toast('已复制')).catch(()=>toast(text));
+    });
   };
-  // Auto-fetch wait_id on page load so snippet is ready
-  ensureWait().catch(()=>{});
 })();
 
 async function enterWorkspace(btn){
