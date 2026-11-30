@@ -646,7 +646,8 @@ def issue_agent_brief(c: sqlite3.Connection, user_id: int, me, *, base: str = ""
         "- 查看当前档案：GET " + root + "/agent/archive",
         "token：" + token,
         "",
-        "你只能读取候选人授权的材料：" + "、".join(s["label"] for s in scopes) + "。",
+        "先 GET 规则接口；granted 为空表示候选人还没在工作台确认授权，等 5 秒重试。",
+        "确认后读取候选人授权的材料：" + "、".join(s["label"] for s in scopes) + "。",
         "候选人没有提供的材料不要编造；写进 unsupported 并说明未找到什么。",
     ]
     return {"ok": True, "token": token, "brief": "\n".join(lines),
