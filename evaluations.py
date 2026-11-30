@@ -1913,7 +1913,7 @@ def _fill_stress_profile(c, srow, buckets, facts) -> None:
             "stress_time", "压力测试用时", _fmt_duration(elapsed),
             "warn" if elapsed > STRESS_TOTAL_SEC else "ok",
             "总限时 %s，用了 %d%%" % (_fmt_duration(STRESS_TOTAL_SEC), used)))
-        facts.append("压力测试 %s 做完" % _fmt_duration(elapsed))
+        facts.append("压力测试 %s做完" % _fmt_duration(elapsed))
     acts = ep.agent_events(c, srow["id"])
     total_items = len(stress_items(obj))
     nexts = acts.count("next")
@@ -1960,7 +1960,7 @@ def _fill_task_profile(c, trow, buckets, facts) -> None:
             "task_time", "模拟任务用时", _fmt_duration(elapsed),
             "warn" if elapsed > TASK_TTL_SEC else "ok",
             "限时 %s，用了 %d%%" % (_fmt_duration(TASK_TTL_SEC), used)))
-        facts.append("模拟任务 %s 交" % _fmt_duration(elapsed))
+        facts.append("模拟任务 %s交" % _fmt_duration(elapsed))
     acts = ep.agent_events(c, trow["id"])
     briefs = acts.count("brief")
     buckets["probe"].append(_metric(
