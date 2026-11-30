@@ -725,7 +725,8 @@ def _maybe_llm_narrative(structured: dict) -> dict:
 def hexagon_match(obj: dict | None, *, decisions: dict | None = None,
                   lang: str = "zh", job: dict | None = None) -> dict:
     lang = standard_jobs._lang(lang)
-    report = gap_report.compare(obj, decisions=decisions, lang=lang, confirmed_only=False)
+    job_id = job["id"] if isinstance(job, dict) else None
+    report = gap_report.compare(obj, decisions=decisions, lang=lang, confirmed_only=False, job_id=job_id)
     by = {it["id"]: it for it in report.get("items") or []}
     axes_out = []
     total = 0.0

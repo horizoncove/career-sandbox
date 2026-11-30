@@ -266,40 +266,56 @@ JOBS = [
         "id": "se-backend",
         "title": {"zh": "后端工程师", "en": "Backend engineer", "ja": "バックエンドエンジニア", "ko": "백엔드 엔지니어"},
         "blurb": {
-            "zh": "服务端系统、数据与可靠性。证据要求与同类别其他标准岗位相同。",
-            "en": "Server-side systems, data, and reliability. The evidence requirements are the same as the other jobs in this family.",
-            "ja": "サーバー側のシステム、データ、信頼性。証拠要件はこの分類の他の標準職種と同じ。",
-            "ko": "서버 시스템, 데이터, 신뢰성. 증거 요구는 이 분류의 다른 표준 직무와 같습니다.",
+            "zh": "服务端系统、数据与可靠性。侧重系统设计、规模性能和故障处理。",
+            "en": "Server-side systems, data, and reliability. Emphasis on system design, scale, and incident response.",
+            "ja": "サーバー側のシステム、データ、信頼性。システム設計、スケーラビリティ、障害対応を重視。",
+            "ko": "서버 시스템, 데이터, 신뢰성. 시스템 설계, 규모 성능, 장애 처리를 중시.",
+        },
+        "weights": {
+            "SE-01": 20, "SE-02": 15, "SE-03": 10, "SE-04": 10,
+            "SE-05": 15, "SE-06": 5, "SE-07": 10, "SE-08": 5,
         },
     },
     {
         "id": "se-frontend",
         "title": {"zh": "前端工程师", "en": "Frontend engineer", "ja": "フロントエンドエンジニア", "ko": "프론트엔드 엔지니어"},
         "blurb": {
-            "zh": "界面、交互与前端工程。证据要求与同类别其他标准岗位相同。",
-            "en": "Interfaces, interaction, and frontend engineering. The evidence requirements are the same as the other jobs in this family.",
-            "ja": "界面、インタラクション、フロントエンド工学。証拠要件はこの分類の他の標準職種と同じ。",
-            "ko": "인터페이스, 상호작용, 프론트엔드 엔지니어링. 증거 요구는 이 분류의 다른 표준 직무와 같습니다.",
+            "zh": "界面、交互与前端工程。侧重代码质量、工程实践和协作沟通。",
+            "en": "Interfaces, interaction, and frontend engineering. Emphasis on code quality, engineering practice, and collaboration.",
+            "ja": "界面、インタラクション、フロントエンド工学。コード品質、エンジニアリング実践、協働を重視。",
+            "ko": "인터페이스, 상호작용, 프론트엔드 엔지니어링. 코드 품질, 엔지니어링 실천, 협업을 중시.",
+        },
+        "weights": {
+            "SE-01": 10, "SE-02": 5, "SE-03": 10, "SE-04": 20,
+            "SE-05": 10, "SE-06": 10, "SE-07": 15, "SE-08": 10,
         },
     },
     {
         "id": "se-fullstack",
         "title": {"zh": "全栈工程师", "en": "Full-stack engineer", "ja": "フルスタックエンジニア", "ko": "풀스택 엔지니어"},
         "blurb": {
-            "zh": "前后端贯通交付。证据要求与同类别其他标准岗位相同。",
-            "en": "End-to-end delivery across frontend and backend. The evidence requirements are the same as the other jobs in this family.",
-            "ja": "フロントとバックを通した提供。証拠要件はこの分類の他の標準職種と同じ。",
-            "ko": "프론트와 백엔드를 잇는 제공. 증거 요구는 이 분류의 다른 표준 직무와 같습니다.",
+            "zh": "前后端贯通交付。能力要求均衡，略偏系统设计和端到端工程实践。",
+            "en": "End-to-end delivery across frontend and backend. Balanced requirements with a slight lean toward system design and engineering practice.",
+            "ja": "フロントとバックを通した提供。バランスの取れた要件、システム設計とエンドツーエンドの実践をやや重視。",
+            "ko": "프론트와 백엔드를 잇는 제공. 균형 잡힌 요구, 시스템 설계와 엔드투엔드 실천을 약간 중시.",
+        },
+        "weights": {
+            "SE-01": 15, "SE-02": 10, "SE-03": 10, "SE-04": 15,
+            "SE-05": 10, "SE-06": 10, "SE-07": 10, "SE-08": 10,
         },
     },
     {
         "id": "se-data",
         "title": {"zh": "数据工程师", "en": "Data engineer", "ja": "データエンジニア", "ko": "데이터 엔지니어"},
         "blurb": {
-            "zh": "数据管道、仓与可靠性。证据要求与同类别其他标准岗位相同。",
-            "en": "Data pipelines, warehouses, and reliability. The evidence requirements are the same as the other jobs in this family.",
-            "ja": "データパイプライン、ウェアハウス、信頼性。証拠要件はこの分類の他の標準職種と同じ。",
-            "ko": "데이터 파이프라인, 웨어하우스, 신뢰성. 증거 요구는 이 분류의 다른 표준 직무와 같습니다.",
+            "zh": "数据管道、仓与可靠性。侧重规模性能和技术选型。",
+            "en": "Data pipelines, warehouses, and reliability. Emphasis on scale, performance, and technical trade-offs.",
+            "ja": "データパイプライン、ウェアハウス、信頼性。スケーラビリティと技術選定を重視。",
+            "ko": "데이터 파이프라인, 웨어하우스, 신뢰성. 규모 성능과 기술 선정을 중시.",
+        },
+        "weights": {
+            "SE-01": 15, "SE-02": 20, "SE-03": 10, "SE-04": 10,
+            "SE-05": 15, "SE-06": 15, "SE-07": 5, "SE-08": 5,
         },
     },
 ]
@@ -337,15 +353,23 @@ def _pick(block, lang: str):
     return block
 
 
-def requirement_list(lang: str = "zh") -> list[dict]:
+def requirement_list(lang: str = "zh", job_id: str | None = None) -> list[dict]:
     lang = _lang(lang)
+    # Look up per-job weights if available
+    job_weights = None
+    if job_id:
+        for j in JOBS:
+            if j["id"] == job_id:
+                job_weights = j.get("weights")
+                break
     out = []
     for item in exam_bank.EVIDENCE_REQUIREMENTS:
         rid = item["id"]
         meta = REQUIREMENT_META[rid]
+        weight = job_weights[rid] if job_weights and rid in job_weights else item["weight"]
         out.append({
             "id": rid,
-            "weight": item["weight"],
+            "weight": weight,
             "name": _pick(meta["name"], lang),
             "criterion": _pick(meta["criterion"], lang),
             "accepted": list(_pick(meta["accepted"], lang)),
@@ -383,7 +407,7 @@ def _job_public(job: dict, lang: str, *, include_requirements: bool = True) -> d
         "claim_disclaimer": _pick(CLAIM_HEADING, lang),
     }
     if include_requirements:
-        out["evidence_requirements"] = requirement_list(lang)
+        out["evidence_requirements"] = requirement_list(lang, job_id=job["id"])
         out["evidence_weight_total"] = sum(r["weight"] for r in out["evidence_requirements"])
     return out
 

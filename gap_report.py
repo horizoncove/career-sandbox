@@ -130,10 +130,10 @@ def _explicit_req_ids(claim: dict) -> set[str]:
 
 def compare(obj: dict | None, *, decisions: dict | None = None,
             for_public: bool = False, lang: str = "zh",
-            confirmed_only: bool = False) -> dict:
+            confirmed_only: bool = False, job_id: str | None = None) -> dict:
     """Return a platform gap report. Never calls a model."""
     lang = standard_jobs._lang(lang)
-    reqs = standard_jobs.requirement_list(lang)
+    reqs = standard_jobs.requirement_list(lang, job_id=job_id)
     empty_items = []
     if not isinstance(obj, dict):
         obj = {"entries": [], "claims": [], "unsupported": []}

@@ -230,6 +230,7 @@ def _gap(c, uid, me, lang, handler, *, for_public: bool) -> dict:
     job = standard_jobs.get_job(job_id, lang) or standard_jobs.get_job("se-backend", lang)
     report = gap_report.compare(
         obj, decisions=decisions, for_public=for_public, lang=lang, confirmed_only=False,
+        job_id=job_id,
     )
     rec = standard_jobs.recommend(obj, lang) if obj else None
     report["job"] = {"id": job["id"], "title": job["title"], "family": job["family"]}
