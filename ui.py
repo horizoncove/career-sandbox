@@ -92,6 +92,47 @@ a{color:var(--ink)}
 .invite-row[open] summary::after{content:" –"}
 .invite-row .mono-input{margin-top:10px;max-width:520px}
 
+/* seeker steps 1–4 */
+.land-steps{display:grid;grid-template-columns:repeat(4,1fr);gap:0;border-top:3px solid var(--ink);margin:0 0 48px}
+.land-steps>div{padding:22px 20px 26px;border-right:1px solid var(--ink)}
+.land-steps>div:last-child{border-right:0}
+.land-steps .step{font:600 14px/1 var(--mono);color:var(--dim);letter-spacing:.04em}
+.land-steps h3{margin:10px 0 8px;font-size:18px;letter-spacing:-.02em}
+.land-steps p{margin:0;color:#CDC5B2;font-size:15px}
+.dialog-cta a.quiet{font:400 14px/1.6 var(--mono);color:var(--dim)}
+.job-list{display:grid;grid-template-columns:1fr 1fr;gap:0;border-top:3px solid var(--ink);margin:0 0 40px}
+.job-list a{display:block;padding:22px 20px;border-right:1px solid var(--ink);border-bottom:1px solid var(--ink);color:var(--ink);text-decoration:none}
+.job-list a:nth-child(2n){border-right:0}
+.job-list a:hover{background:rgba(239,233,218,.06)}
+.job-list b{display:block;font-size:20px;letter-spacing:-.03em}
+.job-list span{display:block;margin-top:8px;font:400 14px/1.6 var(--mono);color:var(--dim)}
+.req-table{width:100%;border-collapse:collapse;margin:0 0 28px}
+.req-table th{text-align:left;font:400 13px/1.4 var(--mono);color:var(--dim);padding:0 12px 10px 0;border-bottom:3px solid var(--ink)}
+.req-table td{padding:14px 12px 14px 0;border-bottom:1px solid var(--line);vertical-align:top;font-size:15px}
+.req-table td.w{width:64px;font:600 14px/1.4 var(--mono)}
+.claim-empty{border:3px solid var(--ink);padding:16px 18px;margin:0 0 40px}
+.scope-list{display:grid;gap:10px;margin:12px 0}
+.scope-list label{display:flex;align-items:flex-start;gap:10px;color:var(--ink);font:400 15px/1.5 var(--sans);margin:0}
+.scope-list input{margin-top:3px}
+.entry-list{display:grid;gap:0;border-top:3px solid var(--ink)}
+.entry-card{padding:16px 0;border-bottom:1px solid var(--line)}
+.entry-card .meta{font:400 13px/1.6 var(--mono);color:var(--dim)}
+.entry-card .excerpt{margin:8px 0;font:400 14px/1.6 var(--mono);color:#CDC5B2}
+.entry-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.gap-item{border-bottom:1px solid var(--line);padding:12px 0}
+.gap-item summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;gap:12px;align-items:baseline}
+.gap-item summary::-webkit-details-marker{display:none}
+.st-has{color:var(--teal)}
+.st-weak{color:var(--ink)}
+.st-gap{color:var(--red)}
+.powers{display:flex;flex-wrap:wrap;gap:12px;margin:0 0 16px}
+.shapes.more{border-top:0;border-bottom:3px solid var(--ink)}
+@media(max-width:800px){
+  .land-steps{grid-template-columns:1fr 1fr}
+  .land-steps>div:nth-child(2n){border-right:0}
+  .job-list{grid-template-columns:1fr}
+  .job-list a,.job-list a:nth-child(2n){border-right:0}
+}
 
 /* forms */
 label{display:block;font:400 14px/1.3 var(--mono);color:var(--dim);margin:0 0 8px}
@@ -760,80 +801,43 @@ def _logo_items() -> str:
 
 
 def landing_body() -> str:
-    items = _logo_items()
     return f"""
 <div class="frame">
   <section class="hero-dialog" aria-labelledby="hero-slogan">
     <div class="dialog">
       <div class="dialog-head">
         <div class="dialog-geo" aria-hidden="true"><div class="c"></div><div class="bite"></div></div>
-        <h1 id="hero-slogan" data-i18n="hero_slogan">让 Agent 帮你找工作</h1>
+        <h1 id="hero-slogan" data-i18n="hero_slogan">整理证据，对着标准岗位练习</h1>
       </div>
       <div class="dialog-log">
         <div class="bubble">
-          <b data-i18n="hero_role_job">The role</b>
-          <p data-i18n="hero_q">What evidence does this job need?</p>
+          <b data-i18n="hero_role_product">做什么</b>
+          <p data-i18n="hero_q">你的 agent 根据你授权的材料整理证据，对照平台定义的标准岗位做模拟练习。平台负责规则、考场和裁判。</p>
         </div>
         <div class="bubble agent">
-          <b data-i18n="hero_role_agent">Your agent</b>
-          <p data-i18n="hero_a">It cites work already in the archive. It does not invent numbers. Open the workspace and let your agent answer.</p>
+          <b data-i18n="hero_role_not">不做什么</b>
+          <p data-i18n="hero_a">不替你投递，也不编造经历。</p>
         </div>
       </div>
       <div class="dialog-cta">
-        <button class="big" type="button" id="hero-enter" data-i18n="preview_enter">Enter without a password</button>
-        <span class="note" data-i18n="hero_cta_note">Unlimited credits in preview. No account or password needed.</span>
+        <button class="big" type="button" id="hero-setup" data-i18n="hero_setup_cta">复制设置码给自己的 agent</button>
+        <button class="line" type="button" id="hero-browse" data-i18n="hero_browse_jobs">看看这个岗位需要什么</button>
+        <span class="note" data-i18n="hero_cta_note">预览免密进入，不用注册。</span>
+        <a class="quiet" href="{href('/workspace')}" id="hero-enter-link" data-i18n="hero_preview_link">免密进入工作台</a>
       </div>
     </div>
   </section>
-</div>
-<section class="logo-wall" aria-labelledby="logo-wall-note">
-  <p class="wall-note" id="logo-wall-note" data-i18n="logo_wall_note">These are well-known AI companies and agents people already use — not a partnership or endorsement.</p>
-  <div class="marquee">
-    <div class="marquee-track">
-      <div class="logo-set">{items}</div>
-      <div class="logo-set" aria-hidden="true">{items}</div>
-    </div>
-  </div>
-</section>
-<div class="frame">
-  <div class="stagehead"><h2 data-i18n="how_h">How the three tools work.</h2>
-    <span class="k" data-i18n-html="how_k">three tools<br>one credential at the end</span></div>
-  <div class="twocol" style="padding-bottom:56px">
-    <div>
-      <h3 data-i18n="rewrite_h">Evaluate and improve the resume</h3>
-      <p data-i18n="rewrite_p">Evaluate the existing resume against the job, mark the gaps, and give actionable rewrites. No invented facts.</p>
-      <h3 style="margin-top:26px" data-i18n="pressure_h">Pressure round</h3>
-      <p data-i18n="pressure_p">A mock interview of your personal agent. It answers from the archive, names gaps, and does not sit the interview as you.</p>
-    </div>
-    <div>
-      <h3 data-i18n="timed_h">Timed sample</h3>
-      <p data-i18n="timed_p">Give your personal agent a short timed task, let it complete the work, then score completeness.</p>
-      <h3 style="margin-top:26px" data-i18n="cred_explain_h">The credential</h3>
-      <p data-i18n="cred_explain_p">Two published weights: completeness 60%, task execution 40%. A public page you can put in a profile — no login needed to open it.</p>
-    </div>
-  </div>
-</div>
-<hr class="rule">
-<div class="frame">
-  <div class="stagehead"><h2 data-i18n="connect_h">Connect your own agent</h2>
-    <span class="k" data-i18n-html="connect_k">pressure round and timed sample<br>start by connecting your agent</span></div>
-  <div class="twocol" style="padding-bottom:56px">
-    <div>
-      <h3 data-i18n="connect_why_h">Why connect</h3>
-      <p data-i18n="connect_why">The pressure round is a mock interview of your personal agent. The timed sample is a short task it completes, then scored for completeness. Both query the interviewee's own agent, not a nameless platform bot. The agent answers from the archive and must not sit the interview as you.</p>
-    </div>
-    <div>
-      <h3 data-i18n="connect_steps_h">How to connect</h3>
-      <p data-i18n-html="connect_steps">1. Enter without a password, or sign in to your account.<br>2. Open the workspace.<br>3. Generate exam-hall code and paste it into your agent, or connect a compatible endpoint there.</p>
-      <p class="note" data-i18n="connect_hosted">If you have not connected an endpoint, a hosted “your agent” still runs from the saved resume. If you connected one and it is unreachable, the platform will not silently swap in its own model.</p>
-      <div class="row" style="margin-top:22px">
-        <button class="big" type="button" onclick="go('/workspace?connect=1')" data-i18n="connect_cta">Generate exam code</button>
-      </div>
-    </div>
+  <div class="stagehead"><h2 data-i18n="land_steps_h">你的 agent 来做，你来授权和决定</h2>
+    <span class="k" data-i18n-html="how_k_new">证据整理与模拟练习<br>平台做裁判</span></div>
+  <div class="land-steps">
+    <div><span class="step">01</span><h3 data-i18n="land_s1">唤醒你的 agent</h3><p data-i18n="land_s1p">复制一次性设置码，粘贴给你自己的 agent。</p></div>
+    <div><span class="step">02</span><h3 data-i18n="land_s2">选择标准岗位</h3><p data-i18n="land_s2p">岗位由平台定义。企业只能认领，不能改要求。</p></div>
+    <div><span class="step">03</span><h3 data-i18n="land_s3">建立档案</h3><p data-i18n="land_s3p">档案是证据集合。没有依据的内容不会被写成经历。</p></div>
+    <div><span class="step">04</span><h3 data-i18n="land_s4">查看差距报告</h3><p data-i18n="land_s4p">平台对照 8 项证据要求，指出有证据、弱证据和缺口。</p></div>
   </div>
 </div>
 <div class="frame">
-  <div class="stagehead"><h2 data-i18n="credits_h">Credits.</h2><span class="k" data-i18n-html="credits_k">preview entry is unlimited<br>accounts are metered</span></div>
+<div class="stagehead"><h2 data-i18n="credits_h">Credits.</h2><span class="k" data-i18n-html="credits_k">preview entry is unlimited<br>accounts are metered</span></div>
   <div class="pricegrid">
     <div>
       <h3 data-i18n="plan_start">Start</h3>
@@ -878,8 +882,29 @@ async function enterWorkspace(btn){
     toast(e.message);btn.disabled=false;setT(btn,'preview_enter');
   }
 }
+async function enterThen(path, btn, resetKey){
+  if(btn){btn.disabled=true;setT(btn,'preview_working');}
+  try{
+    try{await api('/api/me',{});go(path);return;}
+    catch(e){if(e.status&&e.status!==401)throw e;}
+    await api('/api/auth/preview',{});
+    go(path);
+  }catch(e){
+    toast(e.message);
+    if(btn){btn.disabled=false;setT(btn,resetKey);}
+  }
+}
 const heroEnter=$('#hero-enter');
 if(heroEnter)heroEnter.onclick=()=>enterWorkspace(heroEnter);
+const heroEnterLink=$('#hero-enter-link');
+if(heroEnterLink)heroEnterLink.onclick=function(ev){
+  ev.preventDefault();
+  enterThen('/workspace', null, 'hero_preview_link');
+};
+const heroSetup=$('#hero-setup');
+if(heroSetup)heroSetup.onclick=()=>enterThen('/workspace?setup=1', heroSetup, 'hero_setup_cta');
+const heroBrowse=$('#hero-browse');
+if(heroBrowse)heroBrowse.onclick=()=>go('/jobs');
 const planEnter=$('#plan-enter');
 if(planEnter)planEnter.onclick=()=>enterWorkspace(planEnter);
 
@@ -905,6 +930,147 @@ $('#buy-pass').onclick=()=>buy('pass');
 """
 
 
+
+def jobs_index_body() -> str:
+    import standard_jobs
+    data = standard_jobs.list_jobs("zh")
+    cards = []
+    for job in data["jobs"]:
+        cards.append(
+            f'<a href="{href("/jobs/" + job["id"])}" data-job-id="{esc_attr(job["id"])}">'
+            f'<b data-job-title>{esc_attr(job["title"])}</b>'
+            f'<span data-job-blurb>{esc_attr(job["blurb"])}</span></a>'
+        )
+    reqs = []
+    for r in data["evidence_requirements"]:
+        reqs.append(
+            "<tr data-req-id=\"%s\"><td>%s</td><td class=\"w\">%s</td>"
+            "<td data-req-name>%s</td><td data-req-criterion>%s</td></tr>" % (
+                esc_attr(r["id"]), esc_attr(r["id"]), esc_attr(str(r["weight"])),
+                esc_attr(r["name"]), esc_attr(r["criterion"]),
+            )
+        )
+    return f"""
+<div class="frame">
+  <div class="stagehead">
+    <h2 data-i18n="jobs_h">标准岗位</h2>
+    <span class="k" data-i18n="jobs_family">软件工程</span>
+  </div>
+  <p data-i18n="jobs_lead">选择一个标准岗位。标准岗位由平台统一定义，企业只能认领，不能修改要求。</p>
+  <p class="note" data-i18n="jobs_browse_note">只看标准岗位，不必建档。</p>
+  <div class="job-list" id="job-list">{"".join(cards)}</div>
+  <h3 data-i18n="jobs_reqs_h">证据要求</h3>
+  <table class="req-table" id="req-table">
+    <thead><tr>
+      <th>ID</th>
+      <th data-i18n="jobs_weight">权重</th>
+      <th></th>
+      <th data-i18n="jobs_criterion">判定标准</th>
+    </tr></thead>
+    <tbody>{"".join(reqs)}</tbody>
+  </table>
+</div>
+<footer data-i18n="jobs_browse_note">只看标准岗位，不必建档。</footer>
+"""
+
+
+def job_detail_body(job: dict) -> str:
+    req_rows = []
+    for r in job.get("evidence_requirements") or []:
+        accepted = "、".join(r.get("accepted") or [])
+        req_rows.append(
+            "<tr data-req-id=\"%s\"><td>%s</td><td class=\"w\">%s</td>"
+            "<td data-req-name>%s</td><td data-req-criterion>%s</td>"
+            "<td data-req-accepted>%s</td></tr>" % (
+                esc_attr(r["id"]), esc_attr(r["id"]), esc_attr(str(r["weight"])),
+                esc_attr(r["name"]), esc_attr(r["criterion"]), esc_attr(accepted),
+            )
+        )
+    methods = []
+    for m in job.get("assessment_methods") or []:
+        covers = ", ".join(m.get("covers") or [])
+        methods.append(f"<li><b data-method-name>{esc_attr(m['name'])}</b> · {esc_attr(covers)}</li>")
+    claims = job.get("claimed_companies") or {}
+    return f"""
+<div class="frame">
+  <div class="stagehead">
+    <h2 data-job-title>{esc_attr(job.get("title") or "")}</h2>
+    <span class="k"><a href="{href("/jobs")}" data-i18n="jobs_back">全部标准岗位</a></span>
+  </div>
+  <p class="note" data-job-family>{esc_attr(job.get("family") or "")}</p>
+  <p data-job-blurb>{esc_attr(job.get("blurb") or "")}</p>
+  <h3 data-i18n="jobs_levels">适用级别</h3>
+  <p data-job-levels>{esc_attr(job.get("levels") or "")}</p>
+  <h3 data-i18n="jobs_methods">常见的评估方式</h3>
+  <ul class="exam-reqs" id="job-methods">{"".join(methods)}</ul>
+  <h3 data-i18n="jobs_reqs_h">证据要求</h3>
+  <table class="req-table">
+    <thead><tr>
+      <th>ID</th>
+      <th data-i18n="jobs_weight">权重</th>
+      <th></th>
+      <th data-i18n="jobs_criterion">判定标准</th>
+      <th data-i18n="jobs_accepted">可接受证据</th>
+    </tr></thead>
+    <tbody>{"".join(req_rows)}</tbody>
+  </table>
+  <h3 data-i18n="jobs_claims_h">已认领此岗位的企业（认领不代表正在招聘）</h3>
+  <div class="claim-empty">
+    <p data-i18n="jobs_claims_empty">目前还没有企业认领，标准岗位仍然可以使用</p>
+  </div>
+</div>
+"""
+
+
+JOBS_JS = r"""
+(async function(){
+  const lang=(window.CS_lang||localStorage.getItem(CS_LANG_KEY)||CS_LANG_DEFAULT||'zh');
+  const id=(location.pathname.split('/').filter(Boolean).pop()||'');
+  const isDetail=id && id!=='jobs';
+  try{
+    const path=isDetail?'/api/v1/standard-jobs/'+encodeURIComponent(id)+'?lang='+lang:'/api/v1/standard-jobs?lang='+lang;
+    const r=await fetch(CS_BASE+path);
+    const data=await r.json();
+    if(!r.ok)return;
+    if(isDetail){
+      const t=document.querySelector('[data-job-title]');
+      if(t)t.textContent=data.title||t.textContent;
+      const b=document.querySelector('[data-job-blurb]');
+      if(b)b.textContent=data.blurb||b.textContent;
+      const f=document.querySelector('[data-job-family]');
+      if(f)f.textContent=data.family||f.textContent;
+      const l=document.querySelector('[data-job-levels]');
+      if(l)l.textContent=data.levels||l.textContent;
+      (data.evidence_requirements||[]).forEach(req=>{
+        const row=document.querySelector('tr[data-req-id="'+req.id+'"]');
+        if(!row)return;
+        const n=row.querySelector('[data-req-name]'); if(n)n.textContent=req.name;
+        const c=row.querySelector('[data-req-criterion]'); if(c)c.textContent=req.criterion;
+        const a=row.querySelector('[data-req-accepted]'); if(a)a.textContent=(req.accepted||[]).join(' · ');
+      });
+      const methods=$('#job-methods');
+      if(methods && data.assessment_methods){
+        methods.innerHTML=(data.assessment_methods||[]).map(m=>'<li><b>'+esc(m.name)+'</b> · '+esc((m.covers||[]).join(', '))+'</li>').join('');
+      }
+    }else{
+      (data.jobs||[]).forEach(job=>{
+        const a=document.querySelector('a[data-job-id="'+job.id+'"]');
+        if(!a)return;
+        const t=a.querySelector('[data-job-title]'); if(t)t.textContent=job.title;
+        const b=a.querySelector('[data-job-blurb]'); if(b)b.textContent=job.blurb;
+      });
+      (data.evidence_requirements||[]).forEach(req=>{
+        const row=document.querySelector('tr[data-req-id="'+req.id+'"]');
+        if(!row)return;
+        const n=row.querySelector('[data-req-name]'); if(n)n.textContent=req.name;
+        const c=row.querySelector('[data-req-criterion]'); if(c)c.textContent=req.criterion;
+      });
+    }
+  }catch(e){}
+})();
+"""
+
+
 # ---------------------------------------------------------------- workspace
 WORKSPACE_BODY = """
 <div class="frame">
@@ -920,7 +1086,7 @@ WORKSPACE_BODY = """
     </div>
     <p class="note" data-i18n="invite_ws_note" style="margin-top:8px">Redeem an invite code to add credits to this account.</p>
   </details>
-  <div class="job-strip" id="job-strip">
+  <div class="job-strip" id="job-strip" hidden>
     <div class="resume-compact" id="jd-compact" hidden>
       <span id="jd-compact-label" data-i18n="jd_compact">job description pasted</span>
       <span aria-hidden="true">&nbsp;·&nbsp;</span>
@@ -936,26 +1102,126 @@ WORKSPACE_BODY = """
       </div>
     </div>
   </div>
-  <div class="shapes">
-    <button type="button" data-tab="sniper" aria-selected="true">
+  <div class="powers" id="powers-bar">
+    <button class="line" type="button" id="power-revoke" data-i18n="setup_revoke">收回 agent 的读取权限</button>
+    <button class="line" type="button" id="power-log" data-i18n="setup_log">agent 做了什么</button>
+  </div>
+  <div class="shapes" id="shapes-main">
+    <button type="button" data-tab="setup" aria-selected="true">
       <span class="step">01</span>
+      <span><b data-i18n="tab_setup">唤醒 agent</b><small data-i18n="tab_setup_s">一次性设置码，确认授权</small></span></button>
+    <button type="button" data-tab="jobs" aria-selected="false">
+      <span class="step">02</span>
+      <span><b data-i18n="tab_jobs">标准岗位</b><small data-i18n="tab_jobs_s">平台定义，企业只能认领</small></span></button>
+    <button type="button" data-tab="archive" aria-selected="false">
+      <span class="step">03</span>
+      <span><b data-i18n="tab_archive">Archive</b><small data-i18n="tab_archive_s">v0.1 · evidence set, hand to your agent</small></span></button>
+    <button type="button" data-tab="gap" aria-selected="false">
+      <span class="step">04</span>
+      <span><b data-i18n="tab_gap">差距报告</b><small data-i18n="tab_gap_s">平台对照，不是 agent 另行评分</small></span></button>
+    <button type="button" data-tab="exam" aria-selected="false">
+      <span class="step">05</span>
+      <span><b data-i18n="tab_exam">Exam hall</b><small data-i18n="tab_exam_s">v0.1 · redeem a code, answer, credential draft</small></span></button>
+  </div>
+  <div class="shapes more" id="shapes-more">
+    <button type="button" data-tab="sniper" aria-selected="false">
+      <span class="step" data-i18n="tab_other">其他工具</span>
       <span><b data-i18n="tab_sniper">Resume sniper</b><small data-i18n="tab_sniper_s">3 credits · evaluation, gaps, revisions</small></span></button>
     <button type="button" data-tab="mock" aria-selected="false">
-      <span class="step">02</span>
+      <span class="step">—</span>
       <span><b data-i18n="tab_mock">Pressure round</b><small data-i18n="tab_mock_s">2 credits · mock interview of your agent</small></span></button>
     <button type="button" data-tab="sample" aria-selected="false">
-      <span class="step">03</span>
+      <span class="step">—</span>
       <span><b data-i18n="tab_sample">Timed sample</b><small data-i18n="tab_sample_s">3 + 5 credits · short task, completeness</small></span></button>
-    <button type="button" data-tab="exam" aria-selected="false">
-      <span class="step">04</span>
-      <span><b data-i18n="tab_exam">Exam hall</b><small data-i18n="tab_exam_s">v0.1 · redeem a code, answer, credential draft</small></span></button>
-    <button type="button" data-tab="archive" aria-selected="false">
-      <span class="step">05</span>
-      <span><b data-i18n="tab_archive">Archive</b><small data-i18n="tab_archive_s">v0.1 · evidence set, hand to your agent</small></span></button>
+  </div>
+
+  <div class="panel on" id="p-setup">
+    <div class="twocol">
+      <div>
+        <h3 data-i18n="setup_h">唤醒你的 agent</h3>
+        <p data-i18n="setup_p">复制下面这段，粘贴给你的 agent。这段码 30 分钟内有效，只能使用一次。连接成功后立即作废。过期或作废后，可一键重新生成。</p>
+        <p class="exam-status" id="setup-status"></p>
+        <div class="row" style="margin-top:14px">
+          <button class="big" type="button" id="setup-gen" data-i18n="setup_gen">生成设置码</button>
+          <button class="line" type="button" id="setup-copy" hidden data-i18n="setup_copy">复制设置码</button>
+        </div>
+        <div class="snippet-box" id="setup-snippet-box" hidden>
+          <pre class="quote contract" id="setup-snippet"></pre>
+        </div>
+        <p class="note bad" id="setup-error" style="margin-top:12px" hidden></p>
+        <div id="setup-scope" hidden>
+          <h3 style="margin-top:22px" data-i18n="setup_scope_h">请确认 agent 可以读取的范围</h3>
+          <p class="note" id="setup-intro"></p>
+          <div class="scope-list" id="setup-scopes"></div>
+          <div class="row" style="margin-top:14px">
+            <button class="big" type="button" id="setup-authorize" data-i18n="setup_scope_confirm">确认授权</button>
+          </div>
+        </div>
+        <details class="exam-fold" id="setup-hosted-fold" style="margin-top:18px">
+          <summary data-i18n="setup_hosted_h">你也可以改用平台托管的 agent。它将基于已保存的档案运行，并在凭证上标明接入方式。只有你确认后才会启用。</summary>
+          <p class="note" data-i18n="setup_hosted_note">托管运行尚未在本轮开放。确认只记录你的选择，不会暗中替换正在连接的 agent。</p>
+          <div class="row" style="margin-top:14px">
+            <button class="line" type="button" id="setup-hosted-yes" data-i18n="setup_hosted_yes">使用平台托管的 agent</button>
+            <button class="line" type="button" id="setup-hosted-no" data-i18n="setup_hosted_no">继续使用我自己的 agent</button>
+          </div>
+        </details>
+      </div>
+      <div>
+        <div id="setup-empty">
+          <p class="note" data-i18n="setup_empty">还没有设置码。生成一枚，粘贴给你的 agent。</p>
+        </div>
+        <div id="setup-log-box" hidden>
+          <h3 data-i18n="setup_log">agent 做了什么</h3>
+          <div class="qa" id="setup-events"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel" id="p-jobs">
+    <div class="twocol">
+      <div>
+        <h3 data-i18n="jobs_h">标准岗位</h3>
+        <p data-i18n="jobs_lead">选择一个标准岗位。标准岗位由平台统一定义，企业只能认领，不能修改要求。</p>
+        <p class="note" data-i18n="jobs_choose_note">选择权在你。推荐只说明依据和缺口。</p>
+        <p class="exam-status" id="jobs-recommend" hidden></p>
+        <div class="job-list" id="ws-job-list"></div>
+      </div>
+      <div>
+        <p class="exam-status" id="jobs-selected"></p>
+        <div id="ws-job-detail"></div>
+        <div class="claim-empty">
+          <p data-i18n="jobs_claims_h">已认领此岗位的企业（认领不代表正在招聘）</p>
+          <p data-i18n="jobs_claims_empty">目前还没有企业认领，标准岗位仍然可以使用</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel" id="p-gap">
+    <div class="twocol">
+      <div>
+        <h3 data-i18n="gap_h">差距报告</h3>
+        <p data-i18n="gap_p">按标准岗位的 8 项证据要求，平台对照结果如下（有证据 / 弱证据 / 缺口）。</p>
+        <p class="note" data-i18n="gap_source">这些状态来自平台对照，不是我另行评分。</p>
+        <p class="exam-status" id="gap-speech"></p>
+        <div id="gap-items"></div>
+      </div>
+      <div>
+        <h3 data-i18n="gap_plan_h">建议的练习顺序</h3>
+        <div id="gap-plan"></div>
+        <div class="row" style="margin-top:14px" id="gap-plan-acts" hidden>
+          <button class="big" type="button" id="gap-accept" data-i18n="gap_accept">接受</button>
+          <button class="line" type="button" id="gap-adjust" data-i18n="gap_adjust">调整</button>
+          <button class="line" type="button" id="gap-reject" data-i18n="gap_reject">拒绝</button>
+        </div>
+        <p class="note" id="gap-plan-note" style="margin-top:12px"></p>
+      </div>
+    </div>
   </div>
 
   <!-- sniper: left input, right payoff -->
-  <div class="panel on" id="p-sniper">
+  <div class="panel" id="p-sniper">
     <div class="twocol">
       <div>
         <h3 data-i18n="sniper_h">Evaluate and improve</h3>
@@ -1213,6 +1479,19 @@ WORKSPACE_BODY = """
           <ul class="exam-reqs" id="arch-errors"></ul>
           <p class="exam-status" id="arch-warnings-h" style="margin-top:16px" hidden></p>
           <ul class="exam-reqs" id="arch-warnings"></ul>
+          <p class="note" id="arch-fix" style="margin-top:16px" hidden></p>
+          <p data-i18n="arch_propose" style="margin-top:16px">以下是 agent 从材料中提取的内容。核对由平台校验器执行。</p>
+          <p class="note" data-i18n="arch_hidden_note">隐藏的内容不会出现在公开凭证中，仍可用于不签发公开凭证的练习；练习记录会标注「来自隐藏条目」。若这一场将生成公开凭证，隐藏条目不计入分数，也不出现在公开页。</p>
+          <div class="entry-list" id="arch-entries"></div>
+          <div id="arch-edit-box" hidden style="margin-top:16px">
+            <p class="note" data-i18n="arch_edit_hint">修改后的文字必须能在摘录中找到对应内容</p>
+            <textarea class="mono" id="arch-edit-text" rows="4"></textarea>
+            <div class="row" style="margin-top:10px">
+              <button class="big" type="button" id="arch-edit-save" data-i18n="arch_edit_save">确认修改</button>
+              <button class="line" type="button" id="arch-edit-demote" data-i18n="arch_edit_demote">改为仅自我声明</button>
+              <button class="line" type="button" id="arch-edit-cancel" data-i18n="arch_edit_cancel">取消</button>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -1617,13 +1896,26 @@ $('#save-resume').onclick=async()=>{
   }catch(e){}
 })();
 
+function showJobStrip(on){
+  const strip=$('#job-strip');
+  if(strip)strip.hidden=!on;
+}
+function selectTab(name){
+  const b=document.querySelector('.shapes button[data-tab="'+name+'"]');
+  if(b)b.click();
+}
 $$('.shapes button').forEach(b=>b.onclick=()=>{
   $$('.shapes button').forEach(x=>x.setAttribute('aria-selected','false'));
   b.setAttribute('aria-selected','true');
   $$('.panel').forEach(p=>p.classList.remove('on'));
-  $('#p-'+b.dataset.tab).classList.add('on');
+  const panel=$('#p-'+b.dataset.tab);
+  if(panel)panel.classList.add('on');
+  showJobStrip(['sniper','mock','sample'].indexOf(b.dataset.tab)>=0);
   if(window.CS_onExamTab)try{window.CS_onExamTab(b.dataset.tab==='exam');}catch(e){}
   if(b.dataset.tab==='archive'&&window.CS_onArchiveTab)try{window.CS_onArchiveTab();}catch(e){}
+  if(b.dataset.tab==='setup'&&window.CS_onSetupTab)try{window.CS_onSetupTab();}catch(e){}
+  if(b.dataset.tab==='jobs'&&window.CS_onJobsTab)try{window.CS_onJobsTab();}catch(e){}
+  if(b.dataset.tab==='gap'&&window.CS_onGapTab)try{window.CS_onGapTab();}catch(e){}
 });
 function openAgentConnect(){
   const tab=document.querySelector('.shapes button[data-tab="sample"]');
@@ -1632,6 +1924,10 @@ function openAgentConnect(){
   if(btn){btn.scrollIntoView({block:'nearest'});btn.focus();}
 }
 if(new URLSearchParams(location.search).get('connect')==='1')openAgentConnect();
+if(new URLSearchParams(location.search).get('setup')==='1'){
+  const tab=document.querySelector('.shapes button[data-tab="setup"]');
+  if(tab)tab.click();
+}
 
 function needJd(){ if(!$('#ws-jd').value.trim()){toast(t('toast_need_jd'));return false;} return true; }
 
@@ -2304,6 +2600,7 @@ function renderArchSummary(j){
   if(wh){wh.hidden=!warnings.length;if(warnings.length)setT(wh,'arch_warnings_h');}
   if(wl)wl.innerHTML=warnings.map(e=>'<li>'+esc(archErrText(e))+'</li>').join('');
   if(has&&result){if(empty)empty.hidden=true;result.hidden=false;}
+  renderArchEntries(j);
 }
 async function loadArchSummary(){
   try{
@@ -2359,6 +2656,290 @@ if(archUpload)archUpload.onclick=async()=>{
   }catch(e){toast(e.message);}
   finally{archUpload.disabled=false;}
 };
+
+let setupState=null, editEntryId=null, gapState=null;
+
+async function seekerApi(method,path,body){
+  return archApi(method,path,body);
+}
+
+function renderSetup(j){
+  setupState=j;
+  const st=$('#setup-status');
+  if(st)st.textContent=(j.status_label||'')+(j.agent_name?(' · '+j.agent_name):'');
+  const err=$('#setup-error');
+  const msg=j.error_message||j.last_error||'';
+  if(err){err.hidden=!msg;err.textContent=msg;}
+  const box=$('#setup-snippet-box'), pre=$('#setup-snippet'), copy=$('#setup-copy'), gen=$('#setup-gen');
+  if(j.packet){
+    if(pre)pre.textContent=j.packet;
+    if(box)box.hidden=false;
+    if(copy)copy.hidden=false;
+    if(gen)setT(gen,'setup_regen');
+  }else{
+    if(box)box.hidden=true;
+    if(copy)copy.hidden=true;
+    if(gen)setT(gen,'setup_gen');
+  }
+  const scope=$('#setup-scope'), list=$('#setup-scopes'), intro=$('#setup-intro');
+  if(scope)scope.hidden=!j.connected;
+  if(intro)intro.textContent=j.intro||'';
+  if(list){
+    const granted=j.granted||[];
+    list.innerHTML=(j.scopes||[]).map(s=>{
+      const on=granted.length?granted.indexOf(s.id)>=0:true;
+      return '<label><input type="checkbox" data-scope="'+esc(s.id)+'"'+(on?' checked':'')+'>'+esc(s.label)+'</label>';
+    }).join('');
+  }
+}
+
+async function loadSetup(forceIssue){
+  try{
+    let j=await seekerApi('GET','/setup');
+    if(forceIssue && !j.setup_code && !j.connected){
+      j=await seekerApi('POST','/setup/codes',{});
+    }
+    renderSetup(j);
+    return j;
+  }catch(e){if(e.status!==401)toast(e.message);return null;}
+}
+const setupWant=new URLSearchParams(location.search).get('setup')==='1';
+window.CS_onSetupTab=function(){loadSetup(setupWant);};
+
+const setupGen=$('#setup-gen');
+if(setupGen)setupGen.onclick=async()=>{
+  try{
+    setupGen.disabled=true;
+    const j=await seekerApi('POST','/setup/codes',{});
+    renderSetup(j);
+  }catch(e){toast(e.message);}
+  finally{setupGen.disabled=false;}
+};
+const setupCopy=$('#setup-copy');
+if(setupCopy)setupCopy.onclick=async()=>{
+  const text=($('#setup-snippet')&&$('#setup-snippet').textContent)||'';
+  if(!text)return;
+  try{await navigator.clipboard.writeText(text);toast(t('setup_copied'));}
+  catch(e){toast(text);}
+};
+const setupAuth=$('#setup-authorize');
+if(setupAuth)setupAuth.onclick=async()=>{
+  const granted=[...document.querySelectorAll('#setup-scopes input[type=checkbox]:checked')].map(i=>i.getAttribute('data-scope'));
+  try{
+    const j=await seekerApi('POST','/setup/authorize',{granted:granted});
+    toast(j.status_label||t('setup_scope_confirm'));
+    loadSetup(false);
+  }catch(e){toast(e.message);}
+};
+async function loadEvents(){
+  const box=$('#setup-log-box'), el=$('#setup-events');
+  try{
+    const j=await seekerApi('GET','/setup/events');
+    if(box)box.hidden=false;
+    if(el)el.innerHTML=(j.events||[]).map(ev=>'<div><b class="mono">'+esc(ev.created_at||'')+' · '+esc(ev.kind||'')+'</b><p class="note">'+esc(JSON.stringify(ev.payload||{}))+'</p></div>').join('')||'';
+  }catch(e){toast(e.message);}
+}
+const powerLog=$('#power-log');
+if(powerLog)powerLog.onclick=()=>{selectTab('setup');loadEvents();};
+const powerRevoke=$('#power-revoke');
+if(powerRevoke)powerRevoke.onclick=async()=>{
+  try{
+    const j=await seekerApi('POST','/setup/revoke',{});
+    toast(j.message||t('setup_revoke'));
+    loadSetup(false);
+    loadEvents();
+  }catch(e){toast(e.message);}
+};
+const hostedYes=$('#setup-hosted-yes');
+if(hostedYes)hostedYes.onclick=async()=>{
+  try{const j=await seekerApi('POST','/setup/hosted',{confirm:true});toast(j.message||t('setup_hosted_yes'));}
+  catch(e){toast(e.message);}
+};
+const hostedNo=$('#setup-hosted-no');
+if(hostedNo)hostedNo.onclick=async()=>{
+  try{const j=await seekerApi('POST','/setup/hosted',{confirm:false});toast(t('setup_hosted_no'));}
+  catch(e){toast(e.message);}
+};
+
+function levelLabel(level){
+  if(level==='verified')return '可核验';
+  if(level==='source_linked')return '有来源但不公开';
+  if(level==='self_declared')return t('arch_self_declared');
+  return level||'';
+}
+function renderArchEntries(j){
+  const box=$('#arch-entries');
+  if(!box)return;
+  const entries=j.entries||[];
+  box.innerHTML=entries.map(e=>{
+    const hidden=e.hidden||e.decision==='hide';
+    const note=e.decision_note?('<p class="note">'+esc(e.decision_note)+'</p>'):'';
+    const errs=(e.errors||[]).map(x=>'<p class="note bad">'+esc(archErrText(x))+'</p>').join('');
+    return '<div class="entry-card" data-eid="'+esc(e.id)+'">'
+      +'<p class="meta">'+esc(e.id)+' · '+esc(levelLabel(e.level))
+      +(hidden?(' · '+t('arch_from_hidden')):'')
+      +(e.demoted?(' · '+t('arch_self_declared')):'')
+      +(e.decision&&e.decision!=='pending'?(' · '+esc(e.decision)):'')
+      +'</p>'
+      +'<p>'+esc(e.text||'')+'</p>'
+      +(e.excerpt?('<p class="excerpt">'+esc(e.excerpt)+'</p>'):'')
+      +errs+note
+      +'<div class="entry-acts">'
+      +'<button class="line" type="button" data-act="keep" data-i18n="arch_keep">'+t('arch_keep')+'</button>'
+      +'<button class="line" type="button" data-act="edit" data-i18n="arch_edit">'+t('arch_edit')+'</button>'
+      +'<button class="line" type="button" data-act="hide" data-i18n="arch_hide">'+t('arch_hide')+'</button>'
+      +'</div></div>';
+  }).join('');
+  const fix=$('#arch-fix');
+  if(fix){
+    const fs=j.fix_summary;
+    if(fs && (fs.failed_before||fs.fixed)){
+      fix.hidden=false;
+      setT(fix,'arch_fix_summary',{n:fs.failed_after!=null?fs.failed_after:fs.failed_before||0,m:fs.fixed||0});
+    }else{fix.hidden=true;}
+  }
+}
+const archEntries=$('#arch-entries');
+if(archEntries)archEntries.addEventListener('click',async ev=>{
+  const btn=ev.target.closest('button[data-act]');
+  if(!btn)return;
+  const card=btn.closest('.entry-card');
+  const eid=card&&card.getAttribute('data-eid');
+  const act=btn.getAttribute('data-act');
+  if(!eid)return;
+  if(act==='edit'){
+    editEntryId=eid;
+    const text=(card.querySelector('p:not(.meta):not(.excerpt):not(.note)')||{}).textContent||'';
+    const box=$('#arch-edit-box'), ta=$('#arch-edit-text');
+    if(ta)ta.value=text;
+    if(box)box.hidden=false;
+    return;
+  }
+  try{
+    const j=await seekerApi('POST','/archives/entries',{decisions:[{id:eid,action:act}]});
+    renderArchSummary(j);
+    if((j.demoted_ids||[]).indexOf(eid)>=0)toast(t('arch_demoted'));
+  }catch(e){toast(e.message);}
+});
+async function submitEdit(demote){
+  if(!editEntryId)return;
+  const text=(($('#arch-edit-text')&&$('#arch-edit-text').value)||'').trim();
+  try{
+    const body={id:editEntryId,action:'edit',text:text};
+    if(demote)body.confirm_self_declared=true;
+    const j=await seekerApi('POST','/archives/entries',{decisions:[body]});
+    renderArchSummary(j);
+    const box=$('#arch-edit-box'); if(box)box.hidden=true;
+    editEntryId=null;
+    if((j.demoted_ids||[]).length)toast(t('arch_demoted'));
+  }catch(e){
+    if(e.status===409){
+      toast(t('arch_edit_hint'));
+      return;
+    }
+    toast(e.message);
+  }
+}
+const editSave=$('#arch-edit-save');
+if(editSave)editSave.onclick=()=>submitEdit(false);
+const editDemote=$('#arch-edit-demote');
+if(editDemote)editDemote.onclick=()=>submitEdit(true);
+const editCancel=$('#arch-edit-cancel');
+if(editCancel)editCancel.onclick=()=>{editEntryId=null;const b=$('#arch-edit-box');if(b)b.hidden=true;};
+
+async function loadJobs(){
+  const lang=window.CS_lang||localStorage.getItem(CS_LANG_KEY)||'zh';
+  try{
+    const data=await seekerApi('GET','/standard-jobs?lang='+lang);
+    const state=await seekerApi('GET','/seeker/state');
+    const list=$('#ws-job-list');
+    const selected=(state.setup&&state.setup.selected_job_id)||'';
+    if(list){
+      list.innerHTML=(data.jobs||[]).map(job=>'<a href="#" data-job-id="'+esc(job.id)+'"><b>'+esc(job.title)+'</b><span>'+esc(job.blurb||'')+'</span></a>').join('');
+    }
+    const rec=state.recommendation||state.gap_report&&state.gap_report.recommendation;
+    const recEl=$('#jobs-recommend');
+    if(recEl){
+      if(rec){
+        const gaps=((state.gap_report&&state.gap_report.items)||[]).filter(it=>it.state==='缺口').map(it=>it.id+' '+it.name).join('、')||'—';
+        recEl.hidden=false;
+        recEl.textContent=t('jobs_recommend',{title:rec.title,reason:rec.reason||'',gaps:gaps});
+      }else recEl.hidden=true;
+    }
+    const sel=$('#jobs-selected');
+    if(sel&&selected){
+      const job=(data.jobs||[]).find(j=>j.id===selected);
+      setT(sel,'jobs_selected',{title:job?job.title:selected});
+    }
+  }catch(e){if(e.status!==401)toast(e.message);}
+}
+window.CS_onJobsTab=function(){loadJobs();};
+const wsJobList=$('#ws-job-list');
+if(wsJobList)wsJobList.addEventListener('click',async ev=>{
+  ev.preventDefault();
+  const a=ev.target.closest('a[data-job-id]');
+  if(!a)return;
+  try{
+    const j=await seekerApi('POST','/standard-jobs/select',{job_id:a.getAttribute('data-job-id')});
+    toast(t('jobs_selected',{title:(j.job&&j.job.title)||''}));
+    loadJobs();
+  }catch(e){toast(e.message);}
+});
+
+function stateClass(st){
+  if(st==='有证据')return 'st-has';
+  if(st==='弱证据')return 'st-weak';
+  return 'st-gap';
+}
+function renderGap(j){
+  gapState=j;
+  const speech=$('#gap-speech');
+  if(speech)speech.textContent=j&&j.agent_speech||t('gap_need_archive');
+  const box=$('#gap-items');
+  if(box){
+    box.innerHTML=((j&&j.items)||[]).map(it=>{
+      const supports=(it.supports||[]).map(s=>'<p class="note">'+(s.from_hidden?('<b>'+t('arch_from_hidden')+'</b> · '):'')+'<b>'+esc(s.evidence_id||'')+'</b> '+esc(s.excerpt||s.text||s.claim_text||'')+'</p>').join('');
+      const un=(it.unsupported||[]).map(u=>'<p class="note">'+esc(u)+'</p>').join('');
+      const sug=it.suggestion?('<p>'+esc(it.suggestion)+'</p>'):'';
+      return '<details class="gap-item"><summary><span>'+esc(it.id)+' · '+esc(it.name)+' · '+esc(String(it.weight))+'</span><span class="'+stateClass(it.state)+'">'+esc(it.state)+'</span></summary><p class="note">'+esc(it.criterion||'')+'</p>'+supports+un+sug+'</details>';
+    }).join('')||('<p class="note">'+t('gap_need_archive')+'</p>');
+  }
+  const planBox=$('#gap-plan'), acts=$('#gap-plan-acts');
+  const plan=j&&j.plan;
+  if(planBox){
+    planBox.innerHTML=plan&&plan.items&&plan.items.length
+      ?(plan.items.map(s=>'<label class="note"><input type="checkbox" data-plan-id="'+esc(s.id)+'" checked> '+esc(String(s.order))+'. '+esc(s.id)+' '+esc(s.name)+' — '+esc(s.suggestion||'')+'</label>').join('<br>')+'<p class="note" style="margin-top:10px">'+esc(plan.speech||'')+'</p>')
+      :'';
+  }
+  if(acts)acts.hidden=!(plan&&plan.items&&plan.items.length);
+  const note=$('#gap-plan-note');
+  if(note&&j&&j.plan_decision)setT(note,'gap_plan_saved');
+}
+async function loadGap(){
+  try{
+    const j=await seekerApi('GET','/gap-report');
+    if(!j.items){renderGap(null);return;}
+    renderGap(j);
+  }catch(e){
+    renderGap(null);
+    if(e.status!==401)toast(e.message);
+  }
+}
+window.CS_onGapTab=function(){loadGap();};
+async function sendPlan(decision){
+  const ids=[...document.querySelectorAll('#gap-plan input[data-plan-id]:checked')].map(i=>i.getAttribute('data-plan-id'));
+  try{
+    const j=await seekerApi('POST','/gap-report/plan',{decision:decision,include_ids:ids});
+    toast(t('gap_plan_saved'));
+    if(j.plan) {
+      if(gapState){gapState.plan=j.plan;gapState.plan_decision=j.decision;renderGap(gapState);}
+    }
+  }catch(e){toast(e.message);}
+}
+const gapAccept=$('#gap-accept'); if(gapAccept)gapAccept.onclick=()=>sendPlan('accept');
+const gapAdjust=$('#gap-adjust'); if(gapAdjust)gapAdjust.onclick=()=>sendPlan('adjust');
+const gapReject=$('#gap-reject'); if(gapReject)gapReject.onclick=()=>sendPlan('reject');
+
 """
 
 

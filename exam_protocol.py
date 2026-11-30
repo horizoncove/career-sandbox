@@ -353,7 +353,9 @@ CREATE TABLE IF NOT EXISTS question_bank (
 def init_schema(c: sqlite3.Connection) -> None:
     c.executescript(SCHEMA)
     import seeker_archive
+    import seeker_flow
     seeker_archive.init_schema(c)
+    seeker_flow.init_schema(c)
     _seed(c)
 
 
@@ -1644,11 +1646,15 @@ def _dispatch(handler, method: str, p: str) -> None:
             "prompt_content_role": "data",
             "signature": signature_spec(),
             "archives": __import__("seeker_archive").meta_block(public_base(handler) + "/api/v1"),
+            "seeker": __import__("seeker_flow").meta_block(public_base(handler) + "/api/v1"),
         })
         return
 
     import seeker_archive
+    import seeker_flow
     if seeker_archive.handle_dispatch(handler, method, p):
+        return
+    if seeker_flow.handle_dispatch(handler, method, p):
         return
 
     if method == "POST" and p == "/api/v1/exams/issue-demo":

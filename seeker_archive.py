@@ -143,6 +143,12 @@ CREATE INDEX IF NOT EXISTS idx_seeker_archive_entries_arch
 """
 
 
+def _add_column(c: sqlite3.Connection, table: str, name: str, decl: str) -> None:
+    cols = [r["name"] for r in c.execute("PRAGMA table_info(%s)" % table)]
+    if name not in cols:
+        c.execute("ALTER TABLE %s ADD COLUMN %s %s" % (table, name, decl))
+
+
 def init_schema(c: sqlite3.Connection) -> None:
     c.executescript(SCHEMA)
     cols = [r["name"] for r in c.execute("PRAGMA table_info(exam_archive_items)")]
@@ -152,6 +158,14 @@ def init_schema(c: sqlite3.Connection) -> None:
         )
     if "level" not in cols:
         c.execute("ALTER TABLE exam_archive_items ADD COLUMN level TEXT")
+    _add_column(c, "seeker_archive_entries", "decision", "TEXT NOT NULL DEFAULT 'pending'")
+    _add_column(c, "seeker_archive_entries", "hidden", "INTEGER NOT NULL DEFAULT 0")
+    _add_column(c, "seeker_archive_entries", "original_text", "TEXT")
+    _add_column(c, "seeker_archive_entries", "demoted", "INTEGER NOT NULL DEFAULT 0")
+    _add_column(c, "seeker_archive_entries", "decision_note", "TEXT")
+    _add_column(c, "seeker_archive_entries", "counts_for_public", "INTEGER NOT NULL DEFAULT 1")
+    _add_column(c, "seeker_archives", "fix_summary_json", "TEXT")
+    _add_column(c, "seeker_archives", "confirmed_at", "TEXT")
 
 
 def _json(obj) -> str:
@@ -282,7 +296,18 @@ def store_archive(c: sqlite3.Connection, user_id: int, obj: dict, result: dict) 
             )
         except sqlite3.IntegrityError:
             continue
-    return summary_from_result(archive_id, obj, result, stored=True, stored_at=now)
+    summary = summary_from_result(archive_id, obj, result, stored=True, stored_at=now)
+    prev = c.execute(
+        "SELECT * FROM seeker_archives WHERE user_id=? AND id!=? "
+        "ORDER BY updated_at DESC, created_at DESC LIMIT 1",
+        (user_id, archive_id),
+    ).fetchone()
+    fix = fix_summary(prev, obj, result) if prev else None
+    if fix:
+        c.execute("UPDATE seeker_archives SET fix_summary_json=? WHERE id=?",
+                  (_json(fix), archive_id))
+        summary["fix_summary"] = fix
+    return summary
 
 
 def current_archive(c: sqlite3.Connection, user_id: int) -> dict:
@@ -310,6 +335,7 @@ def current_archive(c: sqlite3.Connection, user_id: int) -> dict:
     obj = ep.json_loads(row["payload"], {})
     result = ep.json_loads(row["validation_json"], {})
     out = summary_from_result(row["id"], obj, result, stored=True, stored_at=row["updated_at"])
+    out.update(archive_detail(c, row, obj, result))
     return out
 
 
@@ -327,7 +353,8 @@ def evidence_level_counts(c: sqlite3.Connection, archive_id: str) -> dict | None
         counts = {k: 0 for k in LEVELS}
         for row in c.execute(
             "SELECT level, COUNT(*) AS n FROM seeker_archive_entries "
-            "WHERE archive_id=? AND usable=1 GROUP BY level",
+            "WHERE archive_id=? AND usable=1 AND IFNULL(hidden,0)=0 "
+            "AND IFNULL(counts_for_public,1)=1 GROUP BY level",
             (archive_id,),
         ):
             if row["level"] in counts:
@@ -352,12 +379,15 @@ def evidence_level_counts(c: sqlite3.Connection, archive_id: str) -> dict | None
     return counts
 
 
-def search_seeker_entries(c: sqlite3.Connection, archive_id: str, query: str, limit: int) -> list[dict]:
-    rows = c.execute(
-        "SELECT evidence_id,type,excerpt,source,level FROM seeker_archive_entries "
-        "WHERE archive_id=? AND usable=1",
-        (archive_id,),
-    ).fetchall()
+def search_seeker_entries(c: sqlite3.Connection, archive_id: str, query: str, limit: int,
+                          include_hidden: bool = False) -> list[dict]:
+    sql = (
+        "SELECT evidence_id,type,excerpt,source,level,IFNULL(hidden,0) AS hidden "
+        "FROM seeker_archive_entries WHERE archive_id=? AND usable=1"
+    )
+    if not include_hidden:
+        sql += " AND IFNULL(hidden,0)=0"
+    rows = c.execute(sql, (archive_id,)).fetchall()
     tokens = [t for t in re.split(r"\s+", (query or "").strip()) if t]
     if not tokens:
         return []
@@ -372,21 +402,30 @@ def search_seeker_entries(c: sqlite3.Connection, archive_id: str, query: str, li
         snippet = row["excerpt"] or ""
         if len(snippet) > ep.SNIPPET_MAX:
             snippet = snippet[:ep.SNIPPET_MAX]
-        scored.append((hits, {
+        hidden = bool(row["hidden"]) if "hidden" in row.keys() else False
+        item = {
             "evidence_id": row["evidence_id"],
             "type": row["type"],
             "snippet": snippet,
             "source": row["source"],
             "verified": (row["level"] == "verified"),
             "level": row["level"],
-        }))
+            "hidden": hidden,
+        }
+        if hidden:
+            item["from_hidden"] = True
+            item["hidden_label"] = "来自隐藏条目"
+        scored.append((hits, item))
     scored.sort(key=lambda x: -x[0])
     return [s[1] for s in scored[:limit]]
 
 
 def handle_dispatch(handler, method: str, p: str) -> bool:
     """Handle /api/v1/archives* workspace-session routes. True if consumed."""
-    if p not in ("/api/v1/archives", "/api/v1/archives/", "/api/v1/archives/validate"):
+    if p not in (
+        "/api/v1/archives", "/api/v1/archives/", "/api/v1/archives/validate",
+        "/api/v1/archives/entries",
+    ):
         return False
     import app
     raw = b""
@@ -413,11 +452,314 @@ def handle_dispatch(handler, method: str, p: str) -> bool:
             result = validate_payload(obj)
             # Store even when there are errors; only usable entries are searchable.
             out = store_archive(c, int(me["id"]), obj, result)
+        elif method == "POST" and p == "/api/v1/archives/entries":
+            out = apply_decisions(c, int(me["id"]), body)
         else:
             raise ep.ExamError("ANSWER_INVALID", "未知端点", http=404)
     # Send after the transaction commits so a follow-up GET can see the row.
     ep._send_exam_json(handler, out)
     return True
+
+
+
+
+def text_supported_by_excerpt(text: str, excerpt: str) -> bool:
+    """True if edited text is still supportable by the excerpt (rule 六.6)."""
+    text = (text or "").strip()
+    excerpt = excerpt or ""
+    if not text:
+        return True
+    if not excerpt.strip():
+        return False
+    for _raw, q in av.extract_quantities(text):
+        if not av.quantity_in(q, [excerpt]):
+            return False
+    def compact(s: str) -> str:
+        return re.sub(r"\s+", "", s)
+    if compact(text) in compact(excerpt):
+        return True
+    tokens = re.findall(r"[A-Za-z]{2,}|\d+|[一-龥々]{2,}", text)
+    if not tokens:
+        return True
+    hits = 0
+    low_ex = excerpt.lower()
+    for tok in tokens:
+        if tok.lower() in low_ex or tok in excerpt:
+            hits += 1
+    return hits >= max(1, int((len(tokens) * 4 + 4) / 5))
+
+
+def decisions_map(c: sqlite3.Connection, archive_id: str) -> dict:
+    out = {}
+    if not archive_id:
+        return out
+    for row in c.execute(
+        "SELECT evidence_id,decision,hidden,demoted,original_text,decision_note,"
+        "counts_for_public,usable,text,level,excerpt,source,type "
+        "FROM seeker_archive_entries WHERE archive_id=?",
+        (archive_id,),
+    ):
+        out[row["evidence_id"]] = {
+            "decision": row["decision"] or "pending",
+            "hidden": bool(row["hidden"]),
+            "demoted": bool(row["demoted"]),
+            "original_text": row["original_text"],
+            "decision_note": row["decision_note"],
+            "counts_for_public": int(row["counts_for_public"] if row["counts_for_public"] is not None else 1),
+            "usable": bool(row["usable"]),
+            "text": row["text"],
+            "level": row["level"],
+            "excerpt": row["excerpt"],
+            "source": row["source"],
+            "type": row["type"],
+        }
+    return out
+
+
+def archive_detail(c: sqlite3.Connection, row, obj: dict, result: dict) -> dict:
+    amap = decisions_map(c, row["id"])
+    entries = []
+    for entry in obj.get("entries") or []:
+        if not isinstance(entry, dict):
+            continue
+        eid = str(entry.get("id") or "").strip()
+        meta = amap.get(eid) or {}
+        item = {
+            "id": eid,
+            "type": entry.get("type") or meta.get("type"),
+            "text": meta.get("text") if meta.get("text") is not None else entry.get("text"),
+            "level": meta.get("level") or entry.get("level"),
+            "source": entry.get("source") if entry.get("source") is not None else meta.get("source"),
+            "excerpt": entry.get("excerpt") or meta.get("excerpt") or "",
+            "usable": bool(meta.get("usable")) if "usable" in meta else eid in (result.get("usable_entry_ids") or []),
+            "decision": meta.get("decision") or "pending",
+            "hidden": bool(meta.get("hidden")),
+            "demoted": bool(meta.get("demoted")),
+            "original_text": meta.get("original_text"),
+            "decision_note": meta.get("decision_note"),
+            "counts_for_public": meta.get("counts_for_public", 0 if meta.get("hidden") else 1),
+            "errors": [],
+        }
+        if item["hidden"]:
+            item["hidden_label"] = "来自隐藏条目"
+        entries.append(item)
+    # Attach per-entry errors from validation.
+    for err in result.get("errors") or []:
+        m = re.match(r"entries\[(\d+)\]", _error_text(err))
+        if not m:
+            continue
+        try:
+            idx = int(m.group(1))
+            entries[idx]["errors"].append(_error_text(err))
+        except Exception:
+            continue
+    fix = None
+    if row["fix_summary_json"] if "fix_summary_json" in row.keys() else None:
+        fix = ep.json_loads(row["fix_summary_json"], None)
+    return {
+        "entries": entries,
+        "claims": obj.get("claims") or [],
+        "unsupported": obj.get("unsupported") or [],
+        "fix_summary": fix,
+        "payload": obj,
+    }
+
+
+def load_confirmed_archive(c: sqlite3.Connection, user_id: int) -> tuple[dict | None, dict]:
+    """Return (payload, decisions_map) for the latest seeker archive, or (None, {})."""
+    row = c.execute(
+        "SELECT * FROM seeker_archives WHERE user_id=? ORDER BY updated_at DESC, created_at DESC LIMIT 1",
+        (user_id,),
+    ).fetchone()
+    if not row:
+        return None, {}
+    obj = ep.json_loads(row["payload"], {})
+    amap = decisions_map(c, row["id"])
+    # Overlay decision fields onto entries so gap_report can read them.
+    entries = []
+    for entry in obj.get("entries") or []:
+        if not isinstance(entry, dict):
+            continue
+        item = dict(entry)
+        eid = str(item.get("id") or "").strip()
+        if eid in amap:
+            item.update({
+                "decision": amap[eid]["decision"],
+                "hidden": amap[eid]["hidden"],
+                "demoted": amap[eid]["demoted"],
+                "usable": amap[eid]["usable"],
+                "text": amap[eid]["text"] if amap[eid]["text"] is not None else item.get("text"),
+                "level": amap[eid]["level"] or item.get("level"),
+            })
+        entries.append(item)
+    obj = dict(obj)
+    obj["entries"] = entries
+    obj["_archive_id"] = row["id"]
+    return obj, amap
+
+
+def fix_summary(prev_row, new_obj: dict, new_result: dict) -> dict:
+    prev_obj = ep.json_loads(prev_row["payload"], {}) if prev_row else {}
+    prev_res = ep.json_loads(prev_row["validation_json"], {}) if prev_row else {}
+    prev_failed = set(prev_res.get("failed_entry_ids") or [])
+    new_failed = set(new_result.get("failed_entry_ids") or [])
+    new_usable = set(new_result.get("usable_entry_ids") or [])
+    prev_texts = {
+        str(e.get("id") or ""): (e.get("text"), e.get("excerpt"), e.get("level"))
+        for e in (prev_obj.get("entries") or []) if isinstance(e, dict)
+    }
+    changes = []
+    fixed = 0
+    for entry in new_obj.get("entries") or []:
+        if not isinstance(entry, dict):
+            continue
+        eid = str(entry.get("id") or "").strip()
+        if not eid:
+            continue
+        if eid in prev_failed and eid in new_usable:
+            fixed += 1
+            old = prev_texts.get(eid)
+            changes.append({
+                "id": eid,
+                "action": "fixed",
+                "before_text": old[0] if old else None,
+                "after_text": entry.get("text"),
+                "note": "已按平台校验报错修正",
+            })
+        elif eid in prev_texts:
+            old = prev_texts[eid]
+            if (entry.get("text"), entry.get("excerpt"), entry.get("level")) != old:
+                changes.append({
+                    "id": eid,
+                    "action": "changed",
+                    "before_text": old[0],
+                    "after_text": entry.get("text"),
+                })
+    removed = [eid for eid in prev_texts if eid not in set(
+        str(e.get("id") or "") for e in (new_obj.get("entries") or []) if isinstance(e, dict)
+    ) and eid in prev_failed]
+    for eid in removed:
+        fixed += 1
+        changes.append({"id": eid, "action": "removed", "before_text": prev_texts[eid][0], "note": "已删除未通过的条目"})
+    return {
+        "failed_before": len(prev_failed),
+        "failed_after": len(new_failed),
+        "fixed": fixed,
+        "changes": changes,
+    }
+
+
+def apply_decisions(c: sqlite3.Connection, user_id: int, body: dict) -> dict:
+    if not isinstance(body, dict):
+        raise ep.ExamError("UPLOAD_INVALID", "请求体必须是 JSON 对象")
+    current = c.execute(
+        "SELECT * FROM seeker_archives WHERE user_id=? ORDER BY updated_at DESC, created_at DESC LIMIT 1",
+        (user_id,),
+    ).fetchone()
+    if not current:
+        raise ep.ExamError("UPLOAD_INVALID", "还没有可确认的档案", http=404)
+    archive_id = str(body.get("archive_id") or current["id"])
+    if archive_id != current["id"]:
+        raise ep.ExamError("UPLOAD_INVALID", "只能确认当前档案中的条目")
+    items = body.get("decisions") or body.get("entries") or []
+    if not isinstance(items, list) or not items:
+        raise ep.ExamError("UPLOAD_INVALID", "请提供逐条决定")
+    obj = ep.json_loads(current["payload"], {})
+    by_id = {}
+    for entry in obj.get("entries") or []:
+        if isinstance(entry, dict) and entry.get("id"):
+            by_id[str(entry["id"])] = entry
+    now = ep.utc_iso()
+    applied = []
+    demoted = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        eid = str(item.get("id") or item.get("evidence_id") or "").strip()
+        action = str(item.get("action") or item.get("decision") or "").strip()
+        if eid not in by_id or action not in ("keep", "hide", "edit"):
+            raise ep.ExamError("UPLOAD_INVALID", "条目或操作无效：%s" % (eid or action))
+        entry = by_id[eid]
+        note = None
+        hidden = 1 if action == "hide" else 0
+        demote = 0
+        original = None
+        text = entry.get("text")
+        level = entry.get("level")
+        if action == "edit":
+            new_text = str(item.get("text") or "").strip()
+            if not new_text:
+                raise ep.ExamError("UPLOAD_INVALID", "修改后的文字不能为空")
+            original = entry.get("text")
+            text = new_text
+            excerpt = entry.get("excerpt") or ""
+            if not text_supported_by_excerpt(new_text, excerpt):
+                if item.get("confirm_self_declared") or item.get("confirm_demote"):
+                    level = "self_declared"
+                    demote = 1
+                    note = "改写的部分无法对上原文摘录，已标为「仅自我声明」。"
+                    demoted.append(eid)
+                else:
+                    raise ep.ExamError(
+                        "EXCERPT_MISMATCH",
+                        "修改后的文字必须能在摘录中找到对应内容。如果对不上，这条将标为「仅自我声明」。",
+                        http=409,
+                    )
+            entry["text"] = text
+            entry["level"] = level
+        if action == "hide":
+            note = "隐藏的内容不会出现在公开凭证中，仍可用于不签发公开凭证的练习；练习记录会标注「来自隐藏条目」。若这一场将生成公开凭证，隐藏条目不计入分数，也不出现在公开页。"
+        c.execute(
+            "UPDATE seeker_archive_entries SET decision=?, hidden=?, original_text=?, "
+            "demoted=?, decision_note=?, counts_for_public=?, text=?, level=? "
+            "WHERE archive_id=? AND evidence_id=?",
+            (
+                action, hidden, original, demote, note,
+                0 if hidden else 1, text, level, archive_id, eid,
+            ),
+        )
+        applied.append({
+            "id": eid, "action": action, "hidden": bool(hidden),
+            "demoted": bool(demote), "text": text, "level": level,
+            "decision_note": note,
+        })
+    obj["entries"] = list(by_id[k] if k in by_id else e for k, e in ((str(e.get("id")), e) for e in (obj.get("entries") or []) if isinstance(e, dict)))
+    # Rebuild entries list in original order with updates.
+    new_entries = []
+    for entry in ep.json_loads(current["payload"], {}).get("entries") or []:
+        if not isinstance(entry, dict):
+            continue
+        eid = str(entry.get("id") or "")
+        new_entries.append(by_id.get(eid, entry))
+    obj["entries"] = new_entries
+    result = validate_payload(obj)
+    confirmed = now if all(
+        (r["decision"] or "pending") in ("keep", "edit", "hide")
+        for r in c.execute(
+            "SELECT decision FROM seeker_archive_entries WHERE archive_id=?", (archive_id,)
+        )
+    ) else None
+    c.execute(
+        "UPDATE seeker_archives SET payload=?, validation_json=?, error_count=?, "
+        "warning_count=?, confirmed_at=?, updated_at=? WHERE id=?",
+        (
+            _json(obj), _json(result),
+            len(result.get("errors") or []), len(result.get("warnings") or []),
+            confirmed, now, archive_id,
+        ),
+    )
+    try:
+        import setup_codes
+        setup_codes.log_event(c, user_id, "archive_decisions", {
+            "archive_id": archive_id, "applied": [a["id"] + ":" + a["action"] for a in applied],
+            "demoted": demoted,
+        })
+    except Exception:
+        pass
+    out = current_archive(c, user_id)
+    out["applied"] = applied
+    out["demoted_ids"] = demoted
+    return out
 
 
 def meta_block(base: str) -> dict:

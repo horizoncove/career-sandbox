@@ -1576,7 +1576,7 @@ class Handler(BaseHTTPRequestHandler):
                 if exam_protocol.handle_http(self):
                     return
             if p in ("/", "/index.html"):
-                return self._html(ui.page("Career Sandbox — let an agent help you find a job", ui.landing_body(),
+                return self._html(ui.page("Career Sandbox — organize evidence, practice against a standard job", ui.landing_body(),
                                           extra_js=ui.LANDING_JS, title_key="title_landing"))
             if p.startswith("/static/logos/"):
                 return self._logo_svg(p)
@@ -1604,14 +1604,34 @@ class Handler(BaseHTTPRequestHandler):
                     me = self._me(c)
                 if not me:
                     login = (BASE or "") + "/login"
-                    if (parse_qs(urlparse(self.path).query).get("connect") or [""])[0] == "1":
-                        login += "?connect=1"
+                    qs = parse_qs(urlparse(self.path).query)
+                    extra = []
+                    if (qs.get("connect") or [""])[0] == "1":
+                        extra.append("connect=1")
+                    if (qs.get("setup") or [""])[0] == "1":
+                        extra.append("setup=1")
+                    if extra:
+                        login += "?" + "&".join(extra)
                     return self._redirect(login)
                 preview = bool(me["is_preview"]) if "is_preview" in me.keys() else False
                 return self._html(ui.page("Workspace — Career Sandbox", ui.WORKSPACE_BODY,
                                           logged_in=True, name=me["name"] or me["email"],
                                           extra_js=ui.WORKSPACE_JS, title_key="title_ws",
                                           preview=preview))
+            if p in ("/jobs", "/jobs/"):
+                return self._html(ui.page("Standard jobs — Career Sandbox", ui.jobs_index_body(),
+                                          extra_js=ui.JOBS_JS, title_key="title_jobs"))
+            if p.startswith("/jobs/"):
+                job_id = p[len("/jobs/"):].strip("/")
+                import standard_jobs
+                job = standard_jobs.get_job(job_id, "zh")
+                if not job or "/" in job_id or not job_id:
+                    return self._html(ui.page("Not found", ui.notice_body(
+                                              "not_found_h", "404", "not_found_p", "Nothing at this address."),
+                                              title_key="title_404"), 404)
+                return self._html(ui.page((job.get("title") or "Standard job") + " — Career Sandbox",
+                                          ui.job_detail_body(job),
+                                          extra_js=ui.JOBS_JS, title_key="title_job"))
             if p.startswith("/verify/"):
                 rid = p.split("/")[-1][:64]
                 with db() as c:
