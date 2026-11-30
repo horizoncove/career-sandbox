@@ -1085,6 +1085,8 @@ def _logo_items() -> str:
 
 
 def landing_body() -> str:
+    import access_invites
+    snippet = esc_attr(access_invites.agent_snippet())
     return f"""
 <div class="split">
   <div class="col">
@@ -1097,17 +1099,60 @@ def landing_body() -> str:
     <a class="browse" href="{href('/jobs')}" id="hero-browse"><span class="phrase" data-i18n="hero_browse_jobs">看看这个岗位需要什么</span></a>
   </div>
   <div class="col-session">
-    <p class="session-label" data-i18n="session_label">现场</p>
-    <div class="session-status"><span class="dot"></span><span data-i18n="session_idle">还没有连接你的 agent</span></div>
-    <p class="lead" data-i18n="setup_empty">把一次性设置码交给你自己的 agent。它会前来连接。平台不会改用托管的 agent。</p>
+    <p class="session-label" data-i18n="session_label">给你的 agent</p>
+    <p class="lead" data-i18n="setup_empty">把下面的代码复制给你自己的 agent。它会向本站连接、领取题目并作答。平台不会改用托管的 agent。</p>
     <div class="well">
-      <button class="big" type="button" id="hero-setup" data-i18n="hero_setup_cta">复制设置码给自己的 agent</button>
+      <button class="big" type="button" id="hero-copy-code" data-i18n="invite_copy">复制代码</button>
     </div>
+    <pre class="invite-snippet" id="hero-snippet">{snippet}</pre>
   </div>
 </div>
 """
 
 LANDING_JS = r"""
+(function(){
+  const PLACEHOLDER='__WAIT_ID__';
+  const pre=$('#hero-snippet');
+  if(pre){
+    const origin=(window.CS_ORIGIN||location.origin||'').replace(/\/$/,'');
+    pre.textContent=pre.textContent.replaceAll('https://zhidaoflow.cn', origin);
+  }
+  function setWaitId(id){
+    if(!pre||!id)return;
+    pre.textContent=pre.textContent.split(PLACEHOLDER).join(id);
+  }
+  let polling=false;
+  function pollWait(){
+    if(polling)return;polling=true;
+    function tick(){
+      api('/api/v1/invite/wait/poll',{}).then(j=>{
+        if(j&&j.granted){location.href=j.next||((window.CS_BASE||'')+'/workspace');return;}
+        if(j&&j.expired){polling=false;return;}
+        setTimeout(tick,2000);
+      }).catch(()=>{setTimeout(tick,4000);});
+    }
+    tick();
+  }
+  function ensureWait(){
+    return api('/api/v1/invite/wait',{}).then(j=>{
+      if(j&&j.wait_id)setWaitId(j.wait_id);
+      pollWait();
+      return j;
+    });
+  }
+  const copyBtn=$('#hero-copy-code');
+  if(copyBtn)copyBtn.onclick=()=>{
+    copyBtn.disabled=true;
+    ensureWait().then(()=>{
+      const text=(pre&&pre.textContent)||'';
+      if(text.indexOf(PLACEHOLDER)>=0){toast('等待码生成中…');copyBtn.disabled=false;return;}
+      navigator.clipboard.writeText(text).then(()=>toast('已复制')).catch(()=>toast(text));
+    }).catch(()=>{toast('获取失败');}).finally(()=>{copyBtn.disabled=false;});
+  };
+  // Auto-fetch wait_id on page load so snippet is ready
+  ensureWait().catch(()=>{});
+})();
+
 async function enterWorkspace(btn){
   if(!btn)return;
   btn.disabled=true;setT(btn,'preview_working');
@@ -1132,8 +1177,6 @@ async function enterThen(path, btn, resetKey){
     if(btn){btn.disabled=false;setT(btn,resetKey);}
   }
 }
-const heroSetup=$('#hero-setup');
-if(heroSetup)heroSetup.onclick=()=>enterThen('/workspace?setup=1', heroSetup, 'hero_setup_cta');
 const planEnter=$('#plan-enter');
 if(planEnter)planEnter.onclick=()=>enterWorkspace(planEnter);
 
