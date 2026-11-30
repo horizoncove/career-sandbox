@@ -2476,7 +2476,8 @@ async function flowLoadGap(){
     }
     if(status){status.className='flow-status ok';status.textContent='差距分析完成。';}
     showNext('fs4-next');
-  }catch(e){if(status){status.className='flow-status err';status.textContent=e.message||'';}}
+  }catch(e){if(status){status.className='flow-status err';
+    status.textContent=(e&&(e.message||e.code))||String(e||'加载失败');}}
 }
 
 // Step 06: Comprehensive eval (reuse existing eval logic)

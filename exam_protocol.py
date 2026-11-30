@@ -1652,9 +1652,12 @@ def _dispatch(handler, method: str, p: str) -> None:
 
     import seeker_archive
     import seeker_flow
+    import evaluations
     if seeker_archive.handle_dispatch(handler, method, p):
         return
     if seeker_flow.handle_dispatch(handler, method, p):
+        return
+    if evaluations.handle_http(handler):
         return
 
     if method == "POST" and p == "/api/v1/exams/issue-demo":
