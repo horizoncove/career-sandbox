@@ -748,6 +748,18 @@ _S = {
         'ホームに戻る',
         '홈으로',
     ),
+    "title_custom": (
+        '自定义考卷 — Career Sandbox',
+        'Custom exam — Career Sandbox',
+        'カスタム試験 — Career Sandbox',
+        '커스텀 시험 — Career Sandbox',
+    ),
+    "title_custom_manage": (
+        '自定义考卷结果 — Career Sandbox',
+        'Custom exam results — Career Sandbox',
+        'カスタム試験の結果 — Career Sandbox',
+        '커스텀 시험 결과 — Career Sandbox',
+    ),
     "land_steps_h": (
         '你的 agent 来做，你来授权和决定',
         'Your agent does the work. You authorize and decide.',

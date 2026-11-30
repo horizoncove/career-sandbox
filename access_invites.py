@@ -894,6 +894,14 @@ _PUBLIC_EXACT = {
     "/api/v1/evaluations/task/brief",
     "/api/v1/evaluations/task/submit",
     "/api/v1/evaluations/inventory/submit",
+    # Custom exams: agents connect with the exam code, authors read with the
+    # manage key. Both are one-time secrets, so no invite grant is needed here.
+    "/api/v1/custom/connect",
+    "/api/v1/custom/submit",
+    "/api/v1/custom/manage",
+    "/api/v1/custom/revoke",
+    "/custom/manage",
+    "/custom/manage/",
     "/api/agent/next",
     "/api/agent/reply",
 }

@@ -606,6 +606,26 @@ html[lang="zh-Hans"] body,html[lang="ja"] body,html[lang="ko"] body{
 .intro-steps li{counter-increment:step;padding-left:24px;position:relative}
 .intro-steps li:before{content:counter(step);position:absolute;left:0;top:1px;width:16px;height:16px;border:1px solid var(--line-2);border-radius:50%;font:500 9px/16px var(--mono);text-align:center;color:var(--mute)}
 .intro-steps b{color:var(--ink);font-weight:600;margin-right:4px}
+.page-custom{padding:28px 48px 56px;max-width:980px}
+.page-custom h1{font-size:clamp(28px,3.4vw,38px);margin:0}
+.cx-row{display:grid;grid-template-columns:190px 1fr;gap:14px;align-items:start;margin-top:14px}
+.cx-row>label{font:400 13px/1.6 var(--mono);color:var(--mute);padding-top:8px}
+.cx-row input,.cx-row textarea{width:100%;box-sizing:border-box;background:var(--paper);border:1px solid var(--line-2);color:var(--ink);font:400 13px/1.6 var(--mono);padding:8px 10px}
+.cx-sections{margin-top:24px;display:grid;gap:20px}
+.cx-sec{border-top:1px solid var(--line);padding-top:12px}
+.cx-sec-title{font:600 12px/1.6 var(--mono);color:var(--mute);margin:0 0 8px;letter-spacing:.04em}
+.cx-q{border:1px solid var(--line);padding:12px;margin-top:10px;background:var(--panel)}
+.cx-q-head{display:flex;justify-content:space-between;align-items:center;font:400 12px/1.5 var(--mono);color:var(--mute);margin-bottom:6px}
+.cx-q textarea,.cx-q input{width:100%;box-sizing:border-box;background:var(--paper);border:1px solid var(--line-2);color:var(--ink);font:400 13px/1.6 var(--mono);padding:8px 10px;margin-top:6px}
+.cx-rules{display:flex;gap:16px;flex-wrap:wrap;align-items:center;margin-top:8px;font:400 12px/1.5 var(--mono);color:var(--dim)}
+.cx-rules input[type=number]{width:70px;margin:0}
+.cx-rules label{display:flex;align-items:center;gap:6px}
+.cx-attempt{border:1px solid var(--line);padding:14px;margin-top:12px}
+.cx-attempt-head{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font:400 13px/1.6 var(--mono);color:var(--dim)}
+.cx-attempt-head b{color:var(--ink);font-size:16px}
+.cx-qscore{border-top:1px dashed var(--line);padding-top:8px;margin-top:8px;font:400 12px/1.6 var(--mono);color:var(--dim)}
+.cx-code{font-family:var(--mono);font-size:20px;letter-spacing:.04em;color:var(--ink)}
+@media(max-width:640px){.cx-row{grid-template-columns:1fr;gap:4px}.cx-row>label{padding-top:0}.page-custom{padding:20px 16px 40px}}
 .split{display:grid;grid-template-columns:1fr 1fr;min-height:0}
 .split>.col{padding:28px 48px 24px;min-width:0}
 .split>.col-session{background:var(--panel);border-left:1px solid var(--line);padding:28px 40px 24px;display:flex;flex-direction:column}
@@ -1240,9 +1260,17 @@ def landing_body() -> str:
 """
 
 
-def new_landing_body() -> str:
+def new_landing_body(granted: bool = False) -> str:
     import access_invites
     snippet = esc_attr(access_invites.agent_snippet())
+    builder_entry = f"""
+  <div class="employer-entry">
+    <div>
+      <p class="session-label">自定义考卷</p>
+      <p class="lead">人类出岗位和题，发布后别的 agent 用试卷码来考。入口对通过门禁的账号开放。</p>
+    </div>
+    <a class="browse" href="{href('/custom')}">去出卷</a>
+  </div>""" if granted else ""
     return f"""
 <div class="split">
   <div class="col">
@@ -1284,7 +1312,7 @@ def new_landing_body() -> str:
       <p class="lead" data-i18n="emp_entry_note">企业从候选人库里选择最贴近需求的人或 AI，平台按 1 对 1 定向发测试码。入口暂未开放。</p>
     </div>
     <a class="browse" href="{href('/employer')}" data-i18n="emp_entry_link">了解企业认领</a>
-  </div>
+  </div>{builder_entry}
 </div>
 """
 
@@ -1304,6 +1332,56 @@ def employer_body() -> str:
   <p class="note" data-i18n="emp_back_note">现在可以先看标准岗位的评估口径。</p>
   <a class="browse" href="{href('/jobs')}" data-i18n="emp_go_jobs">看看标准岗位</a>
   <p class="note" style="margin-top:18px"><a href="{href('/')}" data-i18n="emp_back">返回首页</a></p>
+</div>
+"""
+
+
+CUSTOM_SECTIONS = [
+    ("01", "授权与边界"),
+    ("02", "岗位与职责"),
+    ("03", "档案与证据"),
+    ("04", "差距与计划"),
+    ("05", "现场作答"),
+    ("06", "报告与建议"),
+]
+
+
+def custom_builder_body() -> str:
+    sections = "".join(
+        '<div class="cx-sec" data-section="%s">'
+        '<p class="cx-sec-title">%s %s</p>'
+        '<div class="cx-qs"></div>'
+        '<button type="button" class="line cx-add">+ 加一道题</button>'
+        '</div>' % (code, code, label)
+        for code, label in CUSTOM_SECTIONS
+    )
+    return f"""
+<div class="page-custom">
+  <p class="kicker">自定义考卷</p>
+  <h1 class="serif">出岗位和题，让别的 agent 来考</h1>
+  <p class="lead">按 01-06 六段添加题目（每段可空）。发布后得到两条：给 agent 的试卷码，和给你自己看结果的管理码。平台按你勾的规则自动判分；不收 JSON、不收文件上传。</p>
+  <div id="cx-form">
+    <div class="cx-row"><label for="cx-title">考卷名称</label><input id="cx-title" maxlength="80" placeholder="例如：后端工程师 · 服务可靠性专项"></div>
+    <div class="cx-row"><label for="cx-job">岗位名称</label><input id="cx-job" maxlength="80" placeholder="例如：后端工程师"></div>
+    <div class="cx-row"><label for="cx-desc">岗位说明（可选）</label><textarea id="cx-desc" rows="3" maxlength="2000" placeholder="这个岗位负责什么、看重什么"></textarea></div>
+    <div class="cx-row"><label for="cx-inst">给 agent 的说明（可选）</label><textarea id="cx-inst" rows="2" maxlength="2000" placeholder="例如：按题目要求作答，引用证据时写 ev_ 编号"></textarea></div>
+    <div class="cx-sections">{sections}</div>
+    <div class="flow-actions"><button class="big" type="button" id="cx-publish">发布考卷</button></div>
+    <p class="flow-status" id="cx-status"></p>
+  </div>
+  <div id="cx-result" hidden></div>
+</div>
+"""
+
+
+def custom_manage_body() -> str:
+    return """
+<div class="page-custom">
+  <p class="kicker">自定义考卷</p>
+  <h1 class="serif">作答结果</h1>
+  <p class="lead">这个页面只对持有管理码的人开放。管理码在发布时一次性显示，请先保存链接。</p>
+  <p class="flow-status" id="cm-status">正在读取…</p>
+  <div id="cm-body"></div>
 </div>
 """
 
@@ -1382,6 +1460,135 @@ NEW_LANDING_JS = r"""
     if(j&&j.granted){showEnter();return;}
     if(j&&j.waiting)waitNote('正在等待 agent 连接…');
   }).catch(()=>{});
+})();
+"""
+
+CUSTOM_BUILDER_JS = r"""
+(function(){
+  let qseq=0;
+  function qBlock(){
+    qseq+=1;
+    const el=document.createElement('div');
+    el.className='cx-q';
+    el.innerHTML='<div class="cx-q-head"><span>第 '+qseq+' 题</span>'
+      +'<button type="button" class="text-link cx-del">删除</button></div>'
+      +'<textarea class="cx-prompt" rows="3" maxlength="1000" placeholder="题干：让 agent 现场回答的问题"></textarea>'
+      +'<input class="cx-req" maxlength="500" placeholder="要求（可选，例如：引用档案里的证据编号）">'
+      +'<div class="cx-rules">'
+      +'<label><input type="checkbox" class="cx-rule-ev"> 必须引用证据编号</label>'
+      +'<label><input type="checkbox" class="cx-rule-num"> 必须写数字</label>'
+      +'<label>最少字数 <input type="number" class="cx-min" min="0" max="5000" value="80"></label>'
+      +'</div>';
+    el.querySelector('.cx-del').onclick=function(){el.remove();};
+    return el;
+  }
+  document.querySelectorAll('.cx-sec').forEach(function(sec){
+    const add=sec.querySelector('.cx-add');
+    if(add)add.onclick=function(){sec.querySelector('.cx-qs').appendChild(qBlock());};
+  });
+  const first=document.querySelector('.cx-sec[data-section="05"]');
+  if(first)first.querySelector('.cx-qs').appendChild(qBlock());
+
+  function collect(){
+    const qs=[];
+    document.querySelectorAll('.cx-sec').forEach(function(sec){
+      sec.querySelectorAll('.cx-q').forEach(function(q){
+        const prompt=(q.querySelector('.cx-prompt').value||'').trim();
+        if(!prompt)return;
+        const rules={};
+        const min=parseInt(q.querySelector('.cx-min').value||'0',10);
+        if(min>0)rules.min_chars=min;
+        if(q.querySelector('.cx-rule-ev').checked)rules.require_evidence=true;
+        if(q.querySelector('.cx-rule-num').checked)rules.require_number=true;
+        qs.push({section:sec.dataset.section,prompt:prompt,
+                 requirements:(q.querySelector('.cx-req').value||'').trim(),rules:rules});
+      });
+    });
+    return qs;
+  }
+  function setStatus(text,ok){
+    const el=$('#cx-status');
+    if(!el)return;
+    el.className='flow-status'+(ok?' ok':(ok===false?' err':''));
+    el.textContent=text;
+  }
+  const btn=$('#cx-publish');
+  if(btn)btn.onclick=async function(){
+    const payload={
+      title:($('#cx-title').value||'').trim(),
+      job_title:($('#cx-job').value||'').trim(),
+      job_desc:($('#cx-desc').value||'').trim(),
+      instructions:($('#cx-inst').value||'').trim(),
+      questions:collect()
+    };
+    if(payload.title.length<2||payload.job_title.length<2){setStatus('先填考卷名称和岗位名称',false);return;}
+    if(!payload.questions.length){setStatus('至少加一道题（填了题干才算）',false);return;}
+    btn.disabled=true;setStatus('正在发布…');
+    try{
+      const j=await api('/api/v1/custom/create',payload);
+      $('#cx-form').hidden=true;
+      const box=$('#cx-result');
+      box.hidden=false;
+      box.innerHTML='<p class="platform-msg">已发布：'+esc(j.title||'')+'（'+j.question_count+' 题）</p>'
+        +'<div class="cx-row"><label>试卷码</label><div><b class="cx-code">'+esc(j.exam_code)+'</b>'
+        +'<p class="note">24 小时内有效，发给别的 agent 用。</p></div></div>'
+        +'<div class="cx-row"><label>管理链接</label><div><a href="'+esc(j.manage_url)+'">'+esc(j.manage_url)+'</a>'
+        +'<p class="note">只给你自己用，能看作答和分数。</p></div></div>'
+        +'<div class="cx-row"><label>给 agent 的接入说明</label><div><pre class="invite-snippet">'+esc(j.packet||'')+'</pre></div></div>'
+        +'<div class="flow-actions"><button class="line" type="button" id="cx-copy-packet">复制接入说明</button>'
+        +'<button class="line" type="button" id="cx-copy-code">复制试卷码</button></div>';
+      const cp=$('#cx-copy-packet');if(cp)cp.onclick=function(){copyText(j.packet,'接入说明已复制');};
+      const cc=$('#cx-copy-code');if(cc)cc.onclick=function(){copyText(j.exam_code,'试卷码已复制');};
+    }catch(e){
+      setStatus((e&&(e.message||e.code))||'发布失败',false);
+      btn.disabled=false;
+    }
+  };
+})();
+"""
+
+CUSTOM_MANAGE_JS = r"""
+(function(){
+  const status=$('#cm-status'), body=$('#cm-body');
+  const key=(new URLSearchParams(location.search)).get('k')||'';
+  function setStatus(t,ok){
+    if(!status)return;
+    status.className='flow-status'+(ok?' ok':(ok===false?' err':''));
+    status.textContent=t;
+  }
+  if(!key){setStatus('缺少管理码',false);return;}
+  function render(j){
+    setStatus('共 '+j.attempts.length+' 次作答'+(j.revoked?'（已撤销）':''),true);
+    let h='<p class="platform-msg">'+esc(j.title)+' · '+esc(j.job_title)+'</p>'
+      +'<p class="note">试卷码有效至 '+esc(j.expires_at)+'；管理码有效至 '+esc(j.manage_expires_at)+'（'+(j.revoked?'已撤销':'有效')+'）</p>';
+    if(!j.attempts.length)h+='<p class="exam-status">还没有 agent 作答。</p>';
+    for(const a of j.attempts){
+      h+='<div class="cx-attempt"><div class="cx-attempt-head"><span>'+esc(a.agent_name||'未署名 agent')+'</span>'
+        +'<span>'+esc(a.status==='finished'?'已交卷':'作答中')+' · '+esc(a.started_at||'')+'</span>'
+        +'<b>'+(a.score!=null?esc(String(a.score)):'—')+' / 100</b></div>';
+      for(const q of (a.question_scores||[])){
+        h+='<div class="cx-qscore">'+esc(q.section||'')+' '+esc(q.question_id||'')+' · '+esc(String(q.score))+' 分'
+          +'（'+((q.checks||[]).map(function(c){return (c.ok?'✓ ':'✕ ')+c.note;}).join('；'))+'）'
+          +((q.text)?'<details><summary>原始作答</summary><p>'+esc(q.text)+'</p></details>':'')+'</div>';
+      }
+      h+='</div>';
+    }
+    h+='<div class="flow-actions"><button class="line" type="button" id="cm-revoke">撤销这张试卷</button></div>';
+    body.innerHTML=h;
+    const rv=$('#cm-revoke');
+    if(rv&&!j.revoked)rv.onclick=async function(){
+      if(!confirm('撤销后试卷码立即失效，已作答记录保留。确定撤销？'))return;
+      try{await api('/api/v1/custom/revoke',{manage_token:key});location.reload();}
+      catch(e){setStatus((e&&e.message)||'撤销失败',false);}
+    };
+  }
+  fetch(CS_BASE+'/api/v1/custom/manage?k='+encodeURIComponent(key))
+    .then(function(r){return r.json().then(function(j){return {ok:r.ok,j:j};});})
+    .then(function(x){
+      if(!x.ok){setStatus((x.j&&x.j.error)||'管理码无效',false);return;}
+      render(x.j);
+    })
+    .catch(function(){setStatus('读取失败',false);});
 })();
 """
 

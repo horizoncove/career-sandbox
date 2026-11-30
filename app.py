@@ -29,6 +29,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 import access_invites
+import custom_exams
 import evaluations
 import exam_protocol
 import i18n
@@ -257,8 +258,10 @@ CREATE INDEX IF NOT EXISTS idx_agent_tokens_run ON agent_tokens(run_id);
         access_invites.init_schema(c)
         evaluations.init_schema(c)
         seeker_flow.init_schema(c)
+        custom_exams.init_schema(c)
         # Startup cleanup: used or expired agent links must not survive a restart.
         access_invites.purge_links(c)
+        custom_exams.purge_expired(c)
 
 
 def now() -> str:
@@ -1697,6 +1700,8 @@ class Handler(BaseHTTPRequestHandler):
             if p == "/api/v1" or p.startswith("/api/v1/"):
                 if self._deny_uninvited(p):
                     return
+                if custom_exams.handle_http(self):
+                    return
                 if exam_protocol.handle_http(self):
                     return
                 if evaluations.handle_http(self):
@@ -1707,7 +1712,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._redirect((BASE or "") + "/")
             if p in ("/", "/index.html"):
                 return self._html(
-                    ui.page("Career Sandbox", ui.new_landing_body(),
+                    ui.page("Career Sandbox", ui.new_landing_body(granted=self._has_invite_grant()),
                             extra_js=ui.NEW_LANDING_JS, title_key="title_landing"),
                     cookie=self._legacy_clear_cookies() if self._legacy_auth() else None)
             if p.startswith("/static/logos/"):
@@ -1747,6 +1752,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self._html(ui.page((job.get("title") or "Standard job") + " — Career Sandbox",
                                           ui.job_detail_body(job),
                                           extra_js=ui.JOBS_JS, title_key="title_job"))
+            if p in ("/custom", "/custom/"):
+                if not self._has_invite_grant():
+                    return self._redirect((BASE or "") + "/")
+                return self._html(ui.page("自定义考卷 — Career Sandbox", ui.custom_builder_body(),
+                                          extra_js=ui.CUSTOM_BUILDER_JS, title_key="title_custom"))
+            if p in ("/custom/manage", "/custom/manage/"):
+                return self._html(ui.page("自定义考卷结果 — Career Sandbox", ui.custom_manage_body(),
+                                          extra_js=ui.CUSTOM_MANAGE_JS, title_key="title_custom_manage"))
             if p.startswith("/verify/"):
                 rid = p.split("/")[-1][:64]
                 with db() as c:
@@ -2034,6 +2047,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         if p == "/api/v1" or p.startswith("/api/v1/"):
             if self._deny_uninvited(p):
+                return
+            if custom_exams.handle_http(self):
                 return
             if exam_protocol.handle_http(self):
                 return
