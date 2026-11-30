@@ -1131,6 +1131,18 @@ NEW_LANDING_JS = r"""
   function setWaitId(id){
     if(!pre||!id||!template)return;
     pre.textContent=template.split(PLACEHOLDER).join(id);
+    waitAt=Date.now();
+  }
+  // A wait row is bound to this browser by the cs_invite_wait cookie of the
+  // /invite/wait call that minted it. Reuse a recent one so an accidental
+  // second click does not orphan the snippet already handed to the agent.
+  let waitAt=0;
+  async function ensureWait(){
+    if(waitAt && Date.now()-waitAt < 20*60*1000) return;
+    try{
+      const w=await api('/api/v1/invite/wait',{});
+      if(w&&w.wait_id)setWaitId(w.wait_id);
+    }catch(e){}
   }
   let polling=false;
   function waitNote(text){
@@ -1169,14 +1181,12 @@ NEW_LANDING_JS = r"""
   api('/api/v1/invite/wait',{}).then(j=>{
     if(j&&j.wait_id)setWaitId(j.wait_id);
   }).catch(()=>{});
-  // Copy button: mint a fresh wait, render it into the snippet, copy, then poll.
+  // Copy button: reuse a fresh wait (or mint one), render it into the snippet,
+  // copy, then poll for the agent handoff.
   const copyBtn=$('#hero-copy-code');
   if(copyBtn)copyBtn.onclick=async()=>{
     await ensureSession();
-    try{
-      const w=await api('/api/v1/invite/wait',{});
-      if(w&&w.wait_id)setWaitId(w.wait_id);
-    }catch(e){}
+    await ensureWait();
     const text=(pre&&pre.textContent)||'';
     if(text.indexOf(PLACEHOLDER)>=0){toast('请稍后再试');return;}
     try{await navigator.clipboard.writeText(text);toast('已复制');}catch(e){toast(text);}
