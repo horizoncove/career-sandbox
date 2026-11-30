@@ -1356,6 +1356,7 @@ WORKSPACE_BODY = """
         </div>
       </div>
       <div class="flow-status" id="fs1-status"></div>
+      <div class="flow-actions"><button class="big flow-next" type="button" id="fs1-next" hidden onclick="flowGo(2)">下一步：选择岗位</button></div>
     </div>
 
     <!-- Step 02: Choose job -->
@@ -1369,6 +1370,7 @@ WORKSPACE_BODY = """
         <table class="req-table" id="fs2-req-table"><thead><tr><th>编号</th><th class="w">权重</th><th>能力</th><th>判定标准</th></tr></thead><tbody></tbody></table>
       </div>
       <div class="flow-status" id="fs2-status"></div>
+      <div class="flow-actions"><button class="big flow-next" type="button" id="fs2-next" hidden onclick="flowGo(3)">下一步：档案构建</button></div>
     </div>
 
     <!-- Step 03: Build archive -->
@@ -1381,6 +1383,7 @@ WORKSPACE_BODY = """
         <button class="line" type="button" id="fs3-refresh">刷新状态</button>
       </div>
       <div class="flow-status" id="fs3-status"></div>
+      <div class="flow-actions"><button class="big flow-next" type="button" id="fs3-next" hidden onclick="flowGo(4)">下一步：差距分析</button></div>
     </div>
 
     <!-- Step 04: Gap report -->
@@ -1390,6 +1393,7 @@ WORKSPACE_BODY = """
       <div id="fs4-hexagon" style="text-align:center;margin:16px 0"></div>
       <div id="fs4-gap-table"></div>
       <div class="flow-status" id="fs4-status"></div>
+      <div class="flow-actions"><button class="big flow-next" type="button" id="fs4-next" hidden onclick="flowGo(5)">下一步：协议考场</button></div>
     </div>
 
     <!-- Step 05: Exam (placeholder) -->
@@ -2054,8 +2058,8 @@ async function flowLoadSetup(){
         if(btn){btn.disabled=!canAuth;btn.style.opacity=canAuth?'1':'0.4';btn.style.cursor=canAuth?'pointer':'not-allowed';}
       }
       if(j.status_v02==='working'||j.status_v02==='reading'||j.status_v02==='done'){
-        if(status){status.className='flow-status ok';status.textContent='授权完成，进入下一步…';}
-        setTimeout(()=>flowGo(2),1000);
+        if(status){status.className='flow-status ok';status.textContent='授权完成。';}
+        const next=$('#fs1-next');if(next)next.hidden=false;
       }
     }
     // Poll while waiting for connection
@@ -2083,8 +2087,8 @@ if(fs1Auth)fs1Auth.onclick=async()=>{
   try{
     const j=await seekerApi('POST','/setup/authorize',{granted:granted});
     const status=$('#fs1-status');
-    if(status){status.className='flow-status ok';status.textContent='授权成功，进入下一步…';}
-    setTimeout(()=>flowGo(2),1000);
+    if(status){status.className='flow-status ok';status.textContent='授权成功。';}
+    const next=$('#fs1-next');if(next)next.hidden=false;
   }catch(e){toast(e.message);fs1Auth.disabled=false;}
 };
 
@@ -2115,8 +2119,8 @@ async function flowLoadJobs(){
       const tbody=$('#fs2-req-table tbody');
       if(tbody)tbody.innerHTML=reqs.map(r=>'<tr><td class="id">'+esc(r.id)+'</td><td class="w">'+r.weight+'</td><td>'+esc(r.name)+'</td><td class="dim">'+esc(r.criterion||'')+'</td></tr>').join('');
       const tot=$('#fs2-req-total');if(tot)tot.textContent='权重合计 '+((jobDetail&&jobDetail.evidence_weight_total)||90);
-      if(status){status.className='flow-status ok';status.textContent='岗位已选，即将进入下一步…';}
-      setTimeout(()=>flowGo(3),1500);
+      if(status){status.className='flow-status ok';status.textContent='岗位已选。';}
+      const next=$('#fs2-next');if(next)next.hidden=false;
     }
   }catch(e){if(status){status.className='flow-status err';status.textContent=e.message||'';}}
 }
@@ -2139,8 +2143,8 @@ async function flowLoadArchive(){
     const arch=await seekerApi('GET','/evaluations/archive').catch(()=>null);
     if(arch&&arch.entry_count>0){
       if(msg)msg.innerHTML='<b>档案已有 '+arch.entry_count+' 条证据。</b>'+(arch.claim_count?' '+arch.claim_count+' 条主张。':'')+(arch.unsupported_count?' '+arch.unsupported_count+' 条缺口。':'');
-      if(status){status.className='flow-status ok';status.textContent='档案就绪，进入差距分析…';}
-      setTimeout(()=>flowGo(4),1500);
+      if(status){status.className='flow-status ok';status.textContent='档案就绪。';}
+      const next=$('#fs3-next');if(next)next.hidden=false;
     }else{
       if(msg)msg.textContent='等待 agent 提交档案。请把建档指令交给你的 agent。';
       if(status){status.className='flow-status';status.textContent='每 5 秒自动刷新…';}
