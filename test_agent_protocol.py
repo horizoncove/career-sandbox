@@ -308,17 +308,23 @@ class AgentProtocolTest(unittest.TestCase):
 
     def test_builtin_test_jobs(self):
         jobs = app.test_jobs_public()
-        self.assertEqual(len(jobs), 4)
+        self.assertEqual(len(jobs), 8)
         ids = {j["id"] for j in jobs}
         self.assertEqual(ids, {
             "tx-hhs-ai-engineer",
             "gap-ai-llm-engineer",
             "amazon-alexa-mle",
             "luma-pm-applied-research",
+            "xiwen-short-drama-writer",
+            "shudian-ai-drama-producer",
+            "gimc-ad-optimizer",
+            "zihao-douyin-zhongkong",
         })
         for j in jobs:
             self.assertGreaterEqual(len(j["jd"]), 200)
             self.assertTrue(j["title"] and j["company"] and j["source_url"])
+            blob = j["title"] + j["company"] + j["location"] + j["jd"]
+            self.assertTrue(any("一" <= ch <= "鿿" for ch in blob))
 
     def test_mock_start_without_resume_uses_sample_archive(self):
         self.ask_calls = 0

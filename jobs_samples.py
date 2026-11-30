@@ -1,86 +1,146 @@
 # -*- coding: utf-8 -*-
 """Built-in test job postings for Career Sandbox self-tests.
 
-Paraphrased from public LinkedIn listings; not verbatim copies.
+Public listings, paraphrased; not verbatim copies. All JDs are in Chinese.
 """
 
 TEST_RESUME = (
-    "Sample candidate archive for product self-test. This is not a real person.\n"
-    "Name: Test Candidate\n"
-    "Experience: four years building backend services in Python; shipped an internal "
-    "question-answering assistant over company documents, with checks for groundedness "
-    "and refusal; worked on API integrations, monitoring, and cost and latency tradeoffs "
-    "for LLM features.\n"
-    "Education: Bachelor of Science in Computer Science.\n"
-    "The archive does not include employer names, headcount, revenue, or other unstated "
-    "metrics. Do not invent them."
+    "此为产品自测用虚构档案，不是真人。 / Sample candidate archive for product self-test. This is not a real person.\n"
+    "姓名：测试候选人\n"
+    "经历：有四年 Python 后端服务经验；做过公司内部文档问答助手，包含依据校验和拒答；做过接口对接、监控，以及大模型功能的成本和延迟权衡。\n"
+    "学历：计算机科学学士。\n"
+    "档案中不含雇主名称、人数、营收或其他未写明的数据，请勿编造。"
 )
 
 TEST_JOBS = [
     {
         "id": "tx-hhs-ai-engineer",
-        "title": "AI Engineer",
-        "company": "Texas Health and Human Services",
-        "location": "Austin, Texas (onsite)",
+        "title": "AI工程师",
+        "company": "得克萨斯州卫生与公众服务部",
+        "location": "美国得克萨斯州奥斯汀（现场办公）",
         "source_url": "https://www.linkedin.com/jobs/view/ai-engineer-at-texas-health-and-human-services-4452679227",
-        "jd": """Job title: AI Engineer
-Company: Texas Health and Human Services
-Location: Austin, Texas (onsite)
+        "jd": """职位：AI工程师
+公司：得克萨斯州卫生与公众服务部
+地点：美国得克萨斯州奥斯汀（现场办公）
 
-The CTO team is hiring an AI Engineer to design and implement enterprise AI services that support agency modernization. The work includes building AI agents and orchestration workflows, reusable AI services, prompt management, secure API integrations, and automation on approved cloud platforms, primarily with Python.
+CTO 团队招聘一名 AI 工程师，负责设计和落地支撑机构数字化升级的企业级 AI 服务。工作包括搭建智能体与编排流程、可复用的 AI 服务、提示词管理、安全的接口对接，以及在已批准的云平台上做自动化，开发语言以 Python 为主。
 
-You will also design secure data ingestion and RAG pipelines: embeddings, vector stores, semantic search, metadata, and access-controlled agency data. A smaller but important part of the role is evaluating model and agent behavior—prompt quality, retrieval, guardrails, auditability, reliability, privacy, and accessibility—and writing clear technical documentation, architecture notes, and runbooks.
+你还要设计安全的数据接入和检索增强流程：向量化、向量库、语义检索、元数据，以及按权限控制的机构数据。另一块重要工作是评估模型和智能体的表现，覆盖提示词质量、检索效果、护栏、可审计性、稳定性、隐私和无障碍，并写出清楚的技术文档、架构说明和运维手册。
 
-Requirements include strong Python and object-oriented design; familiarity with frameworks such as LangChain, LlamaIndex, or CrewAI; experience with Azure, AWS, or Google Cloud AI services; and knowledge of vector or graph databases (for example Pinecone, Chroma, pgvector, or Neo4j). The role also expects skill in building governed ETL/ELT pipelines, stateful agents with guardrails, and systematic evaluation of precision, recall, and safety. This is a hands-on engineering role under general supervision, with emphasis on maintainable, agency-owned systems rather than one-off prototypes.""",
+任职要求包括扎实的 Python 与面向对象设计；熟悉 LangChain、LlamaIndex 或 CrewAI 一类框架；有 Azure、AWS 或 Google Cloud 上 AI 服务经验；了解向量库或图数据库（例如 Pinecone、Chroma、pgvector 或 Neo4j）。岗位还希望你能搭建受治理的 ETL/ELT 流程、带状态和护栏的智能体，并能系统评估精确率、召回率和安全性。这是在一般指导下动手做系统的工程岗位，强调可维护、由机构自主掌控的系统，而不是一次性原型。""",
     },
     {
         "id": "gap-ai-llm-engineer",
-        "title": "AI/LLM Engineer",
+        "title": "AI/大模型工程师",
         "company": "Gap International",
-        "location": "Greater Philadelphia",
+        "location": "美国大费城地区",
         "source_url": "https://www.linkedin.com/jobs/view/ai-llm-engineer-at-gap-international-4434035022",
-        "jd": """Job title: AI/LLM Engineer
-Company: Gap International
-Location: Greater Philadelphia
+        "jd": """职位：AI/大模型工程师
+公司：Gap International
+地点：美国大费城地区
 
-We are looking for an AI/LLM Engineer to join a small research and development team building real-world AI applications. You will design and implement systems centered on large language models: fine-tuning, retrieval-augmented generation, prompt engineering, and autonomous agents, then integrate these capabilities into internal tools and digital products.
+我们正在为一个小型研发团队寻找 AI/大模型工程师，把大模型能力做成可落地的应用。你要设计并实现围绕大语言模型的系统，包括微调、检索增强生成、提示词设计和自主智能体，再把这些能力接入内部工具和数字产品。
 
-Responsibilities include leading architectural choices for reusable evaluation, optimization, and deployment frameworks; experimenting with tools such as Hugging Face, LangChain, OpenAI, Claude, and LLaMA; and shipping scalable LLM solutions in cloud or local environments, including containerized deployments when needed. You will also apply emerging NLP and generative-AI research to practical business problems and mentor other engineers.
+职责还包括主导可复用的评估、优化和部署框架的技术选型；用 Hugging Face、LangChain、OpenAI、Claude、LLaMA 等工具做实验；并在云端或本地环境交付可扩展的大模型方案，必要时包含容器化部署。你还要把新的自然语言处理和生成式 AI 研究用到实际业务问题上，并指导其他工程师。
 
-Requirements: a Master’s degree in Computer Science, Engineering, or a related field (PhD preferred); candidates with a Master’s should have at least two years of relevant experience. You should be strong in Python and a deep-learning framework such as PyTorch or TensorFlow, comfortable with Git, and experienced deploying LLM applications with fine-tuning and prompt engineering. Familiarity with cloud AI APIs (OpenAI, AWS, Azure, or GCP), transformer architectures, and LLM evaluation metrics is expected, along with the ability to explain technical tradeoffs to non-technical stakeholders.""",
+任职要求：计算机、工程或相关专业硕士（博士优先）；硕士背景通常还需要至少两年相关经验。要求 Python 扎实，熟悉 PyTorch 或 TensorFlow 等深度学习框架，能熟练使用 Git，并有大模型应用的微调与提示词经验。需要了解云端 AI 接口（OpenAI、AWS、Azure 或 GCP）、Transformer 结构和大模型评估指标，并能把技术取舍讲给非技术同事听。""",
     },
     {
         "id": "amazon-alexa-mle",
-        "title": "Machine Learning Engineer, Alexa AI",
-        "company": "Amazon",
-        "location": "Boston, MA",
+        "title": "机器学习工程师（Alexa AI）",
+        "company": "亚马逊",
+        "location": "美国马萨诸塞州波士顿",
         "source_url": "https://www.linkedin.com/jobs/view/machine-learning-engineer-alexa-ai-at-amazon-4443031573",
-        "jd": """Job title: Machine Learning Engineer, Alexa AI
-Company: Amazon
-Location: Boston, MA
+        "jd": """职位：机器学习工程师（Alexa AI）
+公司：亚马逊
+地点：美国马萨诸塞州波士顿
 
-The Alexa AI team is hiring a Machine Learning Engineer to build capabilities for large language models, including fine-tuning, distillation, and LLM inference. You will work on an ML platform focused on LLM training, production deployment, and performance optimization, collaborating with Applied Scientists and other ML engineers, and using Amazon’s data and compute resources to accelerate generative AI development.
+Alexa AI 团队招聘机器学习工程师，负责大语言模型相关能力，包括微调、蒸馏和推理。你将在一个面向大模型训练、生产部署和性能优化的机器学习平台上工作，与应用科学家和其他机器学习工程师协作，利用亚马逊的数据和算力资源，加快生成式 AI 的研发。
 
-Responsibilities include investigating design approaches, prototyping new technology, evaluating technical feasibility, processing data and scaling models with scientists, and delivering production-quality software in an Agile/Scrum environment.
+职责包括调研设计方案、做新技术原型、评估技术可行性，和科学家一起处理数据并放大模型规模，并在敏捷开发节奏下交付生产质量的软件。
 
-Basic qualifications: 3+ years of professional software development experience (excluding internships); 2+ years of experience designing or architecting new and existing systems, including reliability and scaling; experience with PyTorch or JAX; and a Bachelor’s degree or equivalent in Computer Science, Engineering, Mathematics, or a related field.
+基本条件：3 年以上专业软件开发经验（不含实习）；2 年以上设计或架构新系统和既有系统的经验，包括可靠性和扩展；有 PyTorch 或 JAX 经验；计算机、工程、数学或相关专业学士或同等学历。
 
-Preferred qualifications include production experience with PyTorch, JAX, vLLM, SGLang, TensorRT, or similar inference stacks; experience building large-model hosting platforms and optimizing inference; and experience developing or maintaining MLOps tools in a large organization.""",
+加分项包括在生产环境中使用过 PyTorch、JAX、vLLM、SGLang、TensorRT 或同类推理栈；有过大规模模型托管平台和推理优化经验；以及在大型组织里开发或维护过机器学习运维工具。""",
     },
     {
         "id": "luma-pm-applied-research",
-        "title": "Product Manager, Applied Research",
+        "title": "产品经理（应用研究）",
         "company": "Luma",
-        "location": "San Francisco Bay Area",
+        "location": "美国旧金山湾区",
         "source_url": "https://www.linkedin.com/jobs/view/product-manager-applied-research-at-luma-4432442664",
-        "jd": """Job title: Product Manager, Applied Research
-Company: Luma
-Location: San Francisco Bay Area
+        "jd": """职位：产品经理（应用研究）
+公司：Luma
+地点：美国旧金山湾区
 
-Luma is hiring a Product Manager, Applied Research to sit between frontier research and core products (Canvas, Agents, and the model platform). As the company moves toward enterprise, sales-led growth, this role makes the research-to-product loop explicit and bidirectional: research priorities should be informed by customer needs, and shipped products should take full advantage of new model capabilities.
+Luma 招聘应用研究产品经理，工作位置在前沿研究和核心产品（Canvas、智能体与模型平台）之间。公司正转向企业客户、以销售带动增长，这个岗位要把“研究到产品”的闭环做清楚、做成双向：研究优先级要吃进客户需求，已上线的产品也要吃进新模型能力。
 
-You will work inside the research process—shaping priorities, interpreting evaluation results, building prototypes yourself to test ideas, and deciding which research directions have the most commercial leverage. You will also bring market signals and customer feedback from enterprise and forward-deployed teams back into research planning, and define what “ready to ship” means for handing a research prototype to production.
+你要进入研究过程本身：一起排优先级、解读评测结果、自己动手做原型验证想法，并判断哪些研究方向最有商业杠杆。你还要把企业和前线团队带回的市场信号、客户反馈送进研究规划，并定义研究原型交给生产时“可以上线”的标准。
 
-This is a principal-level product role. The company is looking for someone with staff or principal PM experience who has bridged research and product at an AI lab or applied AI company, can read papers and evaluations, has shipped products that started as research, and has enough technical depth to prototype directly with models—writing prompts, testing hypotheses, and validating ideas before committing a full engineering team. The work spans multimodal understanding, generation, tool use, and agent capabilities, especially for enterprise needs in marketing, advertising, and entertainment.""",
+这是资深产品岗位。公司希望候选人有 staff 或负责人级别的产品经验，曾在 AI 实验室或应用型 AI 公司里连接过研究和产品，能读论文和评测，交付过从研究起步的产品，并且有足够的技术深度，能直接和模型一起做原型——写提示词、验证假设，再决定是否投入完整工程团队。工作会覆盖多模态理解、生成、工具使用和智能体能力，尤其是营销、广告和娱乐等企业场景。""",
+    },
+    {
+        "id": "xiwen-short-drama-writer",
+        "title": "短剧编剧",
+        "company": "天津溪文文化传媒有限公司",
+        "location": "天津 / 江西",
+        "source_url": "https://career.tjcu.edu.cn/correcruit/content/id/13921.html",
+        "jd": """职位：短剧编剧
+公司：天津溪文文化传媒有限公司
+地点：天津 / 江西
+
+岗位面向有签约小说经验的候选人，负责付费微短剧（小程序短剧）的剧本创作。需要独立完成约百集、每集约一分钟体量的故事，交付内容包括故事大纲、人物小传和分场剧本正文。
+
+剧本要适合下沉市场观看习惯：节奏快、冲突密、情节强，少写无效对白和注水剧情，爽点要清楚，也允许在套路里做适当创新。题材不限男频或女频，常见方向包括战神、赘婿、小人物逆袭等，擅长打脸爽剧更匹配。内容须原创，不得抄袭或未经授权改编。
+
+任职希望有网剧或短剧从业经验，熟悉网文叙事和付费微短剧的节奏与付费卡点逻辑；能独立完成大纲、人物小传和完整剧本，并按进度交稿、根据反馈修改。有小说改编影视、小程序短剧或小说信息流经验更佳。发布页见天津商业大学就业网转载的招聘启事。""",
+    },
+    {
+        "id": "shudian-ai-drama-producer",
+        "title": "AI短剧全案制作人",
+        "company": "竖店影视科技（河南）有限公司",
+        "location": "长沙",
+        "source_url": "https://jy.huuc.edu.cn/module/position_details/id-480876/nid-9502",
+        "jd": """职位：AI短剧全案制作人
+公司：竖店影视科技（河南）有限公司
+地点：长沙
+
+岗位负责一条 AI 短剧从选题、提示词与方案设计、内容生成，到成片落地和上线分发的全流程统筹。要对接生成、审核、摄制和发行等不同环节，按周期推进项目，既看内容质量，也看制作成本，并在上线后根据播放数据调整后续创作方向，同时探索把 AI 工具用进短剧生产的各个环节，提高效率。
+
+工作会覆盖：用 AI 辅助写剧本和分镜，把创意思路变成可执行的文字方案；用镜头、构图、光影和色彩等影视基本功把关画面；做角色、场景和风格化素材，批量产出可用的视觉资产；再把静态画面做成动态镜头，补上运动和镜头语言；最后完成剪辑、包装、调色和配音，从粗剪接到可发布成片。
+
+启事面向本科毕业生，应届往届均可。发布页见河南城建学院就业信息网转载，标题写作“AAI短剧全案制作人”。""",
+    },
+    {
+        "id": "gimc-ad-optimizer",
+        "title": "广告优化师",
+        "company": "省广集团（GIMC）",
+        "location": "广州海珠",
+        "source_url": "https://www.4ajob.cn/work/company/jobdetail/id/4811.html",
+        "jd": """职位：广告优化师
+公司：省广集团（GIMC）
+地点：广州海珠
+
+岗位为客户做抖音、快手、视频号等平台的直播运营和投放优化。日常要管直播间运行，直播过程中和客户保持沟通，操盘投流账户，并汇报直播数据。还要根据场次内容排好投流节奏，把运营策略落到场上；跟进平台直播机制和政策变化，处理直播间异常，评估方案是否生效。
+
+要求熟练使用巨量引擎相关投放能力，尤其是巨量广告、千川和本地推，并能根据场次数据做分析，反推下一场的直播和投放策略。
+
+任职希望大专及以上，有三年以上优化或运营经验，有上述平台直播间投流经验更匹配；要熟悉抖音直播规则，能整合平台资源为直播间带量，数据统计能力要强，也能做策划和活动执行，并能在团队里抗压协作。发布页见 4A 招聘转载的省广集团启事。""",
+    },
+    {
+        "id": "zihao-douyin-zhongkong",
+        "title": "抖音直播中控",
+        "company": "广州梓蒿时装贸易有限公司",
+        "location": "东莞厚街",
+        "source_url": "https://www.liepin.com/job/1982870907.shtml",
+        "jd": """职位：抖音直播中控
+公司：广州梓蒿时装贸易有限公司
+地点：东莞厚街
+
+这是服装电商直播间的中控/场控岗位，要在直播全流程里配合主播、运营和投流，按脚本和排品执行，稳住现场节奏。需要熟练使用巨量百应、抖店后台和直播伴侣，完成商品上下架、改价、库存同步，以及优惠券、福袋、弹窗、禁言和拉黑等操作；也要会检查和调试摄像头、灯光、麦克风、推流和网络，遇到卡顿或断流能尽快排查。
+
+直播中要盯在线人数、停留、转化率和成交额等基础数据，配合运营做简单复盘；打字要快，能接得住评论和热梗，帮主播控节奏、带氛围。还要能处理口误、超卖、恶意带节奏等突发情况，并严格按既定脚本执行。
+
+任职希望有两年以上抖音电商中控或场控经验，熟悉平台规则和直播节奏，能适应高强度场次；有服装鞋包等垂类直播经验，或带过现场管理和活动策划，更为加分。发布页见猎聘。""",
     },
 ]
