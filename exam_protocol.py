@@ -347,6 +347,17 @@ CREATE TABLE IF NOT EXISTS exam_seeker_codes (
 );
 CREATE INDEX IF NOT EXISTS idx_exam_seeker_codes_uid ON exam_seeker_codes(uid, created_at);
 
+-- Lightweight execution trace for agents (exam / stress / task). Only actions
+-- are stored, never answer text or tokens. Used for the discipline report.
+CREATE TABLE IF NOT EXISTS agent_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ref TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  action TEXT NOT NULL,
+  at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_agent_events_ref ON agent_events(ref, id);
+
 CREATE TABLE IF NOT EXISTS question_bank (
   item_id TEXT NOT NULL,
   item_version TEXT NOT NULL,
@@ -364,6 +375,24 @@ def init_schema(c: sqlite3.Connection) -> None:
     seeker_archive.init_schema(c)
     seeker_flow.init_schema(c)
     _seed(c)
+
+
+def log_agent_event(c: sqlite3.Connection, ref: str, kind: str, action: str) -> None:
+    """Record that an agent called one endpoint. Actions only, never payloads."""
+    try:
+        c.execute("INSERT INTO agent_events(ref,kind,action,at) VALUES(?,?,?,?)",
+                  (str(ref or ""), str(kind or ""), str(action or ""), utc_iso()))
+    except Exception:
+        pass
+
+
+def agent_events(c: sqlite3.Connection, ref: str) -> list[str]:
+    try:
+        rows = c.execute("SELECT action FROM agent_events WHERE ref=? ORDER BY id",
+                         (ref,)).fetchall()
+    except Exception:
+        return []
+    return [str(r["action"]) for r in rows]
 
 
 def _seed(c: sqlite3.Connection) -> None:
@@ -1988,6 +2017,7 @@ def _dispatch(handler, method: str, p: str) -> None:
                 raise ExamError("RATE_LIMITED", "请求过于频繁", retryable=True, http=429, retry_after=1)
             if exam["status"] != "completed" and parse_utc(exam["expires_at"]) <= now_epoch():
                 raise ExamError("SESSION_EXPIRED", "考试时间已结束", http=401)
+            log_agent_event(c, exam["id"], "exam", "search")
             _send_exam_json(handler, archive_search(c, exam, body.get("query") or "", body.get("limit") or 5))
         return
 
@@ -2012,6 +2042,7 @@ def _dispatch(handler, method: str, p: str) -> None:
             exam = require_exam(c, exam_id, token)
             if not session_rate_ok(exam["session_token_hash"]):
                 raise ExamError("RATE_LIMITED", "请求过于频繁", retryable=True, http=429, retry_after=1)
+            log_agent_event(c, exam["id"], "exam", "next")
             _send_exam_json(handler, next_item(c, exam))
         return
 
@@ -2034,6 +2065,7 @@ def _dispatch(handler, method: str, p: str) -> None:
             exam = require_exam(c, exam_id, token)
             if not session_rate_ok(exam["session_token_hash"]):
                 raise ExamError("RATE_LIMITED", "请求过于频繁", retryable=True, http=429, retry_after=1)
+            log_agent_event(c, exam["id"], "exam", "answer")
             _send_exam_json(handler, answer_item(
                 c, exam, body.get("item_id") or "",
                 body.get("answer") or {}, body.get("client_submitted_at")))
@@ -2071,6 +2103,7 @@ def _dispatch(handler, method: str, p: str) -> None:
                 raise ExamError("RATE_LIMITED", "请求过于频繁", retryable=True, http=429, retry_after=1)
             verify_signature(exam, "POST", exam_id, "finish", raw, handler.headers)
             consume_nonce(c, exam_id, handler.headers)
+            log_agent_event(c, exam["id"], "exam", "finish")
             _send_exam_json(handler, finish_exam(c, exam))
         return
 
