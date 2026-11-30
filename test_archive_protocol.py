@@ -16,6 +16,7 @@ import urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
+import access_invites
 import app
 import archive_validator as av
 import exam_bank
@@ -265,7 +266,9 @@ class ArchiveHTTPTest(unittest.TestCase):
             exp = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(time.time() + 86400))
             c.execute("INSERT INTO sessions(token,user_id,expires) VALUES(?,?,?)",
                       (self.tok, self.uid, exp))
-        self.cookie = "cs_session=" + self.tok
+            grant = access_invites.issue_test_grant(c)
+        self.grant = grant
+        self.cookie = "cs_session=" + self.tok + "; " + grant
 
     def tearDown(self):
         self._httpd.shutdown()
@@ -291,7 +294,7 @@ class ArchiveHTTPTest(unittest.TestCase):
 
     def test_upload_requires_session_and_revalidates(self):
         good = load_sample()
-        status, body = self._req("POST", "/api/v1/archives", good)
+        status, body = self._req("POST", "/api/v1/archives", good, cookie=self.grant)
         self.assertEqual(status, 401)
         self.assertEqual(body["error"]["code"], "SESSION_INVALID")
 

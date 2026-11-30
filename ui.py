@@ -430,6 +430,20 @@ html.js-i18n:not(.i18n-on) [data-i18n],html.js-i18n:not(.i18n-on) [data-i18n-htm
 .phase.is-done{border-left-color:var(--ink)}
 .phase.is-expired{border-left-color:var(--red)}
 #mock-finish[hidden],#submit-memo[hidden]{display:none}
+
+/* CJK wrapping: avoid a single dangling character on the last line where supported. */
+html[lang="zh-Hans"] body,html[lang="ja"] body,html[lang="ko"] body{
+  line-break:strict;overflow-wrap:anywhere;text-wrap:pretty}
+
+/* invite-only access gate */
+.invite-gate .dialog-log p{margin:0;font-size:16px;line-height:1.7;line-break:strict;text-wrap:pretty}
+.invite-gate .invite-fields{padding:4px 28px 8px}
+.invite-gate .invite-fields label{display:block;font:400 13px/1.8 var(--mono);color:var(--dim)}
+.invite-gate .invite-agent{padding:16px 28px 28px;border-top:1px solid var(--line)}
+.invite-gate .invite-agent h2{font-size:16px;margin:0 0 8px;letter-spacing:-.02em}
+.invite-gate pre.invite-snippet{margin:12px 0;padding:14px 16px;border:1px solid var(--line);
+  font:400 12px/1.55 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;
+  max-height:280px;overflow:auto;background:rgba(239,233,218,.04)}
 """
 
 BASE_JS = r"""
@@ -685,7 +699,8 @@ def _langs() -> str:
     )
 
 
-def _top(logged_in: bool, credits: int = 0, name: str = "", preview: bool = False) -> str:
+def _top(logged_in: bool, credits: int = 0, name: str = "", preview: bool = False,
+         invite_gate: bool = False) -> str:
     if logged_in:
         right = f'<a href="{href("/workspace")}" data-i18n="workspace">Workspace</a>'
         if preview:
@@ -700,6 +715,8 @@ def _top(logged_in: bool, credits: int = 0, name: str = "", preview: bool = Fals
                 '<button type="button" onclick="go(\'/logout\')" '
                 'data-i18n="sign_out">Sign out</button>'
             )
+    elif invite_gate:
+        right = ""
     else:
         right = (
             f'<a href="{href("/login")}" data-i18n="sign_in">Sign in</a>'
@@ -721,8 +738,10 @@ def esc_attr(s: str) -> str:
 
 
 def page(title: str, body: str, logged_in: bool = False, name: str = "", extra_js: str = "",
-         title_key: str = "", preview: bool = False) -> str:
+         title_key: str = "", preview: bool = False, invite_gate: bool = False) -> str:
     tk = f' data-title="{esc_attr(title_key)}"' if title_key else ""
+    import os
+    i18n_origin = esc_attr((os.environ.get("CS_ORIGIN") or "https://zhidaoflow.cn").rstrip("/"))
     return f"""<!doctype html>
 <html lang="zh-Hans"{tk}><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -737,9 +756,10 @@ if(!v||['zh','en','ja','ko'].indexOf(v)<0)v='zh';
 document.documentElement.lang=v==='zh'?'zh-Hans':v;
 document.documentElement.classList.add('js-i18n');}})();
 window.CS_BASE="{BASE}";
+window.CS_ORIGIN="{i18n_origin}";
 </script></head>
 <body>
-{_top(logged_in, name=name, preview=preview)}
+{_top(logged_in, name=name, preview=preview, invite_gate=invite_gate)}
 {body}
 <div id="toast"></div>
 <script>{i18n.I18N_JS}{BASE_JS}{I18N_RUNTIME}{extra_js}</script>
@@ -761,6 +781,70 @@ def notice_body(heading_key: str, heading_fallback: str, note_key: str = "",
   <h2 data-i18n="{heading_key}">{esc_attr(heading_fallback)}</h2>
   {note}{link}
 </div></div>"""
+
+
+# ---------------------------------------------------------------- invite gate
+def invite_gate_body() -> str:
+    import access_invites
+    snippet = esc_attr(access_invites.agent_snippet())
+    return f"""
+<div class="frame">
+  <div class="hero-dialog">
+    <div class="dialog invite-gate">
+      <div class="dialog-head">
+        <div class="dialog-geo" aria-hidden="true"><div class="c"></div><div class="bite"></div></div>
+        <h1 data-i18n="invite_h">邀请测试</h1>
+      </div>
+      <div class="dialog-log">
+        <div class="bubble">
+          <p data-i18n="invite_p">本站目前仅向获邀测试者开放。输入邀请码，或把下面的代码复制给你自己的 agent。</p>
+        </div>
+      </div>
+      <div class="invite-fields">
+        <label for="invite-code" data-i18n="invite_access_label">测试邀请码</label>
+        <div class="mono-input">
+          <input type="text" id="invite-code" autocomplete="off" spellcheck="false"
+                 data-i18n-placeholder="invite_ph" placeholder="CS-INVITE-…">
+          <button class="big" type="button" id="invite-go" data-i18n="invite_enter">进入</button>
+        </div>
+      </div>
+      <div class="invite-agent">
+        <h2 data-i18n="invite_agent_h">解读：复制给自己的 agent</h2>
+        <p class="note" data-i18n="invite_agent_p">你的 agent 会在需要时向你索取邀请码，向服务器申请挑战、自行生成令牌并完成匹配。成功后会得到一个链接，请在浏览器中打开以进入。</p>
+        <pre class="invite-snippet" id="invite-snippet">{snippet}</pre>
+        <div class="row"><button class="line" type="button" id="invite-copy" data-i18n="invite_copy">复制代码</button></div>
+      </div>
+    </div>
+  </div>
+</div>
+"""
+
+
+INVITE_JS = r"""
+(function(){
+  const pre=$('#invite-snippet');
+  if(pre){
+    const origin=(window.CS_ORIGIN||location.origin||'').replace(/\/$/,'');
+    pre.textContent=pre.textContent.replaceAll('https://zhidaoflow.cn', origin);
+  }
+  function enter(){
+    const code=($('#invite-code').value||'').trim();
+    if(!code){toast(t('invite_need_code'));return;}
+    const btn=$('#invite-go');btn.disabled=true;setT(btn,'invite_entering');
+    api('/api/v1/invite/redeem',{code}).then(j=>{
+      location.href=j.next||((window.CS_BASE||'')+'/');
+    }).catch(()=>{toast(t('invite_fail'));btn.disabled=false;setT(btn,'invite_enter');});
+  }
+  const goBtn=$('#invite-go');if(goBtn)goBtn.onclick=enter;
+  const inp=$('#invite-code');
+  if(inp)inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();enter();}});
+  const copy=$('#invite-copy');
+  if(copy)copy.onclick=()=>{
+    const text=($('#invite-snippet')&&$('#invite-snippet').textContent)||'';
+    navigator.clipboard.writeText(text).then(()=>toast(t('invite_copied'))).catch(()=>toast(text));
+  };
+})();
+"""
 
 
 # ---------------------------------------------------------------- landing

@@ -28,6 +28,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
+import access_invites
 import exam_protocol
 import i18n
 import jobs_samples
@@ -250,6 +251,7 @@ CREATE TABLE IF NOT EXISTS agent_tokens(
 CREATE INDEX IF NOT EXISTS idx_agent_tokens_run ON agent_tokens(run_id);
 """)
         exam_protocol.init_schema(c)
+        access_invites.init_schema(c)
 
 
 def now() -> str:
@@ -1518,9 +1520,32 @@ class Handler(BaseHTTPRequestHandler):
         path = (BASE or "") + "/"
         return f"cs_preview={token}; Path={path}; HttpOnly; SameSite=Lax; Max-Age={365*86400}"
 
+    def _has_invite_grant(self) -> bool:
+        return access_invites.has_grant(self)
+
+    def _deny_uninvited(self, p: str) -> bool:
+        """Respond and return True when the request needs a grant and has none."""
+        if access_invites.is_public_path(p, self.command):
+            return False
+        if self._has_invite_grant():
+            return False
+        if p in ("/", "/index.html"):
+            return False
+        if self.command in ("GET", "HEAD") and not p.startswith("/api/"):
+            self._redirect((BASE or "") + "/invite")
+            return True
+        self._json({"error": "invite required"}, 403)
+        return True
+
+    def _invite_gate_page(self) -> None:
+        self._html(ui.page("Invite-only test — Career Sandbox", ui.invite_gate_body(),
+                           extra_js=ui.INVITE_JS, title_key="title_invite", invite_gate=True))
+
     # ---------- verbs ----------
     def do_OPTIONS(self):
         p = self._path()
+        if access_invites.handle_http(self):
+            return
         if exam_protocol.handle_http(self):
             return
         if p in AGENT_BEARER_PATHS:
@@ -1528,7 +1553,11 @@ class Handler(BaseHTTPRequestHandler):
         return self._json({}, 204)
 
     def do_PUT(self):
+        if access_invites.handle_http(self):
+            return
         if exam_protocol.handle_http(self):
+            return
+        if self._deny_uninvited(self._path()):
             return
         return self._json({"error": "method not allowed"}, 405)
 
@@ -1572,16 +1601,28 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         p = self._path()
         try:
+            if access_invites.handle_http(self):
+                return
             if p == "/api/v1" or p.startswith("/api/v1/"):
+                if self._deny_uninvited(p):
+                    return
                 if exam_protocol.handle_http(self):
                     return
+            if p in ("/invite", "/invite/"):
+                if self._has_invite_grant():
+                    return self._redirect((BASE or "") + "/")
+                return self._invite_gate_page()
             if p in ("/", "/index.html"):
+                if not self._has_invite_grant():
+                    return self._invite_gate_page()
                 return self._html(ui.page("Career Sandbox — organize evidence, practice against a standard job", ui.landing_body(),
                                           extra_js=ui.LANDING_JS, title_key="title_landing"))
             if p.startswith("/static/logos/"):
                 return self._logo_svg(p)
             if p.startswith("/static/"):
                 return self._static_asset(p)
+            if self._deny_uninvited(p):
+                return
             if p in ("/login", "/register"):
                 register = p == "/register"
                 title = "Create account — Career Sandbox" if register else "Sign in — Career Sandbox"
@@ -1734,9 +1775,13 @@ class Handler(BaseHTTPRequestHandler):
                               "error_h", "Something broke", "error_p", "We logged it. Try again."),
                               title_key="title_error"), 500)
 
-    def _redirect(self, to: str):
+    def _redirect(self, to: str, cookie=None):
         self.send_response(302)
         self.send_header("Location", to)
+        cookies = cookie if isinstance(cookie, (list, tuple)) else ([cookie] if cookie else [])
+        for item in cookies:
+            if item:
+                self.send_header("Set-Cookie", item)
         self.end_headers()
 
     def _oauth_fail(self, provider: str, reason: str = "fail"):
@@ -1910,11 +1955,17 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         p = self._path()
+        if access_invites.handle_http(self):
+            return
         if p == "/api/v1" or p.startswith("/api/v1/"):
+            if self._deny_uninvited(p):
+                return
             if exam_protocol.handle_http(self):
                 return
         if not rate_ok(self._ip()):
             return self._json({"error": "too many requests, wait a minute"}, 429)
+        if self._deny_uninvited(p):
+            return
         if p == "/auth/apple/callback":
             try:
                 n = int(self.headers.get("Content-Length") or 0)

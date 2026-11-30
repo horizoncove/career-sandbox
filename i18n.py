@@ -1065,7 +1065,42 @@ _S = {
         '証拠整理と模擬練習<br>プラットフォームが審判',
         '증거 정리와 모의 연습<br>플랫폼이 심판',
     ),
+    # invite-only access gate (not credit-pack codes)
+    "title_invite": (
+        "邀请测试 — Career Sandbox",
+        "Invite-only test — Career Sandbox",
+        "招待制テスト — Career Sandbox",
+        "초대제 테스트 — Career Sandbox",
+    ),
+    "invite_h": ("邀请测试", "Invite-only test", "招待制テスト", "초대제 테스트"),
+    "invite_p": (
+        "本站目前仅向获邀测试者开放。输入邀请码，或把下面的代码复制给你自己的 agent。",
+        "This site is an invite-only test. Enter an invite code, or copy the snippet below to your own agent.",
+        "このサイトは招待制のテストです。招待コードを入力するか、下のコードをご自身の agent にコピーしてください。",
+        "이 사이트는 초대제 테스트입니다. 초대 코드를 입력하거나, 아래 코드를 당신의 agent에 복사하세요.",
+    ),
+    "invite_access_label": ("测试邀请码", "Access invite", "テスト招待コード", "테스트 초대 코드"),
+    "invite_ph": ("CS-INVITE-…", "CS-INVITE-…", "CS-INVITE-…", "CS-INVITE-…"),
+    "invite_enter": ("进入", "Enter", "入る", "입장"),
+    "invite_entering": ("正在验证…", "Checking…", "確認しています…", "확인 중…"),
+    "invite_agent_h": (
+        "解读：复制给自己的 agent",
+        "Interpret: copy this to your agent",
+        "解読：自分の agent にコピー",
+        "해석: 당신의 agent에 복사",
+    ),
+    "invite_agent_p": (
+        "你的 agent 会在需要时向你索取邀请码，向服务器申请挑战、自行生成令牌并完成匹配。成功后会得到一个链接，请在浏览器中打开以进入。",
+        "Your agent will ask you for the invite code if needed, request a challenge, generate a token, and match it. On success it gives you a link to open in the browser.",
+        "あなたの agent は、必要なら招待コードを尋ね、サーバーにチャレンジを求め、自身でトークンを生成して照合する。成功するとリンクが返るので、ブラウザで開いて入場する。",
+        "당신의 agent는 필요하면 초대 코드를 묻고, 서버에 챌린지를 요청한 뒤 스스로 토큰을 만들어 대조합니다. 성공하면 링크가 주어지니 브라우저에서 열어 입장하세요.",
+    ),
+    "invite_copy": ("复制代码", "Copy snippet", "コードをコピー", "코드 복사"),
+    "invite_copied": ("已复制", "Copied", "コピーしました", "복사됨"),
+    "invite_fail": ("邀请无效或已使用。", "Invite invalid or already used.", "招待が無効か、すでに使用されています。", "초대가 유효하지 않거나 이미 사용되었습니다."),
+    "invite_need_code": ("请输入邀请码。", "Please enter an invite code.", "招待コードを入力してください。", "초대 코드를 입력하세요."),
 }
+
 
 for key, vals in _S.items():
     zh, en, ja, ko = vals

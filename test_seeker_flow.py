@@ -14,6 +14,7 @@ import urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
+import access_invites
 import app
 import exam_protocol as ep
 import gap_report
@@ -250,7 +251,9 @@ class SeekerHTTPTest(unittest.TestCase):
             exp = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(time.time() + 86400))
             c.execute("INSERT INTO sessions(token,user_id,expires) VALUES(?,?,?)",
                       (self.tok, self.uid, exp))
-        self.cookie = "cs_session=" + self.tok
+            grant = access_invites.issue_test_grant(c)
+        self.grant = grant
+        self.cookie = "cs_session=" + self.tok + "; " + grant
 
     def tearDown(self):
         self._httpd.shutdown()
@@ -280,10 +283,10 @@ class SeekerHTTPTest(unittest.TestCase):
             return e.code, payload
 
     def test_public_jobs_and_homepage_copy(self):
-        status, body = self._req("GET", "/api/v1/standard-jobs")
+        status, body = self._req("GET", "/api/v1/standard-jobs", cookie=self.cookie)
         self.assertEqual(status, 200)
         self.assertEqual(len(body["jobs"]), 4)
-        status, page = self._req("GET", "/jobs")
+        status, page = self._req("GET", "/jobs", cookie=self.cookie)
         self.assertEqual(status, 200)
         html = page.get("raw") if isinstance(page, dict) else page
         # html might have been parsed as JSON fail -> raw
@@ -292,12 +295,12 @@ class SeekerHTTPTest(unittest.TestCase):
         elif isinstance(page, dict) and "jobs" not in page:
             # request helper json-decoded a non-json page into error? 
             html = page.get("raw") or ""
-        status, rawpage = self._req("GET", "/")
-        # homepage is HTML
+        status, rawpage = self._req("GET", "/", cookie=self.cookie)
+        # homepage is HTML (after access grant)
         self.assertEqual(status, 200)
 
     def test_setup_and_gap_flow(self):
-        status, body = self._req("POST", "/api/v1/setup/codes")
+        status, body = self._req("POST", "/api/v1/setup/codes", cookie=self.grant)
         self.assertEqual(status, 401)
         status, body = self._req("POST", "/api/v1/setup/codes", {}, cookie=self.cookie)
         self.assertEqual(status, 200, body)
@@ -402,13 +405,21 @@ class HomepageHTMLTest(unittest.TestCase):
         self._httpd.server_close()
         shutil.rmtree(self._tmp, ignore_errors=True)
 
-    def _get(self, path):
+    def _get(self, path, cookie=None):
         req = urllib.request.Request(self.origin + path, method="GET")
+        if cookie:
+            req.add_header("Cookie", cookie)
         with urllib.request.urlopen(req, timeout=5) as r:
             return r.status, r.read().decode()
 
     def test_homepage_and_jobs_pages(self):
         status, html = self._get("/")
+        self.assertEqual(status, 200)
+        self.assertIn("invite-go", html)
+        self.assertIn("HMAC-SHA256", html)
+        with app.db() as c:
+            cookie = access_invites.issue_test_grant(c)
+        status, html = self._get("/", cookie=cookie)
         self.assertEqual(status, 200)
         self.assertIn("整理证据，对着标准岗位练习", html)
         self.assertIn("不替你投递，也不编造经历", html)
@@ -417,12 +428,12 @@ class HomepageHTMLTest(unittest.TestCase):
         self.assertNotIn("让 Agent 帮你找工作", html)
         self.assertNotIn('class="logo-wall"', html)
         self.assertNotIn("logo-wall-note", html)
-        status, jobs = self._get("/jobs")
+        status, jobs = self._get("/jobs", cookie=cookie)
         self.assertEqual(status, 200)
         self.assertIn("标准岗位", jobs)
         self.assertIn("se-backend", jobs)
         self.assertIn("只看标准岗位", jobs)
-        status, job = self._get("/jobs/se-backend")
+        status, job = self._get("/jobs/se-backend", cookie=cookie)
         self.assertEqual(status, 200)
         self.assertIn("后端工程师", job)
         self.assertIn("认领不代表正在招聘", job)
