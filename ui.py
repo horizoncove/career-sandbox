@@ -3314,7 +3314,6 @@ if(evalRun) evalRun.onclick=async()=>{
       archReview.innerHTML=h;
     }
     if(note)note.textContent='';
-    // Reveal next sections
     const stressSec=$('#eval-stress-section');
     const authSec=$('#eval-auth-section');
     const reportSec=$('#eval-report-section');
@@ -3326,22 +3325,22 @@ if(evalRun) evalRun.onclick=async()=>{
   }
 };
 
-// Stress test connect
+// Stress test: issue code via POST /stress/codes
 const evalStressConnect=$('#eval-stress-connect');
 if(evalStressConnect) evalStressConnect.onclick=async()=>{
   const status=$('#eval-stress-status');
   const snippetBox=$('#eval-stress-snippet');
   const codeEl=$('#eval-stress-code');
-  if(status)status.textContent='连接中…';
+  if(status)status.textContent='签发中…';
   try{
-    const j=await api('/api/v1/evaluations/stress/connect',{});
-    if(status)status.textContent='已连接。把下面的代码交给你的 agent。';
+    const j=await api('/api/v1/evaluations/stress/codes',{});
+    if(status)status.textContent='已签发。把下面的代码交给你的 agent，它会自动领题作答。';
     if(snippetBox&&codeEl&&j.packet){
       snippetBox.hidden=false;
       codeEl.textContent=j.packet;
     }
   }catch(e){
-    if(status)status.textContent=e.message||'连接失败';
+    if(status)status.textContent=e.message||'签发失败';
   }
 };
 const evalStressCopy=$('#eval-stress-copy');
@@ -3352,41 +3351,52 @@ if(evalStressCopy) evalStressCopy.onclick=async()=>{
   }
 };
 
-// Inventory submit
+// Inventory: authorize via POST /inventory/authorize
 const evalInvSubmit=$('#eval-inv-submit');
 if(evalInvSubmit) evalInvSubmit.onclick=async()=>{
   const scopes=[];
   if($('#eval-inv-skills')&&$('#eval-inv-skills').checked)scopes.push('skills');
   if($('#eval-inv-kbs')&&$('#eval-inv-kbs').checked)scopes.push('knowledge_bases');
   if($('#eval-inv-mcps')&&$('#eval-inv-mcps').checked)scopes.push('mcps');
+  if(!scopes.length){toast('请至少选择一个授权范围');return;}
   const res=$('#eval-inv-result');
-  if(res)res.textContent='提交中…';
+  if(res)res.textContent='授权中…';
   try{
-    const j=await api('/api/v1/evaluations/inventory',{scopes:scopes});
+    const j=await api('/api/v1/evaluations/inventory/authorize',{scopes:scopes});
     if(res){
-      const q=j.quantity||{};
-      const ql=j.quality||{};
-      res.textContent='清单已提交。数量: skills='+q.skills+' KB='+q.knowledge_bases+' MCP='+q.mcps+' | 质量指数: '+(ql.index||0);
+      res.textContent='已授权。清单码已签发，agent 可提交清单内容。';
+      if(j.packet){
+        // Show packet for agent
+        const box=document.createElement('div');
+        box.className='snippet-box';
+        box.style.marginTop='8px';
+        box.innerHTML='<pre class="quote contract">'+j.packet.replace(/</g,'&lt;')+'</pre>';
+        res.appendChild(box);
+      }
     }
   }catch(e){
-    if(res)res.textContent=e.message||'提交失败';
+    if(res)res.textContent=e.message||'授权失败';
   }
 };
 
-// Comprehensive report
+// Comprehensive report: GET /evaluations
 const evalReportGen=$('#eval-report-gen');
 if(evalReportGen) evalReportGen.onclick=async()=>{
   const container=$('#eval-report-content');
-  const note=$('#eval-note');
   if(container)container.innerHTML='<p class="note">生成中…</p>';
   try{
-    const r=await api('/api/v1/evaluations/report',{});
+    const r=await apiGet('/api/v1/evaluations');
     if(container){
       let h='';
       if(r.archive_summary) h+='<div><h4>档案摘要</h4><p>'+JSON.stringify(r.archive_summary)+'</p></div>';
-      if(r.hexagon) h+='<div><h4>六边形匹配</h4><p>得分: '+(r.hexagon.total_score||0)+' / '+(r.hexagon.axis_weight_total||90)+'</p></div>';
+      if(r.hexagon){
+        const ht=r.hexagon.total_score||0;
+        const mx=r.hexagon.axis_weight_total||90;
+        h+='<div><h4>六边形匹配</h4><p>得分: '+ht+' / '+mx+'</p></div>';
+      }
       if(r.stress) h+='<div><h4>压力测试</h4><p>'+JSON.stringify(r.stress)+'</p></div>';
       if(r.inventory) h+='<div><h4>清单评估</h4><p>'+JSON.stringify(r.inventory)+'</p></div>';
+      if(r.events&&r.events.length) h+='<div><h4>活动日志 ('+r.events.length+' 条)</h4></div>';
       if(!h) h='<p class="note">暂无完整报告数据。请先生成测评并完成各步骤。</p>';
       container.innerHTML=h;
     }
@@ -3394,6 +3404,7 @@ if(evalReportGen) evalReportGen.onclick=async()=>{
     if(container)container.innerHTML='<p class="note">'+(e.message||'生成失败')+'</p>';
   }
 };
+
 
 """
 
