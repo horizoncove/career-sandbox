@@ -856,30 +856,10 @@ def _langs() -> str:
 
 def _top(logged_in: bool, credits: int = 0, name: str = "", preview: bool = False,
          invite_gate: bool = False) -> str:
-    if logged_in:
+    if logged_in and not invite_gate:
         right = f'<a href="{href("/workspace")}" data-i18n="workspace">Workspace</a>'
-        if preview:
-            right += (
-                '<button type="button" onclick="go(\'/logout\')" '
-                'data-i18n="preview_user">Preview</button>'
-            )
-        elif name:
-            right += f'<button type="button" onclick="go(\'/logout\')">{esc_attr(name)}</button>'
-        else:
-            right += (
-                '<button type="button" onclick="go(\'/logout\')" '
-                'data-i18n="sign_out">Sign out</button>'
-            )
-    elif invite_gate:
-        right = ""
     else:
-        right = f'<a href="{href("/login")}" data-i18n="sign_in">Sign in</a>'
-    if logged_in:
-        right = right.replace(
-            f'<a href="{href("/workspace")}" data-i18n="workspace">Workspace</a>',
-            f'<a class="current" href="{href("/workspace")}" data-i18n="workspace">Workspace</a>',
-            1,
-        )
+        right = ""
     return f"""<div class="top">
   <a class="name" href="{href("/")}" aria-label="Career Sandbox">
     <img class="mark" src="{href("/static/mark.svg")}" width="28" height="28" alt="">

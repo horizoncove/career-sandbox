@@ -1447,10 +1447,6 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         extra = dict(extra or {})
         cookie_hdrs = list(cookies or [])
-        # Auto-inject session cookie if _me created a preview user this request
-        auto_ck = getattr(self, '_auto_session_cookie', None)
-        if auto_ck:
-            cookie_hdrs.append(auto_ck)
         ck = extra.pop("Set-Cookie", None)
         if ck:
             cookie_hdrs.extend(ck if isinstance(ck, (list, tuple)) else [ck])
@@ -1514,25 +1510,22 @@ class Handler(BaseHTTPRequestHandler):
                             "WHERE s.token = ? AND s.expires > ?", (tok, now())).fetchone()
             if row:
                 return row
-        # No valid session. If gate is passed, auto-create preview user.
+        # No session needed. If gate is passed, ensure a preview user exists.
         if self._has_invite_grant():
             import secrets as _sec
-            preview_email = "preview-" + _sec.token_hex(8) + "@preview.invalid"
+            # Reuse existing preview user for this invite session, or create one
+            invite_hash = hashlib.sha256((self._cookie("cs_invite") or "").encode()).hexdigest()[:16]
+            row = c.execute("SELECT * FROM users WHERE email=?",
+                            (f"agent-{invite_hash}@preview.invalid",)).fetchone()
+            if row:
+                return row
             c.execute(
                 "INSERT INTO users(email,pw,name,is_preview,credits,plan,created_at) "
                 "VALUES(?,'','',1,9999,'FREE',?)",
-                (preview_email, now()),
+                (f"agent-{invite_hash}@preview.invalid", now()),
             )
             uid = c.execute("SELECT last_insert_rowid()").fetchone()[0]
-            session_tok = secrets.token_urlsafe(32)
-            exp = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(time.time() + SESSION_DAYS * 86400))
-            c.execute("INSERT INTO sessions(token,user_id,expires) VALUES(?,?,?)",
-                      (session_tok, uid, exp))
             c.commit()
-            # Set cookie on response
-            path = (BASE or "") + "/"
-            cookie_str = f"cs_session={session_tok}; Path={path}; HttpOnly; SameSite=Lax; Max-Age={SESSION_DAYS*86400}"
-            self._auto_session_cookie = cookie_str
             return c.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
         return None
 
@@ -1674,23 +1667,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._static_asset(p)
             if self._deny_uninvited(p):
                 return
-            if p in ("/login", "/register"):
-                register = p == "/register"
-                title = "Create account — Career Sandbox" if register else "Sign in — Career Sandbox"
-                return self._html(ui.page(title, ui.auth_body(p.strip("/"), oauth_enabled()),
-                                          extra_js=ui.AUTH_JS,
-                                          title_key="title_register" if register else "title_login"))
-            if p == "/logout":
-                tok = self._cookie("cs_session")
-                if tok:
-                    with db() as c:
-                        c.execute("DELETE FROM sessions WHERE token = ?", (tok,))
-                return self._html(ui.page("Signed out", ui.notice_body(
-                                          "signed_out", "Signed out",
-                                          "signed_out_note", "Your credits stay on the account.",
-                                          "/", "back_landing", "Back to landing"),
-                                          title_key="title_signed_out"),
-                                  cookie=f"cs_session=; Path={(BASE or '')}/; Max-Age=0")
+            if p in ("/login", "/register", "/logout"):
+                return self._redirect((BASE or "") + "/")
             if p == "/workspace":
                 with db() as c:
                     me = self._me(c)
