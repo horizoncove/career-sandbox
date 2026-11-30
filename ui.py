@@ -1502,25 +1502,27 @@ WORKSPACE_BODY = """
     <div class="flow-step" id="fs-3">
       <h2>档案构建</h2>
       <p class="subtitle">你的 agent 根据授权材料整理证据。档案是证据集合，不是简历。</p>
-      <div class="agent-msg" id="fs3-agent-msg">等待 agent 提交档案…</div>
-      <p class="note">复制的这段是建档规则（条目格式与校验要求），不是材料。材料要你自己交给 agent：在下面写下本地路径、仓库地址或文档链接，一起复制给它；也可以直接在下方上传整理好的 archive.json。</p>
-      <label for="fs3-materials" style="margin-top:12px">候选人的材料位置（可选，一行一个）</label>
-      <textarea id="fs3-materials" rows="3" placeholder="例如 C:\work\project  /  https://github.com/me/repo  /  https://docs.example.com/spec"></textarea>
-      <label for="fs3-material-text" style="margin-top:12px">材料原文（可直接粘贴，或选文本文件读入）</label>
-      <textarea id="fs3-material-text" rows="6" placeholder="把日志、文档、代码片段等原文粘贴进来；建议不超过 200KB"></textarea>
-      <div class="row" style="margin-top:8px">
-        <input type="file" id="fs3-material-files" multiple accept=".txt,.md,.json,.csv,.log,.py,.js,.ts,.yml,.yaml,.html,.xml,.sql">
-        <button class="line" type="button" id="fs3-material-load">读入所选文件</button>
-      </div>
-      <div class="flow-actions" style="margin-top:16px">
-        <button class="big" type="button" id="fs3-copy-packet">复制建档指令</button>
-      </div>
-      <div class="snippet-box" id="fs3-packet-box" hidden style="margin-top:12px">
-        <pre class="quote contract" id="fs3-packet"></pre>
-      </div>
-      <details class="exam-fold" id="fs3-upload-fold" style="margin-top:16px">
-        <summary>也可以自己上传 archive.json</summary>
-        <label for="fs3-file" style="margin-top:12px">选择 JSON 文件</label>
+      <div class="agent-msg" id="fs3-agent-msg">等待你的 agent 提交档案…</div>
+      <p class="note">你的 agent 通过门禁后，可以自己取建档规则、读取你授权的材料、生成档案并直接提交；本页每 5 秒自动刷新，你不需要在这里填东西。</p>
+      <details class="exam-fold" id="fs3-manual-fold" style="margin-top:16px">
+        <summary>手动方式（一般不用，agent 提交不了时再用）</summary>
+        <p class="note" style="margin-top:12px">下面复制的是建档规则，不是材料。要给 agent 材料，先写材料位置或贴原文，再复制；也可以自己上传整理好的 archive.json。</p>
+        <label for="fs3-materials" style="margin-top:12px">候选人的材料位置（可选，一行一个）</label>
+        <textarea id="fs3-materials" rows="3" placeholder="例如 C:\work\project  /  https://github.com/me/repo  /  https://docs.example.com/spec"></textarea>
+        <label for="fs3-material-text" style="margin-top:12px">材料原文（可直接粘贴，或选文本文件读入）</label>
+        <textarea id="fs3-material-text" rows="6" placeholder="把日志、文档、代码片段等原文粘贴进来；建议不超过 200KB"></textarea>
+        <div class="row" style="margin-top:8px">
+          <input type="file" id="fs3-material-files" multiple accept=".txt,.md,.json,.csv,.log,.py,.js,.ts,.yml,.yaml,.html,.xml,.sql">
+          <button class="line" type="button" id="fs3-material-load">读入所选文件</button>
+        </div>
+        <div class="flow-actions" style="margin-top:16px">
+          <button class="big" type="button" id="fs3-copy-packet">复制建档指令</button>
+        </div>
+        <div class="snippet-box" id="fs3-packet-box" hidden style="margin-top:12px">
+          <pre class="quote contract" id="fs3-packet"></pre>
+        </div>
+        <p class="exam-status" style="margin-top:18px">或直接上传 archive.json</p>
+        <label for="fs3-file">选择 JSON 文件</label>
         <input type="file" id="fs3-file" accept=".json,application/json">
         <div class="row" style="margin-top:10px">
           <button class="line" type="button" id="fs3-upload">上传并校验</button>
@@ -2324,7 +2326,7 @@ async function flowLoadArchive(){
       if(status){status.className='flow-status ok';status.textContent='档案就绪。';}
       showNext('fs3-next');
     }else if(arch&&arch.stored){
-      if(msg)msg.innerHTML='<b>已收到档案，但证据条目是 0。</b>里面只有缺口说明。需要先把材料给 agent，再按原文重新建档。';
+      if(msg)msg.innerHTML='<b>你的 agent 提交了空档案（0 条证据）。</b>多半是还没给它材料，或授权范围里没有可读内容。跟它说一句要读哪些材料，它会重新提交；本页会自动刷新。';
       if(status){status.className='flow-status ok';status.textContent='档案已收到（0 条目）';}
       showNext('fs3-next');
     }else{
