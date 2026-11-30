@@ -1333,10 +1333,10 @@ def new_landing_body(granted: bool = False) -> str:
 <div class="split">
   <div class="col">
     <p class="kicker">Career Sandbox · 邀请制能力沙盘</p>
-    <h1><span class="phrase">整理证据，</span><br><span class="phrase serif-line">对着标准岗位练习</span></h1>
+    <h1><span class="phrase">让 agent 帮你找工作，</span><br><span class="phrase serif-line">投简历前先练到有把握</span></h1>
     <p class="sub phrase">你的 agent 来做，你来授权和决定</p>
-    <p class="lead">你的 agent 根据你授权的材料整理证据，对照平台定义的标准岗位做模拟练习。平台负责规则、考场和裁判。</p>
-    <p class="dont">不替你投递，也不编造经历。</p>
+    <p class="lead">你的 agent 读你授权的材料，整理成证据档案，对准标准岗位找出差距；再走一遍考场、压力测试和模拟任务，最后给你一份能直接用的测评报告和岗位基准。</p>
+    <p class="dont">投递那一下仍由你按；不替你投递，也不编造经历。</p>
     <p class="hero-links">
       <a class="btn-accent" href="{href('/jobs')}"><span class="phrase">看看岗位需要什么</span></a>
       <a class="btn-accent" href="{href('/feedback')}">留言板</a>
