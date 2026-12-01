@@ -18,6 +18,7 @@ stdout except that mint writes raw codes only to a caller-supplied file.
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import random
 import hashlib
@@ -868,6 +869,11 @@ _PUBLIC_EXACT = {
     "/invite",
     "/invite/",
     "/logout",
+    # Employer survey: public on purpose. It collects hiring-side needs, not
+    # candidate material, and works better without an invite wall.
+    "/survey",
+    "/survey/",
+    "/api/v1/survey",
     "/api/stripe/webhook",
     "/api/v1/invite/challenge",
     "/api/v1/invite/match",
@@ -1372,6 +1378,30 @@ def write_codes_file(path: str, codes: list[str], *, db_path: str, note: str,
         raise
 
 
+def _cli_survey_export(args) -> int:
+    """把调研回答导成 CSV。列顺序与题号一致；联系方式只出现在 F3 那一列。"""
+    if os.path.exists(args.out):
+        print("refusing to overwrite existing --out", file=sys.stderr)
+        return 2
+    import app
+    import survey
+    app.DB_PATH = os.path.abspath(args.db)
+    app.DATA = os.path.dirname(app.DB_PATH)
+    app.init_db()
+    old = os.umask(0o077)
+    try:
+        with app.db() as c:
+            rows = survey.export_rows(c)
+        with open(args.out, "w", encoding="utf-8-sig", newline="") as f:
+            w = csv.writer(f)
+            w.writerow(survey.csv_columns())
+            w.writerows(rows)
+    finally:
+        os.umask(old)
+    print("wrote %d survey responses to %s" % (len(rows), args.out))
+    return 0
+
+
 def _cli(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Mint Career Sandbox access invites.")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -1381,7 +1411,14 @@ def _cli(argv: list[str] | None = None) -> int:
     mint.add_argument("--out", required=True, help="Mode-0600 file for raw codes (must not exist).")
     mint.add_argument("--note", default="")
     mint.add_argument("--days", type=int, default=DEFAULT_DAYS)
+    exp = sub.add_parser(
+        "survey-export",
+        help="Export employer-survey answers to CSV (columns follow question ids).")
+    exp.add_argument("--db", required=True, help="Path to app.db")
+    exp.add_argument("--out", required=True, help="CSV file to write (refuses to overwrite).")
     args = parser.parse_args(argv)
+    if args.cmd == "survey-export":
+        return _cli_survey_export(args)
     if args.cmd != "mint":
         return 2
     if args.count < 1 or args.count > 500:

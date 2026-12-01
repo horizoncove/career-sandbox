@@ -1357,6 +1357,7 @@ def new_landing_body(granted: bool = False) -> str:
     <p class="hero-links">
       <a class="btn-accent" href="{href('/jobs')}"><span class="phrase">看看岗位需要什么</span></a>
       <a class="btn-accent" href="{href('/custom')}">面试官出卷</a>
+      <a class="btn-accent" href="{href('/survey')}">招聘方调研 3 分钟</a>
       <a class="btn-accent" href="{href('/feedback')}">留言板</a>
     </p>
     <div class="metric-row">
@@ -1414,7 +1415,7 @@ def new_landing_body(granted: bool = False) -> str:
   </div>{builder_entry}
   <div class="landing-foot">
     <span>Career Sandbox · 规则、考场与裁判</span>
-    <span><a href="{href('/jobs')}">岗位</a> · <a href="{href('/custom')}">自定义考卷</a> · <a href="{href('/feedback')}">留言板</a> · <a href="{href('/employer')}">企业认领</a></span>
+    <span><a href="{href('/jobs')}">岗位</a> · <a href="{href('/custom')}">自定义考卷</a> · <a href="{href('/survey')}">招聘方调研</a> · <a href="{href('/feedback')}">留言板</a> · <a href="{href('/employer')}">企业认领</a></span>
   </div>
 </div>
 """
@@ -1557,6 +1558,218 @@ FEEDBACK_JS = r"""
     btn.disabled=false;
   };
   load();
+})();
+"""
+
+
+SURVEY_CSS = """
+.sv-q{margin:16px 0;padding:14px 16px;border:1px solid var(--line-2,#3A352C);background:var(--paper,#121110)}
+.sv-q-h{margin:0 0 10px;font-size:14px;line-height:1.6;color:var(--ink,#EFE9DA)}
+.sv-q-h b{font-family:var(--mono,monospace);color:var(--accent,#D4622B);margin-right:8px}
+.sv-req,.sv-opt-tag{font-style:normal;font-size:11px;color:var(--dim,#A8A090);margin-left:8px}
+.sv-opts{display:flex;flex-wrap:wrap;gap:8px 16px}
+.sv-opt{display:flex;align-items:center;gap:6px;font-size:14px;line-height:1.6;color:var(--ink,#EFE9DA)}
+.sv-opt input{margin:0}
+.sv-scale{display:flex;flex-wrap:wrap;gap:6px}
+.sv-scale label{display:flex;align-items:center;gap:4px;font-size:13px;padding:4px 10px;border:1px solid var(--line-2,#3A352C)}
+.sv-tbl{display:grid;gap:8px}
+.sv-tbl-row{display:grid;grid-template-columns:1fr;gap:4px}
+.sv-tbl-row>span{font-size:12px;color:var(--dim,#A8A090)}
+.sv-tbl select,.sv-q input[type=text]{width:100%;max-width:100%;box-sizing:border-box}
+.sv-note{margin:10px 0;font-size:13px;color:var(--accent,#D4622B)}
+.sv-hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+@media(min-width:560px){.sv-tbl-row{grid-template-columns:130px 1fr;align-items:center}}
+"""
+
+
+def _sv_opt_key(qid: str, val: str) -> str:
+    return "sv_%s_%s" % (qid.lower(), val)
+
+
+def survey_body() -> str:
+    """企业方需求调研表：字段与题号全部来自 survey.QUESTIONS。"""
+    import html as _html
+
+    import survey
+
+    def e(s) -> str:
+        return _html.escape(str(s), quote=True)
+
+    def req_tag(q) -> str:
+        key = "sv_required" if q["required"] else "sv_optional"
+        fallback = "必填" if q["required"] else "选填"
+        return ('<i class="sv-req" data-i18n="%s">%s</i>' % (key, fallback))
+
+    def q_head(q) -> str:
+        return ('<p class="sv-q-h"><b>%s</b>'
+                '<span data-i18n="sv_%s">%s</span>%s</p>'
+                % (e(q["id"]), q["id"].lower(), e(q["zh"]), req_tag(q)))
+
+    def render(q) -> str:
+        qid, kind = q["id"], q["type"]
+        out = ['<div class="sv-q" data-q="%s">' % e(qid), q_head(q)]
+        if kind == "single":
+            out.append('<div class="sv-opts">')
+            for o in q["options"]:
+                out.append(
+                    '<label class="sv-opt"><input type="radio" name="%s" value="%s">'
+                    '<span data-i18n="%s">%s</span></label>'
+                    % (e(qid), e(o["v"]), _sv_opt_key(qid, o["v"]), e(o["zh"])))
+            out.append('</div>')
+        elif kind == "multi":
+            out.append('<div class="sv-opts">')
+            for o in q["options"]:
+                out.append(
+                    '<label class="sv-opt"><input type="checkbox" name="%s" value="%s">'
+                    '<span data-i18n="%s">%s</span></label>'
+                    % (e(qid), e(o["v"]), _sv_opt_key(qid, o["v"]), e(o["zh"])))
+            out.append('</div>')
+        elif kind == "scale":
+            out.append('<div class="sv-scale">')
+            for n in range(q["min"], q["max"] + 1):
+                out.append('<label><input type="radio" name="%s" value="%d">%d</label>'
+                           % (e(qid), n, n))
+            out.append('</div><p class="sv-note" data-i18n="sv_scale_hint">1 完全不同意 — 5 完全同意</p>')
+        elif kind == "table":
+            out.append('<div class="sv-tbl">')
+            out.append('<div class="sv-tbl-row"><span data-i18n="sv_table_use">用不用</span>'
+                       '<select name="%s_use"><option value="">—</option>' % e(qid))
+            for o in q["use_options"]:
+                out.append('<option value="%s" data-o="%s">%s</option>'
+                           % (e(o["v"]), _sv_opt_key(qid, o["v"]), e(o["zh"])))
+            out.append('</select></div>')
+            out.append('<div class="sv-tbl-row"><span data-i18n="sv_table_cost">单次成本</span>'
+                       '<select name="%s_cost"><option value="">—</option>' % e(qid))
+            for o in q["cost_options"]:
+                out.append('<option value="%s" data-o="%s">%s</option>'
+                           % (e(o["v"]), "sv_c1_" + o["v"], e(o["zh"])))
+            out.append('</select></div>')
+            out.append('<div class="sv-tbl-row"><span data-i18n="sv_table_score">能看出真实水平吗（1–5）</span>'
+                       '<select name="%s_score"><option value="">—</option>' % e(qid))
+            for n in range(q["score_min"], q["score_max"] + 1):
+                out.append('<option value="%d">%d</option>' % (n, n))
+            out.append('</select></div></div>')
+        else:
+            out.append('<input type="text" name="%s" maxlength="%d" '
+                       'autocomplete="off" data-i18n-ph="sv_%s" placeholder="%s">'
+                       % (e(qid), q.get("maxlen") or 64, qid.lower(), e(q["zh"])))
+            if qid == survey.CONTACT_ID:
+                out.append('<p class="sv-note" data-i18n="sv_contact_note">'
+                           '联系方式只用于回访，不会出现在任何公开页面或报告里。</p>')
+        out.append('</div>')
+        return "".join(out)
+
+    parts = ['<div class="page-custom">',
+             '<style>%s</style>' % SURVEY_CSS,
+             '<p class="kicker" data-i18n="sv_kicker">招聘方调研 · SURVEY</p>',
+             '<h1 class="serif" data-i18n="title_survey_h">招聘方需求调研</h1>',
+             '<p class="lead" data-i18n="sv_intro">在招技术岗的话，这 3 分钟的回答会直接变成我们下一步做的东西。填完即提交，不需要注册。</p>',
+             '<form id="sv-form" novalidate>']
+    for sec in survey.SECTIONS:
+        parts.append('<section class="sv-sec" data-sec="%s">' % e(sec["id"]))
+        parts.append('<h2 class="sv-sec-h" data-i18n="sv_section_%s">%s</h2>'
+                     % (sec["id"], e(sec["zh"])))
+        for q in sec["questions"]:
+            parts.append(render(q))
+        parts.append('</section>')
+    parts.append('<div class="sv-hp" aria-hidden="true"><label>Website'
+                 '<input type="text" name="%s" tabindex="-1" autocomplete="off"></label></div>'
+                 % survey.HONEYPOT_FIELD)
+    parts.append('<p class="sv-note" id="sv-early" hidden data-i18n="sv_early">'
+                 '选「半年以上」或「没招过」的话，可以直接提交结束，不用往下填。</p>')
+    parts.append('<div class="flow-actions"><button class="big" type="submit" data-i18n="sv_submit">提交</button></div>')
+    parts.append('<p class="flow-status" id="sv-status"></p>')
+    parts.append('</form>')
+    parts.append('<div id="sv-thanks" hidden><h2 class="serif" data-i18n="sv_thanks_h">收到了，谢谢</h2>'
+                 '<p class="lead" data-i18n="sv_thanks_p">我们会按行业和规模归类这批回答，用来改下一步的产品。'
+                 '需要回访的话会通过你留的联系方式联系。</p>'
+                 '<p><a class="big" href="%s" data-i18n="sv_back_home">回首页</a></p></div>'
+                 % href("/"))
+    parts.append('</div>')
+    return "".join(parts)
+
+
+SURVEY_JS = r"""
+(function(){
+  const form=$('#sv-form');
+  if(!form)return;
+  const statusEl=$('#sv-status'), thanks=$('#sv-thanks'), early=$('#sv-early');
+  function localizeOptions(){
+    document.querySelectorAll('[data-o]').forEach(function(el){
+      const k=el.getAttribute('data-o');
+      try{const v=t(k);if(v&&v!==k)el.textContent=v;}catch(e){}
+    });
+  }
+  localizeOptions();
+  document.addEventListener('cs:lang',localizeOptions);
+  const a3sel='input[name="A3"]';
+  function syncEarly(){
+    const picked=form.querySelector(a3sel+':checked');
+    const v=picked?picked.value:'';
+    if(early)early.hidden=!(v==='6m+'||v==='never');
+  }
+  form.addEventListener('change',function(ev){
+    if(ev.target&&ev.target.name==='A3')syncEarly();
+  });
+  syncEarly();
+  function collect(){
+    const fd=new FormData(form), data={};
+    fd.forEach(function(v,k){
+      if(k==='website')return;
+      const i=k.indexOf('_');
+      if(i>0&&k.slice(0,i).charAt(0)==='C'){
+        const q=k.slice(0,i), col=k.slice(i+1);
+        if(!data[q])data[q]={};
+        data[q][col]=String(v);
+        return;
+      }
+      if(Object.prototype.hasOwnProperty.call(data,k)){
+        if(Array.isArray(data[k]))data[k].push(String(v));
+        else data[k]=[data[k],String(v)];
+      }else{data[k]=String(v);}
+    });
+    const hp=form.querySelector('input[name="website"]');
+    data.website=hp?hp.value:'';
+    try{data.lang=csLang();}catch(e){data.lang='zh';}
+    return data;
+  }
+  function setStatus(msg,ok){
+    if(!statusEl)return;
+    statusEl.className='flow-status'+(ok?' ok':(ok===false?' err':''));
+    statusEl.textContent=msg||'';
+  }
+  form.addEventListener('submit',async function(ev){
+    ev.preventDefault();
+    const data=collect();
+    setStatus('…');
+    const btn=form.querySelector('button[type=submit]');
+    if(btn)btn.disabled=true;
+    try{
+      const r=await fetch(CS_BASE+'/api/v1/survey',{
+        method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify(data)
+      });
+      const j=await r.json().catch(function(){return {};});
+      if(r.ok&&j.ok){
+        form.hidden=true;
+        if(thanks)thanks.hidden=false;
+        if(thanks)thanks.scrollIntoView({behavior:'smooth',block:'start'});
+        setStatus('');
+      }else if(r.status===429){
+        setStatus((j&&j.error)||'提交太频繁，稍后再试',false);
+      }else{
+        const fields=(j&&j.fields)||[];
+        setStatus(t('sv_err_required')+(fields.length?('：'+fields.join('、')):''),false);
+        fields.forEach(function(qid){
+          const box=form.querySelector('[data-q="'+qid+'"]');
+          if(box){box.style.borderColor='var(--danger,#C0392B)';box.style.borderWidth='2px';}
+        });
+      }
+    }catch(e){
+      setStatus(t('sv_err_submit'),false);
+    }
+    if(btn)btn.disabled=false;
+  });
 })();
 """
 

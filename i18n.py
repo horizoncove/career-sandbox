@@ -1331,6 +1331,16 @@ _S = {
 }
 
 
+# Survey page strings: wording is maintained once in survey.py (see
+# docs/employer-survey.md). If the import fails the page still works in Chinese.
+try:
+    import survey as _survey_mod
+
+    _S.update(_survey_mod.i18n_strings())
+except Exception:  # noqa: BLE001
+    pass
+
+
 for key, vals in _S.items():
     zh, en, ja, ko = vals
     I18N["zh"][key] = zh

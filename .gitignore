@@ -1,4 +1,4 @@
-﻿.env
+.env
 data/
 backups/
 logs/
@@ -12,3 +12,7 @@ deploy.tar.gz
 deploy-files.txt
 *.db
 *.sqlite
+# Survey exports are owner-only; never commit them.
+survey*.csv
+*_survey.csv
+exports/

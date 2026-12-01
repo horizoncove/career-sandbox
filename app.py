@@ -38,6 +38,7 @@ import feedback
 import i18n
 import jobs_samples
 import seeker_flow
+import survey
 import ui
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -263,6 +264,7 @@ CREATE INDEX IF NOT EXISTS idx_agent_tokens_run ON agent_tokens(run_id);
         seeker_flow.init_schema(c)
         custom_exams.init_schema(c)
         feedback.init_schema(c)
+        survey.init_schema(c)
         # Startup cleanup: used or expired agent links must not survive a restart.
         access_invites.purge_links(c)
         custom_exams.purge_expired(c)
@@ -1766,6 +1768,9 @@ class Handler(BaseHTTPRequestHandler):
             if p in ("/feedback", "/feedback/"):
                 return self._html(ui.page("留言板 — Career Sandbox", ui.feedback_body(),
                                           extra_js=ui.FEEDBACK_JS, title_key="title_feedback"))
+            if p in ("/survey", "/survey/"):
+                return self._html(ui.page("招聘方需求调研 — Career Sandbox", ui.survey_body(),
+                                          extra_js=ui.SURVEY_JS, title_key="title_survey"))
             if p.startswith("/verify/"):
                 rid = p.split("/")[-1][:64]
                 info = None
@@ -2122,6 +2127,8 @@ class Handler(BaseHTTPRequestHandler):
             if custom_exams.handle_http(self):
                 return
             if feedback.handle_http(self):
+                return
+            if survey.handle_http(self):
                 return
             if exam_protocol.handle_http(self):
                 return
