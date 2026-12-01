@@ -880,6 +880,8 @@ _PUBLIC_EXACT = {
     "/api/v1",
     "/api/v1/",
     "/api/v1/meta",
+    "/api/v1/standard-jobs",
+    "/api/v1/standard-jobs/",
     "/api/v1/exams/redeem",
     "/api/v1/archive/search",
     "/api/v1/setup/connect",
@@ -928,6 +930,8 @@ def is_public_path(p: str, method: str = "GET") -> bool:
     if p in _PUBLIC_EXACT:
         return True
     if any(p.startswith(pref) for pref in _PUBLIC_PREFIX):
+        return True
+    if method == "GET" and p.startswith("/api/v1/standard-jobs/"):
         return True
     # Agent exam session routes (bearer), including issue-demo excluded (needs grant+session).
     if p.startswith("/api/v1/exams/") and not p.startswith("/api/v1/exams/issue"):
