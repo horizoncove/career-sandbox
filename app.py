@@ -2838,9 +2838,16 @@ def _serve_multi(workers: int) -> None:
 def main() -> None:
     init_db()
     ui.BASE = BASE
+    # 多进程用 os.fork，Windows 没有这个函数：留空表示按平台自动选择。
+    # Linux 默认 4 个 worker，Windows 自动降级单进程（可用 CS_WORKERS 覆盖）。
     try:
-        workers = max(1, int(os.environ.get("CS_WORKERS", "4") or "4"))
+        workers = int(os.environ.get("CS_WORKERS", "0") or "0")
     except ValueError:
+        workers = 0
+    if workers <= 0:
+        workers = 4 if hasattr(os, "fork") else 1
+    if workers > 1 and not hasattr(os, "fork"):
+        log("当前平台不支持 os.fork，降级为单进程运行")
         workers = 1
     if workers > 1:
         _serve_multi(workers)

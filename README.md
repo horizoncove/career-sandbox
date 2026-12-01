@@ -23,11 +23,31 @@
 需要 Python 3.11+，无第三方依赖（仅标准库 + 内置 HTTP server）。
 
 ```bash
-cp .env.example .env   # 填 CS_SECRET 等，绝不提交真实值
-python app.py          # 默认 127.0.0.1:3219
+git clone https://github.com/horizoncove/career-sandbox.git
+cd career-sandbox
+cp .env.example .env     # Windows: copy .env.example .env
+python app.py            # 默认 127.0.0.1:3219，首次运行自动建 data/app.db
 ```
 
-打开 `http://127.0.0.1:3219/` 即可。生产建议放 nginx 后面并设置 `CS_BASE`。
+打开 `http://127.0.0.1:3219/` 即可看到首页。
+
+### 首次运行：生成邀请码
+
+门禁是邀请制的，没有码进不了工作台（`/workspace` 会 302 回首页，这是设计不是故障）。生成一个：
+
+```bash
+python access_invites.py mint --db data/app.db --count 1 --out codes.txt
+```
+
+`codes.txt` 里 `#` 开头的行是注释，下面那行就是邀请码，在页面邀请入口粘贴使用。这个文件不要提交。
+
+### 可选：接入模型
+
+`.env` 里的 `CS_LLM_*` 是 OpenAI 兼容接口。不填也能跑：页面、档案校验、岗位基准、考试协议都在本地完成，只是依赖模型的问答与出题能力关闭（`/healthz` 会显示 `"llm": false`）。
+
+### Windows 说明
+
+不需要额外处理。多进程只在支持 `os.fork` 的平台上启用（Linux 默认 4 个 worker），Windows 会自动降级为单进程。想强制单进程可设 `CS_WORKERS=1`。
 
 ## 测试
 
