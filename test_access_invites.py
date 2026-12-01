@@ -99,7 +99,10 @@ class AccessInviteHTTPTest(unittest.TestCase):
         self.assertIn("wrote 3 access invites", printed)
         self.assertNotIn("CS-INVITE-", printed)
         st = os.stat(out)
-        self.assertEqual(st.st_mode & 0o777, 0o600)
+        if os.name == "posix":
+            # Windows has no POSIX mode bits: os.chmod cannot produce 0o600
+            # there, and the deploy target is Linux anyway.
+            self.assertEqual(st.st_mode & 0o777, 0o600)
         with open(out, encoding="utf-8") as fh:
             text = fh.read()
         self.assertIn("Desktop\\服务器密码", text)
@@ -126,7 +129,7 @@ class AccessInviteHTTPTest(unittest.TestCase):
         self.assertTrue(any("HttpOnly" in c and c.startswith("cs_invite=") for c in cookies))
         status, html, _ = self._req("GET", "/", cookie=jar)
         self.assertEqual(status, 200)
-        self.assertIn("整理证据，对着标准岗位练习", html)
+        self.assertIn("投简历前先练到有把握", html)
         self.assertNotIn("invite-go", html)
         # landing handoff must poll the invite wait, not the workspace-only setup API
         self.assertIn("/api/v1/invite/wait/poll", html)
@@ -163,7 +166,7 @@ class AccessInviteHTTPTest(unittest.TestCase):
         self.assertIn("cs_invite=", jar)
         status, html, _ = self._req("GET", "/", cookie=jar)
         self.assertEqual(status, 200)
-        self.assertIn("整理证据，对着标准岗位练习", html)
+        self.assertIn("投简历前先练到有把握", html)
         # ticket is single-use
         status, _, cookies2 = self._req("GET", "/invite/grant?t=" + ticket, follow=False)
         self.assertEqual(status, 302)
@@ -384,31 +387,34 @@ class AccessInviteHTTPTest(unittest.TestCase):
     def test_html_pages_redirect_to_gate_without_grant(self):
         status, html, _ = self._req("GET", "/")
         self.assertEqual(status, 200)
-        self.assertIn("invite-go", html)
         self.assertIn("invite-snippet", html)
-        self.assertIn("invite-copy", html)
+        # The 2026-11-30 homepage merged the gate into the hero: the copy button
+        # is hero-copy-code, and the old standalone invite-go / invite-copy
+        # controls are gone.
+        self.assertIn("hero-copy-code", html)
+        self.assertIn("hero-snippet", html)
         self.assertIn("/api/v1/invite/quiz/start", html)
         self.assertIn("/api/v1/invite/quiz/submit", html)
         self.assertIn("wait_id", html)
         self.assertIn("__WAIT_ID__", html)
         self.assertIn("/api/v1/invite/wait", html)
-        self.assertIn("这条门禁怎么运作", html)
         self.assertNotIn("hero-setup", html)
         self.assertNotIn("ask the candidate to paste the invite code", html.lower())
         self.assertNotIn("CS-INVITE- followed by 16", html)
-        for path in ("/workspace", "/jobs", "/jobs/se-backend", "/login", "/register"):
+        for path in ("/workspace", "/custom", "/login", "/register"):
             status, _, _ = self._req("GET", path, follow=False)
             self.assertEqual(status, 302, path)
-        status, locbody, headers = self._req("GET", "/workspace", follow=False)
-        # Location points at the invite page
-        # HTTPError for 302 with NoRedirect: check via a raw request
-        req = urllib.request.Request(self.origin + "/jobs", method="GET")
+        for pub in ("/jobs", "/jobs/se-backend", "/feedback"):
+            status, _, _ = self._req("GET", pub, follow=False)
+            self.assertEqual(status, 200, pub)
+        # /workspace without grant redirects to the landing gate ("/")
+        req = urllib.request.Request(self.origin + "/workspace", method="GET")
         try:
             _opener(False).open(req, timeout=5)
             self.fail("expected redirect")
         except urllib.error.HTTPError as e:
             self.assertEqual(e.code, 302)
-            self.assertTrue((e.headers.get("Location") or "").endswith("/invite"))
+            self.assertTrue((e.headers.get("Location") or "").endswith("/"))
 
     def test_healthz_static_and_admin_stay_public(self):
         status, body, _ = self._req("GET", "/healthz")
@@ -445,8 +451,11 @@ class AccessInviteHTTPTest(unittest.TestCase):
         with app.db() as c:
             jar = access_invites.issue_test_grant(c)
         status, body, _ = self._req("POST", "/api/redeem", {"code": "CS-ABC123"}, cookie=jar)
-        # granted but not signed in
-        self.assertEqual(status, 401)
+        # Login was removed on 2026-11-30 (fc12371): once the gate is passed the
+        # caller is a real (preview) user, so redeem reaches the code lookup and
+        # reports the unknown code instead of demanding a session.
+        self.assertEqual(status, 404, body)
+        self.assertEqual(body.get("error"), "that code does not exist")
 
 
 
@@ -532,20 +541,17 @@ class AccessInviteHTTPTest(unittest.TestCase):
         self.assertTrue(any("HttpOnly" in c and c.startswith("cs_invite=") for c in cookies))
         status, html, _ = self._req("GET", "/", cookie=jar)
         self.assertEqual(status, 200)
-        self.assertIn("整理证据，对着标准岗位练习", html)
+        self.assertIn("投简历前先练到有把握", html)
         status, jobs, _ = self._req("GET", "/jobs", cookie=jar, follow=False)
         self.assertEqual(status, 200)
         self.assertIn("权重合计 90", jobs if isinstance(jobs, str) else "")
+        # Login was removed on 2026-11-30 (fc12371). Passing the gate is the
+        # only access control, so the workspace opens directly instead of
+        # bouncing to a login page that no longer exists.
         req = urllib.request.Request(self.origin + "/workspace", method="GET")
         req.add_header("Cookie", jar)
-        try:
-            _opener(False).open(req, timeout=5)
-            self.fail("expected redirect to login, not the workspace itself")
-        except urllib.error.HTTPError as e:
-            self.assertEqual(e.code, 302)
-            loc = e.headers.get("Location") or ""
-            self.assertTrue(loc.endswith("/login") or "/login?" in loc, loc)
-            self.assertNotIn("/invite", loc)
+        with _opener(False).open(req, timeout=5) as r:
+            self.assertEqual(r.status, 200)
 
     def test_quiz_wrong_replay_expired_are_generic(self):
         status, quiz, _ = self._quiz_start()

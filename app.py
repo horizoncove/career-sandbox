@@ -1751,9 +1751,7 @@ class Handler(BaseHTTPRequestHandler):
                 import standard_jobs
                 job = standard_jobs.get_job(job_id, "zh")
                 if not job or "/" in job_id or not job_id:
-                    return self._html(ui.page("Not found", ui.notice_body(
-                                              "not_found_h", "404", "not_found_p", "Nothing at this address."),
-                                              title_key="title_404"), 404)
+                    return self._html(ui.notice_page("Not found", "404", "Nothing at this address."), 404)
                 return self._html(ui.page((job.get("title") or "Standard job") + " — Career Sandbox",
                                           ui.job_detail_body(job),
                                           extra_js=ui.JOBS_JS, title_key="title_job"))
@@ -1774,13 +1772,9 @@ class Handler(BaseHTTPRequestHandler):
                     row = c.execute("SELECT r.*, u.name AS user_name FROM runs r "
                                     "LEFT JOIN users u ON u.id = r.user_id WHERE r.id = ?", (rid,)).fetchone()
                 if not row:
-                    return self._html(ui.page("Not found", ui.notice_body(
-                                              "no_credential", "No such credential"),
-                                              title_key="title_404"), 404)
+                    return self._html(ui.notice_page("Not found", "No such credential"), 404)
                 if row["mode"] != "WORK_SANDBOX":
-                    return self._html(ui.page("Not found", ui.notice_body(
-                                              "no_credential", "No such credential"),
-                                              title_key="title_404"), 404)
+                    return self._html(ui.notice_page("Not found", "No such credential"), 404)
                 info = {
                     "job_title": row["job_title"], "job_company": row["job_company"],
                     "user_name": row["user_name"], "output": row["result"] and
@@ -1810,9 +1804,7 @@ class Handler(BaseHTTPRequestHandler):
                 qs = parse_qs(urlparse(self.path).query)
                 token = (qs.get("token") or [""])[0]
                 if not ADMIN_TOKEN or not hmac.compare_digest(token, ADMIN_TOKEN):
-                    return self._html(ui.page("Admin", ui.notice_body(
-                                              "admin_token", "Admin token required"),
-                                              title_key="title_admin"), 403)
+                    return self._html(ui.notice_page("Admin", "Admin token required"), 403)
                 with db() as c:
                     rows = c.execute("SELECT * FROM codes ORDER BY created_at DESC LIMIT 40").fetchall()
                 return self._html(ui.page("Codes — Career Sandbox",
@@ -1857,18 +1849,14 @@ class Handler(BaseHTTPRequestHandler):
                     if not row:
                         return self._json({"error": "bad run"}, 404)
                     return self._json(agent_status_payload(c, row, me))
-            return self._html(ui.page("Not found", ui.notice_body(
-                                      "not_found_h", "404", "not_found_p", "Nothing at this address."),
-                                      title_key="title_404"), 404)
+            return self._html(ui.notice_page("Not found", "404", "Nothing at this address."), 404)
         except Exception:
             log("GET error:\n" + traceback.format_exc())
             if p in AGENT_BEARER_PATHS:
                 return self._json({"error": "server error"}, 500, cors="agent")
             if p.startswith("/api/"):
                 return self._json({"error": "server error"}, 500)
-            self._html(ui.page("Error", ui.notice_body(
-                              "error_h", "Something broke", "error_p", "We logged it. Try again."),
-                              title_key="title_error"), 500)
+            self._html(ui.notice_page("Error", "Something broke", "We logged it. Try again."), 500)
 
     def _redirect(self, to: str, cookie=None):
         self.send_response(302)
@@ -2054,6 +2042,8 @@ class Handler(BaseHTTPRequestHandler):
         if access_invites.handle_http(self):
             return
         if p == "/api/v1" or p.startswith("/api/v1/"):
+            if not self._has_invite_grant() and not access_invites.is_public_path(p, self.command):
+                self._body()
             if self._deny_uninvited(p):
                 return
             if custom_exams.handle_http(self):
@@ -2067,7 +2057,10 @@ class Handler(BaseHTTPRequestHandler):
             if seeker_flow.handle_http(self):
                 return
         if not rate_ok(self._ip()):
+            self._body()
             return self._json({"error": "too many requests, wait a minute"}, 429)
+        if not self._has_invite_grant() and not access_invites.is_public_path(p, self.command):
+            self._body()
         if self._deny_uninvited(p):
             return
         if p == "/auth/apple/callback":

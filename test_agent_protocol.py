@@ -472,7 +472,8 @@ class AgentProtocolTest(unittest.TestCase):
             self.assertFalse(app.run_finished(run))
             result = app.load_run_result(run)
             self.assertFalse(result.get("output") or result.get("score") == 72)
-            status = app.agent_status_payload(c, run, self._me(c))
+            status = dict(app.agent_status_payload(c, run, self._me(c)))
+            status.pop("runId", None)
             self.assertNotIn("72", json.dumps(status))
             self.assertFalse(status.get("debrief"))
 

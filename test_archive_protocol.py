@@ -294,9 +294,16 @@ class ArchiveHTTPTest(unittest.TestCase):
 
     def test_upload_requires_session_and_revalidates(self):
         good = load_sample()
+        # Login was removed on 2026-11-30 (fc12371): passing the invite gate is
+        # the only access control, and the gate itself mints a preview user.
+        # A grant-only jar is therefore a full caller, not an anonymous one.
         status, body = self._req("POST", "/api/v1/archives", good, cookie=self.grant)
-        self.assertEqual(status, 401)
-        self.assertEqual(body["error"]["code"], "SESSION_INVALID")
+        self.assertEqual(status, 200, body)
+        self.assertTrue(body["ok"])
+
+        # No gate, no access.
+        status, body = self._req("POST", "/api/v1/archives", good)
+        self.assertEqual(status, 403, body)
 
         status, body = self._req("POST", "/api/v1/archives/validate", good, cookie=self.cookie)
         self.assertEqual(status, 200)

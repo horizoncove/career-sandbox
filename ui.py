@@ -1130,6 +1130,23 @@ window.CS_ORIGIN="{i18n_origin}";
 </body></html>"""
 
 
+def notice_page(title: str, heading: str, note: str = "") -> str:
+    """Compact error/notice page (~1 KB) without bundling the 140 KB I18N dict."""
+    n_html = f'<p class="note">{esc_attr(note)}</p>' if note else ""
+    return f"""<!doctype html>
+<html lang="zh-Hans"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{esc_attr(title)}</title>
+<style>
+body{{margin:0;background:#121110;color:#EFE9DA;font:400 14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh}}
+.box{{max-width:440px;padding:28px 32px;border:1px solid #3A352C;background:#1B1917}}
+h2{{margin:0 0 8px;font-size:20px;font-weight:600}}
+.note{{margin:0 0 14px;color:#A8A090}}
+a{{color:#D4622B;text-decoration:none;font-size:13px}}
+</style></head>
+<body><div class="box"><h2>{esc_attr(heading)}</h2>{n_html}<a href="{href('/')}">返回首页</a></div></body></html>"""
+
+
 def notice_body(heading_key: str, heading_fallback: str, note_key: str = "",
                 note_fallback: str = "", link_path: str = "", link_key: str = "",
                 link_fallback: str = "") -> str:

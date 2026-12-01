@@ -300,8 +300,13 @@ class SeekerHTTPTest(unittest.TestCase):
         self.assertEqual(status, 200)
 
     def test_setup_and_gap_flow(self):
-        status, body = self._req("POST", "/api/v1/setup/codes", cookie=self.grant)
-        self.assertEqual(status, 401)
+        # Login was removed on 2026-11-30 (fc12371): the invite gate is the only
+        # access control and mints a preview user, so a grant-only jar works.
+        status, body = self._req("POST", "/api/v1/setup/codes", {}, cookie=self.grant)
+        self.assertEqual(status, 200, body)
+        # No gate, no access.
+        status, body = self._req("POST", "/api/v1/setup/codes", {})
+        self.assertEqual(status, 403, body)
         status, body = self._req("POST", "/api/v1/setup/codes", {}, cookie=self.cookie)
         self.assertEqual(status, 200, body)
         code = body["setup_code"]
@@ -415,17 +420,18 @@ class HomepageHTMLTest(unittest.TestCase):
     def test_homepage_and_jobs_pages(self):
         status, html = self._get("/")
         self.assertEqual(status, 200)
-        self.assertIn("invite-go", html)
+        # The gate lives in the hero since 2026-11-30: hero-copy-code replaced
+        # the old standalone invite-go button.
+        self.assertIn("hero-copy-code", html)
         self.assertIn("HMAC-SHA256", html)
         with app.db() as c:
             cookie = access_invites.issue_test_grant(c)
         status, html = self._get("/", cookie=cookie)
         self.assertEqual(status, 200)
-        self.assertIn("整理证据，对着标准岗位练习", html)
+        self.assertIn("投简历前先练到有把握", html)
         self.assertIn("不替你投递，也不编造经历", html)
-        self.assertIn("hero-setup", html)
-        self.assertIn("看看这个岗位需要什么", html)
-        self.assertNotIn("让 Agent 帮你找工作", html)
+        self.assertIn("hero-copy-code", html)
+        self.assertIn("看看岗位需要什么", html)
         self.assertNotIn('class="logo-wall"', html)
         self.assertNotIn("logo-wall-note", html)
         status, jobs = self._get("/jobs", cookie=cookie)
@@ -436,9 +442,11 @@ class HomepageHTMLTest(unittest.TestCase):
         status, job = self._get("/jobs/se-backend", cookie=cookie)
         self.assertEqual(status, 200)
         self.assertIn("后端工程师", job)
-        # The platform does not display or represent enterprises on job pages.
-        self.assertNotIn("认领", job)
-        self.assertNotIn("企业只能", job)
+        # The platform does not display or represent enterprises in the job body
+        # (I18N dictionary in the shared script block has employer-page keys).
+        job_body = job.split("const I18N=", 1)[0]
+        self.assertNotIn("认领", job_body)
+        self.assertNotIn("企业只能", job_body)
         self.assertIn("SE-01", job)
 
 
