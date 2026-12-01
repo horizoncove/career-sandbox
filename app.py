@@ -16,7 +16,9 @@ import json
 import os
 import re
 import secrets
+import signal
 import smtplib
+import socket
 import sqlite3
 import sys
 import time
@@ -2787,12 +2789,65 @@ def _link_janitor() -> None:
     threading.Thread(target=run, daemon=True, name="link-janitor").start()
 
 
+class _ReusableServer(ThreadingHTTPServer):
+    """backlog 从默认 5 提到 256；多进程时靠 SO_REUSEPORT 由内核分摊连接。"""
+
+    allow_reuse_address = True
+    daemon_threads = True
+    request_queue_size = 256
+
+    def server_bind(self) -> None:
+        try:
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
+        except (AttributeError, OSError):
+            pass
+        super().server_bind()
+
+
+def _serve_multi(workers: int) -> None:
+    """多进程共享同一端口：nginx 不用改，内核把新连接分给空闲 worker。
+
+    每个子进程独立进程、独立的 sqlite 连接，避免 GIL 和单进程排队。
+    """
+    _link_janitor()
+    log(f"Career Sandbox master pid={os.getpid()} workers={workers} {HOST}:{PORT} base={BASE or '/'}")
+    children = []
+    for _ in range(workers):
+        pid = os.fork()
+        if pid == 0:
+            try:
+                signal.signal(signal.SIGTERM, lambda *a: os._exit(0))
+            except Exception:
+                pass
+            ui.BASE = BASE
+            log(f"worker pid={os.getpid()} listening {HOST}:{PORT}")
+            _ReusableServer((HOST, PORT), Handler).serve_forever()
+            os._exit(0)
+        children.append(pid)
+    try:
+        for pid in children:
+            os.waitpid(pid, 0)
+    except KeyboardInterrupt:
+        for pid in children:
+            try:
+                os.kill(pid, signal.SIGTERM)
+            except Exception:
+                pass
+
+
 def main() -> None:
     init_db()
-    _link_janitor()
     ui.BASE = BASE
+    try:
+        workers = max(1, int(os.environ.get("CS_WORKERS", "4") or "4"))
+    except ValueError:
+        workers = 1
+    if workers > 1:
+        _serve_multi(workers)
+        return
+    _link_janitor()
     log(f"Career Sandbox listening on {HOST}:{PORT} base={BASE or '/'} llm={'on' if LLM_KEY else 'off'}")
-    ThreadingHTTPServer((HOST, PORT), Handler).serve_forever()
+    _ReusableServer((HOST, PORT), Handler).serve_forever()
 
 
 if __name__ == "__main__":
