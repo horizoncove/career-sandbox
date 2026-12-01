@@ -1756,8 +1756,6 @@ class Handler(BaseHTTPRequestHandler):
                                           ui.job_detail_body(job),
                                           extra_js=ui.JOBS_JS, title_key="title_job"))
             if p in ("/custom", "/custom/"):
-                if not self._has_invite_grant():
-                    return self._redirect((BASE or "") + "/")
                 return self._html(ui.page("自定义考卷 — Career Sandbox", ui.custom_builder_body(),
                                           extra_js=ui.CUSTOM_BUILDER_JS, title_key="title_custom"))
             if p in ("/custom/manage", "/custom/manage/"):
@@ -1768,21 +1766,94 @@ class Handler(BaseHTTPRequestHandler):
                                           extra_js=ui.FEEDBACK_JS, title_key="title_feedback"))
             if p.startswith("/verify/"):
                 rid = p.split("/")[-1][:64]
+                info = None
                 with db() as c:
-                    row = c.execute("SELECT r.*, u.name AS user_name FROM runs r "
-                                    "LEFT JOIN users u ON u.id = r.user_id WHERE r.id = ?", (rid,)).fetchone()
-                if not row:
-                    return self._html(ui.notice_page("Not found", "No such credential"), 404)
-                if row["mode"] != "WORK_SANDBOX":
-                    return self._html(ui.notice_page("Not found", "No such credential"), 404)
-                info = {
-                    "job_title": row["job_title"], "job_company": row["job_company"],
-                    "user_name": row["user_name"], "output": row["result"] and
-                    (json.loads(row["result"]).get("output") or ""),
-                    "evaluation": json.loads(row["result"]).get("evaluation") if row["result"] else {},
-                    "created_at": row["created_at"],
-                    "minutes": (json.loads(row["state"]).get("minutes") if row["state"] else None),
-                }
+                    if rid.startswith("rep_"):
+                        erow = c.execute("SELECT * FROM eval_reports WHERE report_id = ?", (rid,)).fetchone()
+                        if erow:
+                            snap = json.loads(erow["payload_json"] or "{}")
+                            s_sum = snap.get("summary") or {}
+                            s_hex = snap.get("hexagon") or {}
+                            s_disc = snap.get("discipline") or {}
+                            s_bcov = snap.get("benchmark_coverage") or {}
+                            pct = int(s_sum.get("hexagon_pct") or 0)
+                            grade = "A" if pct >= 80 else ("B" if pct >= 60 else ("C" if pct >= 40 else "D"))
+                            lines = []
+                            for ax in (s_hex.get("axes") or []):
+                                lines.append(f"{ax.get('name')}: {ax.get('score')}/{ax.get('weight')} ({ax.get('对照结果') or '—'})")
+                            st_info = s_sum.get("stress") or {}
+                            tk_info = s_sum.get("task") or {}
+                            lines.append(f"压力测试: {(str(st_info.get('score')) + '/100') if st_info.get('done') else '未做'} · "
+                                         f"模拟任务: {(str(tk_info.get('score')) + '/100') if tk_info.get('done') else '未做'} · "
+                                         f"基准必备覆盖: {s_bcov.get('covered', 0)}/{s_bcov.get('total', 0)}")
+                            info = {
+                                "verify_id": rid,
+                                "kind": "report",
+                                "job_title": erow["job_title"],
+                                "job_company": "Career Sandbox 标准岗位测评",
+                                "user_name": erow["candidate_handle"] or "Candidate",
+                                "output": "\n".join(lines),
+                                "evaluation": {
+                                    "total": f"{s_hex.get('score_total', 0)}/{s_hex.get('axis_weight_total', 90)}",
+                                    "usability": f"{pct}%",
+                                    "orchestration": s_disc.get("score") if s_disc.get("available") else "—",
+                                    "grade": grade,
+                                    "comment": (s_sum.get("headline") or "") + " " + (s_sum.get("verdict") or ""),
+                                },
+                                "created_at": erow["created_at"],
+                                "minutes": 60,
+                            }
+                    elif rid.startswith("catt_"):
+                        crow = c.execute(
+                            "SELECT a.*, e.title AS exam_title, e.job_title FROM custom_attempts a "
+                            "JOIN custom_exams e ON e.id = a.exam_id WHERE a.id = ? AND a.status = 'finished'",
+                            (rid,),
+                        ).fetchone()
+                        if crow:
+                            sc = json.loads(crow["score_json"] or "{}")
+                            tot = int(sc.get("total") or 0)
+                            grade = "A" if tot >= 85 else ("B" if tot >= 70 else ("C" if tot >= 50 else "D"))
+                            q_lines = []
+                            passed_checks = 0
+                            total_checks = 0
+                            for q in (sc.get("questions") or []):
+                                chs = q.get("checks") or []
+                                passed_checks += sum(1 for ch in chs if ch.get("ok"))
+                                total_checks += len(chs)
+                                q_lines.append(f"[{q.get('section')} {q.get('question_id')}] {q.get('score')}分 — {(q.get('text') or '')[:240]}")
+                            chk_pct = int(round(100 * passed_checks / total_checks)) if total_checks else tot
+                            info = {
+                                "verify_id": rid,
+                                "kind": "custom",
+                                "job_title": f"{crow['exam_title']} · {crow['job_title']}",
+                                "job_company": "自定义考卷实操验真",
+                                "user_name": crow["agent_name"] or "Agent",
+                                "output": "\n\n".join(q_lines),
+                                "evaluation": {
+                                    "total": tot,
+                                    "usability": tot,
+                                    "orchestration": chk_pct,
+                                    "grade": grade,
+                                    "comment": f"自定义考卷（共 {len(sc.get('questions') or [])} 题），规则核验通过 {passed_checks}/{total_checks} 项。",
+                                },
+                                "created_at": crow["finished_at"] or crow["started_at"],
+                                "minutes": 60,
+                            }
+                    if not info:
+                        row = c.execute("SELECT r.*, u.name AS user_name FROM runs r "
+                                        "LEFT JOIN users u ON u.id = r.user_id WHERE r.id = ?", (rid,)).fetchone()
+                        if not row or row["mode"] != "WORK_SANDBOX":
+                            return self._html(ui.notice_page("Not found", "No such credential"), 404)
+                        info = {
+                            "verify_id": rid,
+                            "kind": "work_sample",
+                            "job_title": row["job_title"], "job_company": row["job_company"],
+                            "user_name": row["user_name"], "output": row["result"] and
+                            (json.loads(row["result"]).get("output") or ""),
+                            "evaluation": json.loads(row["result"]).get("evaluation") if row["result"] else {},
+                            "created_at": row["created_at"],
+                            "minutes": (json.loads(row["state"]).get("minutes") if row["state"] else None),
+                        }
                 return self._html(ui.page("Verified work sample — Career Sandbox", ui.verify_body(info),
                                           title_key="title_verify"))
             if p.startswith("/api/jobs/"):

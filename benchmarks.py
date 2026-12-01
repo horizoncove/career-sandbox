@@ -71,6 +71,16 @@ SOURCES = {
         "url": "https://airflow.apache.org/docs/",
         "used": "管道编排、调度与重跑",
     },
+    "mcp": {
+        "name": "Model Context Protocol Specification",
+        "url": "https://modelcontextprotocol.io/specification",
+        "used": "Agent 工具、资源与上下文接入协议边界",
+    },
+    "owasp-llm": {
+        "name": "OWASP Top 10 for Large Language Model Applications",
+        "url": "https://owasp.org/www-project-top-10-for-large-language-model-applications/",
+        "used": "提示注入、越权工具调用与敏感信息防泄漏基线",
+    },
 }
 
 NOTE = {
@@ -272,6 +282,50 @@ BENCHMARKS = {
         ],
         "sources": ["roadmap-data", "ladders", "dbt", "airflow", "survey"],
     },
+    "se-agent": {
+        "title": {"zh": "AI / Agent 工程师 · 行业基准技能配置", "en": "AI / Agent engineer · benchmark skill profile"},
+        "summary": {
+            "zh": "企业招 AI / Agent 工程师看的不是会调 API，而是四条硬线：工具契约与权限边界说得清、检索与上下文幻觉控得住、评测集与回归自动化跑得通、线上超时与成本算得明。",
+            "en": "Hiring for AI / Agent engineers checks four hard lines: clear tool contracts and permission boundaries, grounded retrieval, automated evals, and production latency/cost control.",
+        },
+        "must": [
+            {"id": "BM-AG-01", "skill": {"zh": "Agent 编排与工具契约", "en": "Agent orchestration and tool contracts"},
+             "level": {"zh": "独立设计 Function Calling / MCP 工具 schema、状态流转与失败回退策略",
+                       "en": "Design Function Calling / MCP schemas, state transitions, and fallback paths independently"},
+             "se": ["SE-01"], "why": {"zh": "工具边界定义不清，Agent 上线就会死循环或越权", "en": "Unclear tool contracts cause loops or privilege escalation in production"}},
+            {"id": "BM-AG-02", "skill": {"zh": "RAG 与上下文工程", "en": "RAG and context engineering"},
+             "level": {"zh": "掌握分块、召回重排、证据引用校验与长上下文压缩，对无证据拒答有硬约束",
+                       "en": "Chunking, reranking, citation verification, context compaction, and strict abstention without evidence"},
+             "se": ["SE-01", "SE-06"], "why": {"zh": "控不住幻觉的系统无法交付给真实业务", "en": "Unbounded hallucination blocks production adoption"}},
+            {"id": "BM-AG-03", "skill": {"zh": "评测集与自动化回归", "en": "Evaluation sets and automated regression"},
+             "level": {"zh": "建立黄金评测集与确定性判分规则，每次改 Prompt / 换模型必跑回归对比",
+                       "en": "Build golden eval sets and deterministic rubrics; run regression on every prompt or model change"},
+             "se": ["SE-04"], "why": {"zh": "没有评测集就只能靠体感调参，改一处坏三处", "en": "Without evals, tuning is guesswork and breaks existing cases"}},
+            {"id": "BM-AG-04", "skill": {"zh": "延迟、吞吐与 Token 成本", "en": "Latency, throughput, and token cost"},
+             "level": {"zh": "算清首字延迟（TTFT）、端到端耗时、大小模型分层路由与单次任务成本",
+                       "en": "Quantify TTFT, end-to-end latency, model tier routing, and cost per task"},
+             "se": ["SE-02", "SE-06"], "why": {"zh": "跑得通但太慢或太贵的 Agent 活不过试运营", "en": "Agents that are too slow or costly fail after the pilot"}},
+            {"id": "BM-AG-05", "skill": {"zh": "线上排障与轨迹复盘", "en": "Production debugging and trace replay"},
+             "level": {"zh": "对工具报错、模型超时、越界调用有完整 Trace 记录与熔断降级方案",
+                       "en": "Full trace logging, circuit breaking, and fallback for tool failures and model timeouts"},
+             "se": ["SE-05"], "why": {"zh": "多步 Agent 出错时，没有 Trace 根本找不到哪一步歪了", "en": "Multi-step failures are impossible to diagnose without traces"}},
+            {"id": "BM-AG-06", "skill": {"zh": "安全护栏与人机边界", "en": "Safety guardrails and human-in-the-loop"},
+             "level": {"zh": "防提示注入、脱敏凭据、破坏性动作强制人工确认，写清个人负责模块",
+                       "en": "Prompt-injection defense, secret scrubbing, mandatory human approval on destructive actions"},
+             "se": ["SE-03", "SE-07"], "why": {"zh": "一次越权删库或密钥泄露就能毁掉整个团队信任", "en": "One unauthorized action or secret leak destroys trust"}},
+        ],
+        "plus": [
+            {"zh": "自建 MCP Server 或跨端 Agent 工具链落地经验", "en": "Hands-on custom MCP server or cross-surface agent tooling"},
+            {"zh": "多模型网关路由与故障自动切换实战", "en": "Multi-model gateway routing and automatic failover"},
+            {"zh": "端到端业务闭环交付并带来可量化的效率提升", "en": "End-to-end workflow delivery with quantified efficiency gains"},
+        ],
+        "red_lines": [
+            {"zh": "只调过聊天接口，没有评测集也没有错误兜底", "en": "Only called chat APIs with no evals or error fallbacks"},
+            {"zh": "放任模型直接执行破坏性写操作或把密钥塞进提示词", "en": "Lets models run destructive writes unguarded or puts secrets in prompts"},
+            {"zh": "给不出延迟、准确率、成本中任何一个真实数字", "en": "Cannot give a single real metric on latency, accuracy, or cost"},
+        ],
+        "sources": ["mcp", "owasp-llm", "sre", "ladders", "survey"],
+    },
 }
 
 # ---- working setup: what a strong person in this job actually runs
@@ -437,6 +491,35 @@ SETUP = {
             _L("数据延迟与任务失败率。", "Data latency and task failure rate."),
             _L("对账差异率。", "Reconciliation difference rate."),
             _L("口径变更次数与影响范围。", "Definition-change count and blast radius."),
+        ],
+    },
+    "se-agent": {
+        "model": [
+            _L("复杂规划与多工具编排用支持原生 Function Calling 的旗舰模型；高频分类、路由与提取走低延迟小模型。",
+               "Flagship models with native tool calling for planning; low-latency small models for routing and extraction."),
+        ],
+        "workflow": [
+            _L("定契约：先写清工具入参 schema、只读/写权限与失败返回格式。", "Define contracts: tool input schemas, read/write permissions, and error shapes."),
+            _L("建评测：上线前先准备 30–100 条真实样本与红线陷阱题。", "Build evals: 30–100 real cases plus trap items before launch."),
+            _L("控上下文：只喂授权且相关的证据片段，强制引用编号。", "Control context: feed only authorized slices and require evidence IDs."),
+            _L("加护栏：破坏性动作必须停下等人确认，严禁自动外发或删改。", "Add guardrails: pause for human confirmation before destructive actions."),
+            _L("记轨迹：每步调用、耗时、token 与命中情况落结构化 Trace。", "Log traces: record every tool call, latency, token count, and hit rate."),
+            _L("跑回归：换模型或改提示词后先跑全量评测集对比得分。", "Run regressions: compare eval scores on every model or prompt change."),
+        ],
+        "human": [
+            _L("分清什么该让 Agent 自动跑、什么必须人拍板，绝不把最终责任甩给模型。", "Know what to automate and what needs a human sign-off; never blame the model."),
+            _L("看见漂亮生成结果先查引用证据真假，不被流畅废话唬住。", "Verify cited evidence behind fluent output instead of trusting tone."),
+        ],
+        "toolkit": [
+            _L("MCP / Function Calling 工具网关与沙箱执行环境。", "MCP / Function Calling gateway and sandboxed execution."),
+            _L("自动化评测与 Trace 回放脚本。", "Automated evaluation and trace replay scripts."),
+            _L("密钥脱敏与预提交扫描钩子。", "Secret scrubbing and pre-commit scan hooks."),
+            _L("多模型路由、限流与熔断降级组件。", "Multi-model routing, rate limiting, and circuit breakers."),
+        ],
+        "metrics": [
+            _L("端到端任务完成率与证据引用准确率。", "End-to-end task completion rate and citation accuracy."),
+            _L("红线拦截率（越权、幻觉、泄露零容忍）。", "Guardrail interception rate (zero tolerance for leaks or unauthorized writes)."),
+            _L("单次任务耗时（P95）与 Token 成本。", "P95 task duration and token cost per run."),
         ],
     },
 }

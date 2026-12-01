@@ -35,14 +35,17 @@ class StandardJobsTest(unittest.TestCase):
     def test_four_jobs_share_eight_ids(self):
         data = standard_jobs.list_jobs("zh")
         self.assertEqual(data["family_id"], "software_engineering")
-        self.assertEqual(len(data["jobs"]), 4)
+        self.assertEqual(len(data["jobs"]), 5)
         ids = [j["id"] for j in data["jobs"]]
-        self.assertEqual(ids, ["se-backend", "se-frontend", "se-fullstack", "se-data"])
+        self.assertEqual(ids, ["se-backend", "se-frontend", "se-fullstack", "se-data", "se-agent"])
         req_ids = [r["id"] for r in data["evidence_requirements"]]
         self.assertEqual(req_ids, ["SE-01", "SE-02", "SE-03", "SE-04", "SE-05", "SE-06", "SE-07", "SE-08"])
         weights = sum(r["weight"] for r in data["evidence_requirements"])
         self.assertEqual(weights, data["evidence_weight_total"])
         self.assertEqual(len(req_ids), 8)
+        for jid in ids:
+            j = standard_jobs.get_job(jid, "zh")
+            self.assertEqual(j["evidence_weight_total"], 90, jid)
         en = standard_jobs.get_job("se-backend", "en")
         zh = standard_jobs.get_job("se-backend", "zh")
         self.assertEqual(en["id"], zh["id"])
@@ -285,7 +288,7 @@ class SeekerHTTPTest(unittest.TestCase):
     def test_public_jobs_and_homepage_copy(self):
         status, body = self._req("GET", "/api/v1/standard-jobs", cookie=self.cookie)
         self.assertEqual(status, 200)
-        self.assertEqual(len(body["jobs"]), 4)
+        self.assertEqual(len(body["jobs"]), 5)
         status, page = self._req("GET", "/jobs", cookie=self.cookie)
         self.assertEqual(status, 200)
         html = page.get("raw") if isinstance(page, dict) else page

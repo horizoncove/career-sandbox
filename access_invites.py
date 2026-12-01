@@ -894,8 +894,12 @@ _PUBLIC_EXACT = {
     "/api/v1/evaluations/task/brief",
     "/api/v1/evaluations/task/submit",
     "/api/v1/evaluations/inventory/submit",
-    # Custom exams: agents connect with the exam code, authors read with the
-    # manage key. Both are one-time secrets, so no invite grant is needed here.
+    # Custom exams: public B2B take-home builder, agent connect/submit, and
+    # author manage/revoke. Exam codes and manage keys are one-time secrets.
+    "/custom",
+    "/custom/",
+    "/api/v1/custom/create",
+    "/api/v1/custom/templates",
     "/api/v1/custom/connect",
     "/api/v1/custom/submit",
     "/api/v1/custom/manage",

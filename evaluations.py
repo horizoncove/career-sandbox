@@ -179,6 +179,15 @@ CREATE TABLE IF NOT EXISTS eval_codes (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_eval_codes_user ON eval_codes(user_id, created_at);
+CREATE TABLE IF NOT EXISTS eval_reports (
+  report_id TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL,
+  job_id TEXT NOT NULL,
+  job_title TEXT NOT NULL,
+  candidate_handle TEXT NOT NULL DEFAULT '',
+  payload_json TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS eval_sessions (
   id TEXT PRIMARY KEY,
   user_id INTEGER NOT NULL,
@@ -2101,15 +2110,19 @@ def comprehensive_report(c, uid, me, lang, handler) -> dict:
     _bench = benchmarks.get_benchmark(job["id"], lang) if job else None
     if _bench:
         _bench = benchmarks.with_coverage(_bench, _missing_states, lang)
-    return {
+    rep_id = _report_id(uid, job_id, int(archive_eval.get("entry_count") or 0))
+    gen_at = ep.utc_iso()
+    disc = discipline_report(c, uid)
+    out = {
         "ok": True,
         "source": "platform",
-        "report_id": _report_id(uid, job_id, int(archive_eval.get("entry_count") or 0)),
-        "generated_at": ep.utc_iso(),
+        "report_id": rep_id,
+        "verify_url": "/verify/" + rep_id,
+        "generated_at": gen_at,
         "job": {"id": job["id"], "title": job["title"], "family": job.get("family")} if job else None,
         "summary": summary,
         "benchmark": _bench,
-        "discipline": discipline_report(c, uid),
+        "discipline": disc,
         "archive": slim_archive,
         "hexagon": {
             "axis_weight_total": hexagon["axis_weight_total"],
@@ -2125,6 +2138,38 @@ def comprehensive_report(c, uid, me, lang, handler) -> dict:
         "events": events,
         "weight_total": AXIS_WEIGHT_TOTAL,
     }
+    try:
+        cand = str((obj or {}).get("candidate_handle") or (me or {}).get("name") or "Candidate")[:64]
+        pub_snap = {
+            "report_id": rep_id,
+            "generated_at": gen_at,
+            "candidate_handle": cand,
+            "job": out["job"],
+            "summary": summary,
+            "hexagon": {
+                "axis_weight_total": hexagon["axis_weight_total"],
+                "score_total": hexagon["score_total"],
+                "axes": hexagon["axes"],
+            },
+            "discipline": {
+                "available": disc.get("available"),
+                "score": disc.get("score"),
+                "passed": disc.get("passed"),
+                "total": disc.get("total"),
+            },
+            "benchmark_coverage": (_bench or {}).get("coverage"),
+        }
+        c.execute(
+            "INSERT INTO eval_reports(report_id,user_id,job_id,job_title,candidate_handle,payload_json,created_at) "
+            "VALUES(?,?,?,?,?,?,?) ON CONFLICT(report_id) DO UPDATE SET "
+            "job_id=excluded.job_id, job_title=excluded.job_title, candidate_handle=excluded.candidate_handle, "
+            "payload_json=excluded.payload_json, created_at=excluded.created_at",
+            (rep_id, int(uid), job["id"] if job else job_id,
+             job["title"] if job else job_id, cand, _json(pub_snap), gen_at),
+        )
+    except Exception:
+        pass
+    return out
 
 
 def _route(c, handler, method, p, body, me, ip, lang, bearer):

@@ -259,6 +259,10 @@ SPECIALTY_SIGNALS = {
         "数据工程", "数仓", "ETL", "Spark", "Hive", "流水线", "pipeline",
         "warehouse", "Airflow", "Flink", "批处理",
     ),
+    "se-agent": (
+        "Agent", "智能体", "大模型", "LLM", "RAG", "MCP", "Prompt",
+        "Function Calling", "工具调用", "工作流编排", "LangGraph", "评测集",
+    ),
 }
 
 JOBS = [
@@ -315,6 +319,20 @@ JOBS = [
         },
         "weights": {
             "SE-01": 15, "SE-02": 20, "SE-03": 10, "SE-04": 10,
+            "SE-05": 15, "SE-06": 10, "SE-07": 5, "SE-08": 5,
+        },
+    },
+    {
+        "id": "se-agent",
+        "title": {"zh": "AI / Agent 工程师", "en": "AI / Agent engineer", "ja": "AI / Agent エンジニア", "ko": "AI / Agent 엔지니어"},
+        "blurb": {
+            "zh": "智能体编排、工具调用、RAG 与评测护栏。侧重人机协同边界、系统设计、排障与技术选型。",
+            "en": "Agent orchestration, tool calling, RAG, and evaluation guardrails. Emphasis on human-agent boundaries, system design, debugging, and trade-offs.",
+            "ja": "エージェント編成、ツール呼び出し、RAG、評価ガードレール。人間とAIの境界、システム設計、障害対応、技術選定を重視。",
+            "ko": "에이전트 오케스트레이션, 도구 호출, RAG, 평가 가드레일. 인간-에이전트 경계, 시스템 설계, 장애 처리, 기술 선정을 중시.",
+        },
+        "weights": {
+            "SE-01": 15, "SE-02": 10, "SE-03": 10, "SE-04": 15,
             "SE-05": 15, "SE-06": 15, "SE-07": 5, "SE-08": 5,
         },
     },

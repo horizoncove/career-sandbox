@@ -401,10 +401,10 @@ class AccessInviteHTTPTest(unittest.TestCase):
         self.assertNotIn("hero-setup", html)
         self.assertNotIn("ask the candidate to paste the invite code", html.lower())
         self.assertNotIn("CS-INVITE- followed by 16", html)
-        for path in ("/workspace", "/custom", "/login", "/register"):
+        for path in ("/workspace", "/login", "/register"):
             status, _, _ = self._req("GET", path, follow=False)
             self.assertEqual(status, 302, path)
-        for pub in ("/jobs", "/jobs/se-backend", "/feedback"):
+        for pub in ("/jobs", "/jobs/se-backend", "/jobs/se-agent", "/custom", "/feedback"):
             status, _, _ = self._req("GET", pub, follow=False)
             self.assertEqual(status, 200, pub)
         # /workspace without grant redirects to the landing gate ("/")

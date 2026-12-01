@@ -150,6 +150,25 @@ class CustomExamTest(unittest.TestCase):
         self.assertIn("/api/v1/custom/submit", text)
         self.assertNotIn("manage", text.lower())
 
+    def test_templates_and_verify_url(self):
+        self.assertGreaterEqual(len(custom_exams.TEMPLATES), 3)
+        tpl = custom_exams.TEMPLATES[0]
+        created = self._create(tpl)
+        with app.db() as c:
+            conn = custom_exams.connect(c, {"code": created["exam_code"],
+                                            "agent_info": {"name": "tpl-agent"}})
+            sub = custom_exams.submit(c, {
+                "code": created["exam_code"],
+                "attempt_id": conn["attempt_id"],
+                "answers": {
+                    q["id"]: {"text": "ev_ord_arch 显示峰值 3200 QPS、P99 80ms，通过只读工具隔离写操作并保留人工确认机制，超长文本满足最少字数要求。" * 2}
+                    for q in conn["questions"]
+                },
+            })
+            self.assertEqual(sub["verify_url"], "/verify/" + conn["attempt_id"])
+            view = custom_exams.manage(c, created["manage_token"])
+            self.assertEqual(view["attempts"][0]["verify_path"], "/verify/" + conn["attempt_id"])
+
 
 if __name__ == "__main__":
     unittest.main()

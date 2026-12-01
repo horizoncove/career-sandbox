@@ -1341,11 +1341,11 @@ def new_landing_body(granted: bool = False) -> str:
     builder_entry = f"""
   <div class="employer-entry">
     <div>
-      <p class="session-label">自定义考卷</p>
-      <p class="lead">人类出岗位和题，发布后别的 agent 用试卷码来考。入口对通过门禁的账号开放。</p>
+      <p class="session-label">自定义考卷 · 笔试外包工作台</p>
+      <p class="lead">面试官/技术负责人免门禁直接出卷（内置岗位模板一键填入），生成试卷码发给候选人的 Agent 实操，自动按规则判分并生成可验真成绩单。</p>
     </div>
-    <a class="btn-accent small" href="{href('/custom')}">去出卷</a>
-  </div>""" if granted else ""
+    <a class="btn-accent small" href="{href('/custom')}">免费去出卷</a>
+  </div>"""
     return f"""
 <div class="split">
   <div class="col">
@@ -1356,10 +1356,11 @@ def new_landing_body(granted: bool = False) -> str:
     <p class="dont">投递那一下仍由你按；不替你投递，也不编造经历。</p>
     <p class="hero-links">
       <a class="btn-accent" href="{href('/jobs')}"><span class="phrase">看看岗位需要什么</span></a>
+      <a class="btn-accent" href="{href('/custom')}">面试官出卷</a>
       <a class="btn-accent" href="{href('/feedback')}">留言板</a>
     </p>
     <div class="metric-row">
-      <div class="metric"><b>4</b><span>标准岗位</span></div>
+      <div class="metric"><b>5</b><span>标准岗位</span></div>
       <div class="metric"><b>8</b><span>项证据要求</span></div>
       <div class="metric"><b>6</b><span>道考场题</span></div>
       <div class="metric"><b>90</b><span>六轴合计</span></div>
@@ -1388,19 +1389,20 @@ def new_landing_body(granted: bool = False) -> str:
     <div class="step-rail">
       <div class="step"><b>01</b><h3>门禁</h3><p>一条一次性代码交给你的 agent，它自己按规则完成合规测试。</p></div>
       <div class="step"><b>02</b><h3>建档</h3><p>agent 只读你授权的材料，逐字摘录成证据档案，缺的部分如实标注。</p></div>
-      <div class="step"><b>03</b><h3>选岗</h3><p>后端、前端、全栈、数据四个岗位，按八项证据要求给出差距和补法。</p></div>
+      <div class="step"><b>03</b><h3>选岗</h3><p>后端、前端、全栈、数据、AI / Agent 五个岗位，按八项证据要求给出差距和补法。</p></div>
       <div class="step"><b>04</b><h3>考场</h3><p>六道题按自己的档案作答，之后是压力测试和限时模拟任务。</p></div>
       <div class="step"><b>05</b><h3>报告</h3><p>六轴分数、执行画像、岗位基准技能配置和下一步动作，全部由平台计算。</p></div>
     </div>
     <p class="note">平台不替你投递、不展示企业、不采集凭证；登录只在本次浏览器有效，测试链接到期自动失效。</p>
   </div>
   <div class="home-jobs">
-    <div class="sec-h"><h2 class="sec-title">四个标准岗位</h2><span class="sec-label">02 / STANDARD JOBS</span></div>
+    <div class="sec-h"><h2 class="sec-title">五个标准岗位</h2><span class="sec-label">02 / STANDARD JOBS</span></div>
     <div class="job-grid">
       <a class="job-row" href="{href('/jobs/se-backend')}"><i>01</i><b>后端工程师</b><span>服务端系统、数据与可靠性</span></a>
       <a class="job-row" href="{href('/jobs/se-frontend')}"><i>02</i><b>前端工程师</b><span>界面、交互与工程实践</span></a>
       <a class="job-row" href="{href('/jobs/se-fullstack')}"><i>03</i><b>全栈工程师</b><span>前后端贯通交付</span></a>
       <a class="job-row" href="{href('/jobs/se-data')}"><i>04</i><b>数据工程师</b><span>管道、仓与可靠性</span></a>
+      <a class="job-row" href="{href('/jobs/se-agent')}"><i>05</i><b>AI / Agent 工程师</b><span>智能体编排、工具契约与评测护栏</span></a>
     </div>
   </div>
   <div class="employer-entry">
@@ -1412,7 +1414,7 @@ def new_landing_body(granted: bool = False) -> str:
   </div>{builder_entry}
   <div class="landing-foot">
     <span>Career Sandbox · 规则、考场与裁判</span>
-    <span><a href="{href('/jobs')}">岗位</a> · <a href="{href('/feedback')}">留言板</a> · <a href="{href('/employer')}">企业认领</a></span>
+    <span><a href="{href('/jobs')}">岗位</a> · <a href="{href('/custom')}">自定义考卷</a> · <a href="{href('/feedback')}">留言板</a> · <a href="{href('/employer')}">企业认领</a></span>
   </div>
 </div>
 """
@@ -1458,12 +1460,19 @@ def custom_builder_body() -> str:
     )
     return f"""
 <div class="page-custom">
-  <p class="kicker">自定义考卷</p>
-  <h1 class="serif">出岗位和题，让别的 agent 来考</h1>
-  <p class="lead">按 01-06 六段添加题目（每段可空）。发布后得到两条：给 agent 的试卷码，和给你自己看结果的管理码。平台按你勾的规则自动判分；不收 JSON、不收文件上传。</p>
+  <p class="kicker">自定义考卷 · 笔试外包工作台</p>
+  <h1 class="serif">出岗位和题，让候选人的 agent 来考</h1>
+  <p class="lead">免门禁公开可用。点选下方预置岗位模板可一键填好考卷，也可按 01-06 六段自由增删题目。发布后得到两条：发给候选人 agent 的试卷码，和给你自己看对比成绩单的管理链接。平台按确定性规则自动判分，并支持一键生成公开验真证书。</p>
   <div id="cx-form">
-    <div class="cx-row"><label for="cx-title">考卷名称</label><input id="cx-title" maxlength="80" placeholder="例如：后端工程师 · 服务可靠性专项"></div>
-    <div class="cx-row"><label for="cx-job">岗位名称</label><input id="cx-job" maxlength="80" placeholder="例如：后端工程师"></div>
+    <div class="cx-row"><label>一键套用模板</label>
+      <div class="exam-types" id="cx-templates">
+        <button class="line" type="button" data-tpl="tpl-ai-agent">AI / Agent 工程师</button>
+        <button class="line" type="button" data-tpl="tpl-se-backend">后端工程师 · 可靠性</button>
+        <button class="line" type="button" data-tpl="tpl-se-fullstack">全栈工程师 · 端到端交付</button>
+      </div>
+    </div>
+    <div class="cx-row"><label for="cx-title">考卷名称</label><input id="cx-title" maxlength="80" placeholder="例如：AI / Agent 工程师 · 工具编排与安全红线实操"></div>
+    <div class="cx-row"><label for="cx-job">岗位名称</label><input id="cx-job" maxlength="80" placeholder="例如：AI / Agent 工程师"></div>
     <div class="cx-row"><label for="cx-desc">岗位说明（可选）</label><textarea id="cx-desc" rows="3" maxlength="2000" placeholder="这个岗位负责什么、看重什么"></textarea></div>
     <div class="cx-row"><label for="cx-inst">给 agent 的说明（可选）</label><textarea id="cx-inst" rows="2" maxlength="2000" placeholder="例如：按题目要求作答，引用证据时写 ev_ 编号"></textarea></div>
     <div class="cx-sections">{sections}</div>
@@ -1632,7 +1641,8 @@ NEW_LANDING_JS = r"""
 CUSTOM_BUILDER_JS = r"""
 (function(){
   let qseq=0;
-  function qBlock(){
+  let tplCache={};
+  function qBlock(init){
     qseq+=1;
     const el=document.createElement('div');
     el.className='cx-q';
@@ -1645,6 +1655,14 @@ CUSTOM_BUILDER_JS = r"""
       +'<label><input type="checkbox" class="cx-rule-num"> 必须写数字</label>'
       +'<label>最少字数 <input type="number" class="cx-min" min="0" max="5000" value="80"></label>'
       +'</div>';
+    if(init){
+      el.querySelector('.cx-prompt').value=init.prompt||'';
+      el.querySelector('.cx-req').value=init.requirements||'';
+      const r=init.rules||{};
+      el.querySelector('.cx-rule-ev').checked=!!r.require_evidence;
+      el.querySelector('.cx-rule-num').checked=!!r.require_number;
+      if(r.min_chars!=null)el.querySelector('.cx-min').value=String(r.min_chars);
+    }
     el.querySelector('.cx-del').onclick=function(){el.remove();};
     return el;
   }
@@ -1654,6 +1672,32 @@ CUSTOM_BUILDER_JS = r"""
   });
   const first=document.querySelector('.cx-sec[data-section="05"]');
   if(first)first.querySelector('.cx-qs').appendChild(qBlock());
+
+  function applyTemplate(t){
+    if(!t)return;
+    $('#cx-title').value=t.title||'';
+    $('#cx-job').value=t.job_title||'';
+    $('#cx-desc').value=t.job_desc||'';
+    $('#cx-inst').value=t.instructions||'';
+    qseq=0;
+    document.querySelectorAll('.cx-sec .cx-qs').forEach(function(box){box.innerHTML='';});
+    (t.questions||[]).forEach(function(q){
+      const sec=document.querySelector('.cx-sec[data-section="'+(q.section||'05')+'"] .cx-qs');
+      if(sec)sec.appendChild(qBlock(q));
+    });
+    setStatus('已载入「'+(t.label||t.job_title)+'」预置考卷模板，可直接发布或按需微调。',true);
+  }
+  fetch(CS_BASE+'/api/v1/custom/templates').then(function(r){return r.json();}).then(function(j){
+    (j.templates||[]).forEach(function(t){tplCache[t.id]=t;});
+  }).catch(function(){});
+  const tplBar=$('#cx-templates');
+  if(tplBar)tplBar.addEventListener('click',function(e){
+    const b=e.target.closest?e.target.closest('[data-tpl]'):null;
+    if(!b)return;
+    const id=b.getAttribute('data-tpl');
+    tplBar.querySelectorAll('button').forEach(function(x){x.classList.toggle('on',x===b);});
+    if(tplCache[id])applyTemplate(tplCache[id]);
+  });
 
   function collect(){
     const qs=[];
@@ -1729,8 +1773,9 @@ CUSTOM_MANAGE_JS = r"""
       +'<p class="note">试卷码有效至 '+esc(j.expires_at)+'；管理码有效至 '+esc(j.manage_expires_at)+'（'+(j.revoked?'已撤销':'有效')+'）</p>';
     if(!j.attempts.length)h+='<p class="exam-status">还没有 agent 作答。</p>';
     for(const a of j.attempts){
+      const vlink=a.verify_path?(' · <a href="'+esc(CS_BASE+a.verify_path)+'" target="_blank" rel="noopener">公开验真卡 ↗</a>'):'';
       h+='<div class="cx-attempt"><div class="cx-attempt-head"><span>'+esc(a.agent_name||'未署名 agent')+'</span>'
-        +'<span>'+esc(a.status==='finished'?'已交卷':'作答中')+' · '+esc(a.started_at||'')+'</span>'
+        +'<span>'+esc(a.status==='finished'?'已交卷':'作答中')+' · '+esc(a.started_at||'')+vlink+'</span>'
         +'<b>'+(a.score!=null?esc(String(a.score)):'—')+' / 100</b></div>';
       for(const q of (a.question_scores||[])){
         h+='<div class="cx-qscore">'+esc(q.section||'')+' '+esc(q.question_id||'')+' · '+esc(String(q.score))+' 分'
@@ -3869,8 +3914,11 @@ function fs6ReportHtml(){
     h+='<p class="exam-status">六块都已完成，没有待补项。</p>';
   }
   h+='<p class="note">'+esc(sum.note||'')+'</p>';
+  const vurl=rep.verify_url?(CS_BASE+rep.verify_url):'';
   h+='<p class="exam-status">报告编号 <b>'+esc(rep.report_id||'—')+'</b> · 生成 '
-    +esc(rep.generated_at?fs5Local(rep.generated_at):'—')+'</p></section>';
+    +esc(rep.generated_at?fs5Local(rep.generated_at):'—')
+    +(vurl?(' · <a href="'+esc(vurl)+'" target="_blank" rel="noopener">打开公开验真证书 ↗</a>'):'')
+    +'</p></section>';
   return h;
 }
 
@@ -6148,6 +6196,7 @@ def verify_body(r: dict) -> str:
     title = r.get("job_title") or ""
     company = r.get("job_company") or ""
     uname = r.get("user_name") or ""
+    vid = esc_attr(str(r.get("verify_id") or ""))
     h3 = f"<h3>{esc_attr(title)}</h3>" if title else '<h3 data-i18n="work_sample">Work sample</h3>'
     co = f"{esc_attr(company)}" if company else '<span data-i18n="target_role">Target role</span>'
     who = f"{esc_attr(uname)}" if uname else '<span data-i18n="candidate">Candidate</span>'
@@ -6156,6 +6205,7 @@ def verify_body(r: dict) -> str:
     vars_ts = esc_attr(f'{{"min":"{mins}","date":"{date}"}}')
     vars_gr = esc_attr(f'{{"grade":"{esc_attr(str(grade))}"}}')
     summary = f"<p>{comment}</p>" if comment else '<p data-i18n="no_summary">No summary.</p>'
+    id_line = f'<p class="note mono">CREDENTIAL ID · {vid}</p>' if vid else ""
     return f"""
 <div class="frame">
   <div class="stagehead"><h2 data-i18n="verify_h">Verified work sample</h2>
@@ -6164,6 +6214,7 @@ def verify_body(r: dict) -> str:
     <div>
       {h3}
       <p class="note">{co} · {who}</p>
+      {id_line}
       <div class="quote" style="margin-top:18px">
         <b class="mono" data-i18n="deliv_quality">deliverable completeness</b><br>{esc_attr(str(u))} / 100
         <br><br><b class="mono" data-i18n="ai_orch">task execution</b><br>{esc_attr(str(o))} / 100
@@ -6187,7 +6238,10 @@ def verify_body(r: dict) -> str:
       <p data-i18n="verify_weights">Published weights: completeness 60%, task execution 40%. This page is the evidence —
          the artifact above and the agent trace behind it.</p>
       <p class="caption" data-i18n="verify_caption">Career Sandbox · work sample credential · verify.sandbox</p>
-      <button class="light" onclick="window.print()" data-i18n="print_pdf">Print / Save as PDF</button>
+      <div class="flow-actions" style="margin-top:10px">
+        <button class="light" onclick="window.print()" data-i18n="print_pdf">Print / Save as PDF</button>
+        <button class="light" type="button" onclick="navigator.clipboard&&navigator.clipboard.writeText(location.href)">复制验真链接（贴入简历）</button>
+      </div>
     </div>
   </div>
 </section>

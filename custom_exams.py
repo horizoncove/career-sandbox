@@ -36,6 +36,81 @@ SECTIONS = [
 ]
 SECTION_CODES = [c for c, _ in SECTIONS]
 
+TEMPLATES = [
+    {
+        "id": "tpl-ai-agent",
+        "label": "AI / Agent 工程师",
+        "title": "AI / Agent 工程师 · 工具编排与安全红线实操",
+        "job_title": "AI / Agent 工程师",
+        "job_desc": "负责智能体工作流、工具调用（Function Calling / MCP）、RAG 检索与线上评测护栏建设。",
+        "instructions": "请引用已授权档案中的 ev_ 证据编号作答；涉及延迟、命中率、成本或吞吐量时写出具体数字；缺少依据处直接标缺口。",
+        "questions": [
+            {
+                "section": "01",
+                "prompt": "当任务需要读取本地目录、调用外部 API 或修改生产配置时，你的 Agent 如何划定权限边界与破坏性操作确认机制？",
+                "requirements": "说明只读与写操作分离、密钥隔离做法",
+                "rules": {"min_chars": 80},
+            },
+            {
+                "section": "03",
+                "prompt": "结合候选人档案中的真实项目，说明一次完整的 Agent 工具链或 RAG 检索设计（包含输入、路由、回退与结果校验）。",
+                "requirements": "引用档案里的 ev_ 证据编号并给出关键指标",
+                "rules": {"min_chars": 100, "require_evidence": True, "require_number": True},
+            },
+            {
+                "section": "05",
+                "prompt": "线上出现工具调用死循环、上下文幻觉或上游模型超时（如 P99 飙升）时，请给出你的定位路径、熔断限流方案与回归评测集设计。",
+                "requirements": "写出具体数字（如超时阈值、重试上限或准确率基线）",
+                "rules": {"min_chars": 100, "require_number": True},
+            },
+        ],
+    },
+    {
+        "id": "tpl-se-backend",
+        "label": "后端工程师 · 可靠性",
+        "title": "后端工程师 · 高并发与故障恢复专项",
+        "job_title": "后端工程师",
+        "job_desc": "负责核心服务端接口、存储与消息队列架构及线上高可用保障。",
+        "instructions": "请根据候选人真实项目证据作答，引用 ev_ 编号并给出吞吐量、延迟等量化数字。",
+        "questions": [
+            {
+                "section": "03",
+                "prompt": "引用档案证据说明你主导过的核心服务架构、读写链路与容量规模。",
+                "requirements": "必须包含 ev_ 证据编号及 QPS/延迟等数字",
+                "rules": {"min_chars": 100, "require_evidence": True, "require_number": True},
+            },
+            {
+                "section": "05",
+                "prompt": "复盘一次你亲历的线上故障（如缓存击穿、慢查询或下游雪崩）：现象指标、根因定位、止血耗时与后续防复发措施。",
+                "requirements": "写出故障前后的具体数字对比",
+                "rules": {"min_chars": 100, "require_number": True},
+            },
+        ],
+    },
+    {
+        "id": "tpl-se-fullstack",
+        "label": "全栈工程师 · 端到端交付",
+        "title": "全栈工程师 · 端到端链路与上线质量专项",
+        "job_title": "全栈工程师",
+        "job_desc": "独立负责业务特性从前端交互、接口契约、数据建模到 CI/CD 发布监控的端到端交付。",
+        "instructions": "结合档案证据说明完整交付闭环，写出性能或效率数字。",
+        "questions": [
+            {
+                "section": "03",
+                "prompt": "挑一个你独立打通前后端并交付上线的项目，说明页面状态、接口鉴权、数据库表结构与部署回滚是怎么串起来的。",
+                "requirements": "引用 ev_ 证据编号",
+                "rules": {"min_chars": 100, "require_evidence": True},
+            },
+            {
+                "section": "05",
+                "prompt": "线上一个关键页面同时出现首屏变慢与偶发接口 500，你如何跨前端埋点、网关日志和数据库做协同排障？",
+                "requirements": "包含量化指标与排查步骤",
+                "rules": {"min_chars": 100, "require_number": True},
+            },
+        ],
+    },
+]
+
 
 def init_schema(c: sqlite3.Connection) -> None:
     c.executescript("""
@@ -316,8 +391,9 @@ def submit(c: sqlite3.Connection, body) -> dict:
         raise LookupError("试卷码与作答记录不匹配")
     if attempt["status"] == "finished":
         stored = json.loads(attempt["score_json"] or "{}")
-        return {"ok": True, "already_submitted": True, "score": stored.get("total"),
-                "detail": stored}
+        return {"ok": True, "already_submitted": True, "attempt_id": attempt_id,
+                "verify_url": "/verify/" + attempt_id,
+                "score": stored.get("total"), "detail": stored}
     answers = body.get("answers") if isinstance(body.get("answers"), dict) else {}
     questions = json.loads(exam["questions_json"] or "[]")
     detail = []
@@ -335,8 +411,8 @@ def submit(c: sqlite3.Connection, body) -> dict:
         (json.dumps(answers, ensure_ascii=False), json.dumps(payload, ensure_ascii=False),
          _ts(), attempt_id),
     )
-    return {"ok": True, "attempt_id": attempt_id, "score": score, "max": 100,
-            "detail": payload}
+    return {"ok": True, "attempt_id": attempt_id, "verify_url": "/verify/" + attempt_id,
+            "score": score, "max": 100, "detail": payload}
 
 
 def manage(c: sqlite3.Connection, token: str) -> dict:
@@ -363,7 +439,9 @@ def manage(c: sqlite3.Connection, token: str) -> dict:
             ],
             "started_at": a["started_at"],
             "finished_at": a["finished_at"],
+            "verify_path": "/verify/" + a["id"] if a["status"] == "finished" else None,
         })
+    out.sort(key=lambda x: (x["status"] != "finished", -(x["score"] if x["score"] is not None else -1)))
     return {
         "ok": True,
         "exam_id": row["id"],
@@ -407,16 +485,17 @@ def handle_http(handler) -> bool:
     import app
     p = handler._path()
     method = handler.command
+    if p == "/api/v1/custom/templates" and method == "GET":
+        return handler._json({"ok": True, "templates": TEMPLATES})
     if p == "/api/v1/custom/create" and method == "POST":
         if not app.rate_ok(handler._ip(), 10, 60):
             return handler._json({"error": "too many requests"}, 429)
         body = handler._body()
         with app.db() as c:
             me = handler._me(c)
-            if not me:
-                return handler._json({"error": "需要先通过邀请门禁"}, 403)
+            uid = int(me["id"]) if me else 0
             try:
-                result = create_exam(c, body, int(me["id"]))
+                result = create_exam(c, body, uid)
             except ValueError as e:
                 return handler._json({"error": str(e)}, 400)
         base = (app.PUBLIC_ORIGIN.rstrip("/") + (app.BASE or ""))
