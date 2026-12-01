@@ -65,13 +65,32 @@ No extra steps. Multi-process mode requires `os.fork`, so Linux defaults to 4 wo
 python archive_validator.py samples/example-archive.json
 ```
 
+## Employer survey (`/survey`)
+
+A short questionnaire for companies hiring for tech roles: where hiring gets stuck, what they accept as proof that someone can actually do the work, and what they would pay for. **Public page, no invite code** — `/workspace` is the gated part.
+
+- 29 questions in six parts: about you, how hiring goes today, how you verify today, views on evidence-based credentials (1–5), buying and decisions, contact.
+- If A3 is "more than 6 months ago" or "never", the page says you can submit right there; the stored status is `early`.
+- Part C is six three-column table questions; on phones they stack vertically and never scroll sideways.
+- Answers land in `survey_responses` in `data/app.db`, one row per submission. Contact details get their own column, are used only for follow-up, and never appear on public pages, reports, or logs. IPs are stored as a truncated hash, never in plain text.
+
+Question wording lives in `survey.py`; the spec is [`docs/employer-survey.md`](docs/employer-survey.md). Change both together or they drift.
+
+Export (local CLI only, no web admin; do not commit the CSV):
+
+```bash
+python access_invites.py survey-export --db data/app.db --out responses.csv
+```
+
+Columns follow question ids: `id,created_at,lang,status` then A1…F4. Table questions expand to `C1_use / C1_cost / C1_score`; multi-select values are joined with `;`.
+
 ## Tests
 
 ```bash
 python -m unittest -v
 ```
 
-Covers the gate, archive validation, role benchmarks, exam protocol, stress test, and task scoring.
+Covers the gate, archive validation, role benchmarks, exam protocol, stress test, and task scoring — plus the survey's public route, validation, honeypot, rate limit, and CSV column order.
 
 ## Project layout
 
@@ -85,6 +104,7 @@ evaluations.py       evaluations (stress test / simulated task / inventory)
 standard_jobs.py     standard roles and evidence requirements
 benchmarks.py        role benchmarks
 custom_exams.py      employer-authored exams
+survey.py            employer survey: questions, validation, storage, CSV export
 kb.py                knowledge-base retrieval
 archive_validator.py archive schema validator
 ```

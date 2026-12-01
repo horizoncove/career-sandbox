@@ -59,13 +59,32 @@ python access_invites.py mint --db data/app.db --count 1 --out codes.txt
 
 不需要额外处理。多进程只在支持 `os.fork` 的平台上启用（Linux 默认 4 个 worker），Windows 会自动降级为单进程。想强制单进程可设 `CS_WORKERS=1`。
 
+## 招聘方需求调研（`/survey`）
+
+给正在招技术岗的企业方填的一份问卷，用来摸清「招人卡在哪、凭什么判断一个人真会干、愿意为此付出什么」。**公开页面，不需要邀请码**——`/workspace` 才是门禁区。
+
+- 29 题，A–F 六部分：基本信息、招聘现状、现有验证手段、对证据型凭证的看法（1–5 分）、采购与决策、联系方式。
+- A3 若选「半年以上」或「没招过」，页面会提示可以直接提交结束，提交后状态记为 `early`。
+- C 部分是六个「手段 × 三列」的表格式题，手机上纵向展开，不会横向溢出。
+- 答案存进 `data/app.db` 的 `survey_responses`，一份回答一行；联系方式单独一列，只用于回访，不进任何公开页面、报告或日志；IP 只存截断哈希，不存明文。
+
+题目定义在 `survey.py`，配套说明在 [`docs/employer-survey.md`](docs/employer-survey.md)。改题只动这两处（改一处会漂）。
+
+导出（本机命令行，没有网页后台，导出的 CSV 不要提交）：
+
+```bash
+python access_invites.py survey-export --db data/app.db --out responses.csv
+```
+
+列顺序与题号一致：`id,created_at,lang,status` 后接 A1…F4；表格式题拆成 `C1_use / C1_cost / C1_score`，多选按选项文本用 `;` 连接。
+
 ## 测试
 
 ```bash
 python -m unittest -v
 ```
 
-测试覆盖门禁、档案校验、标准岗基准、考试协议、压力测试与模拟任务评分等。
+测试覆盖门禁、档案校验、标准岗基准、考试协议、压力测试与模拟任务评分，以及调研页的公开访问、校验、蜜罐、频率限制和 CSV 列序。
 
 ## 项目结构
 
@@ -79,6 +98,7 @@ evaluations.py       测评（压力测试 / 模拟任务 / 盘点）
 standard_jobs.py     标准岗位与证据要求
 benchmarks.py        岗位基准
 custom_exams.py      自定义考卷
+survey.py            招聘方需求调研：题目、校验、存储、CSV 导出
 kb.py                知识库检索
 archive_validator.py 档案骨架校验器
 ```
