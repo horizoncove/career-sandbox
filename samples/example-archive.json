@@ -1,0 +1,68 @@
+{
+  "candidate_handle": "example-candidate",
+  "built_at": "2026-01-01T00:00:00Z",
+  "entries": [
+    {
+      "id": "ev_a1b2c3",
+      "type": "project",
+      "text": "交接模板规定必须写清实测命令、结果、产物路径与时间戳，未验证要标注。",
+      "level": "source_linked",
+      "source": "docs/handoff-template.md",
+      "excerpt": "【结论】一句话说清做成了什么（或没做成什么）。【证据】实测命令 + 结果 + 产物绝对路径 + 时间戳。没验过的写【未验证】，不许写成通过。"
+    },
+    {
+      "id": "ev_d4e5f6",
+      "type": "project",
+      "text": "流程要求报告时间必须晚于它验证的产物，否则不算验过。",
+      "level": "source_linked",
+      "source": "docs/handoff-template.md",
+      "excerpt": "时间链：报告/证据的时间必须晚于它验证的那份产物；否则不算验过。"
+    },
+    {
+      "id": "ev_m7e8m9",
+      "type": "other",
+      "text": "记忆分层规则：常驻区不超过 2500 字，超出把细节挪进专题。",
+      "level": "source_linked",
+      "source": "docs/memory-index.md",
+      "excerpt": "常驻区 MEMORY.md 不超过 2500 字；一超就把细节挪进专题，常驻区只留指针。"
+    },
+    {
+      "id": "ev_p1q2r3",
+      "type": "metric",
+      "text": "压测记录：四进程方案下 100 并发内网完成时间从单进程的 4022 毫秒降到 579 毫秒。",
+      "level": "verified",
+      "source": "https://github.com/example/career-sandbox/commit/0000000",
+      "excerpt": "内网 100 并发：wall=579ms，最慢 71ms；改前单进程 wall=4022ms。"
+    }
+  ],
+  "claims": [
+    {
+      "claim_id": "claim_01",
+      "text": "团队要求交接附证据并标注未验证项，报告时间晚于被验证产物。",
+      "evidence_ids": ["ev_a1b2c3", "ev_d4e5f6"],
+      "req_ids": []
+    },
+    {
+      "claim_id": "claim_02",
+      "text": "记忆常驻区控制在 2500 字以内，超出移入专题。",
+      "evidence_ids": ["ev_m7e8m9"],
+      "req_ids": []
+    },
+    {
+      "claim_id": "claim_03",
+      "text": "四进程方案下内网 100 并发的完成时间是 579 毫秒。",
+      "evidence_ids": ["ev_p1q2r3"],
+      "req_ids": []
+    }
+  ],
+  "unsupported": [
+    {
+      "text": "未找到候选人在生产环境的流量规模数据：示例材料不含线上监控记录。",
+      "req_ids": []
+    },
+    {
+      "text": "未找到候选人的职位与在职时间：示例材料未提供。",
+      "req_ids": []
+    }
+  ]
+}

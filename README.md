@@ -1,6 +1,16 @@
 # Career Sandbox
 
+[English](README.en.md) | 中文
+
 **证据档案驱动的求职实战沙盘。** 简历在 AI 时代已经不能证明什么，这个项目用「可逐字核验的证据档案 + 标准岗位基准 + 限时工作样本」来回答一个问题：这个人真的干过这活吗？
+
+![首页](docs/screenshots/home.png)
+
+| 标准岗位 | 企业出卷 |
+|---|---|
+| ![岗位](docs/screenshots/jobs.png) | ![出卷](docs/screenshots/custom.png) |
+
+> 截图来自本地 `python app.py` 的干净实例，无演示数据。
 
 ## 它解决什么问题
 
