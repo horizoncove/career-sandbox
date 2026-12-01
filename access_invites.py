@@ -924,6 +924,9 @@ _PUBLIC_PREFIX = (
     "/static/",
     "/api/v1/agent/",
     "/verify/",
+    # Credentials are public by definition; ATS/HR tools embed and poll them.
+    "/embed/verify/",
+    "/api/v1/verify/",
     "/invite/grant",
     "/admin",
     "/api/admin/",

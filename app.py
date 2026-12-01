@@ -1437,6 +1437,126 @@ def agent_status_payload(c, row, me) -> dict:
     return out
 
 # ---------------------------------------------------------------- handler
+def verify_info(c, rid: str):
+    """Look up one credential by public id. Returns the verify payload or None.
+
+    Shared by the HTML page, the ATS embed view, and the JSON API so the three
+    never disagree.
+    """
+    info = None
+    if rid.startswith("rep_"):
+        erow = c.execute("SELECT * FROM eval_reports WHERE report_id = ?", (rid,)).fetchone()
+        if erow:
+            snap = json.loads(erow["payload_json"] or "{}")
+            s_sum = snap.get("summary") or {}
+            s_hex = snap.get("hexagon") or {}
+            s_disc = snap.get("discipline") or {}
+            s_bcov = snap.get("benchmark_coverage") or {}
+            pct = int(s_sum.get("hexagon_pct") or 0)
+            grade = "A" if pct >= 80 else ("B" if pct >= 60 else ("C" if pct >= 40 else "D"))
+            lines = []
+            for ax in (s_hex.get("axes") or []):
+                lines.append(f"{ax.get('name')}: {ax.get('score')}/{ax.get('weight')} ({ax.get('对照结果') or '—'})")
+            st_info = s_sum.get("stress") or {}
+            tk_info = s_sum.get("task") or {}
+            lines.append(f"压力测试: {(str(st_info.get('score')) + '/100') if st_info.get('done') else '未做'} · "
+                         f"模拟任务: {(str(tk_info.get('score')) + '/100') if tk_info.get('done') else '未做'} · "
+                         f"基准必备覆盖: {s_bcov.get('covered', 0)}/{s_bcov.get('total', 0)}")
+            info = {
+                "verify_id": rid,
+                "kind": "report",
+                "job_title": erow["job_title"],
+                "job_company": "Career Sandbox 标准岗位测评",
+                "user_name": erow["candidate_handle"] or "Candidate",
+                "output": "\n".join(lines),
+                "evaluation": {
+                    "total": f"{s_hex.get('score_total', 0)}/{s_hex.get('axis_weight_total', 90)}",
+                    "usability": f"{pct}%",
+                    "orchestration": s_disc.get("score") if s_disc.get("available") else "—",
+                    "grade": grade,
+                    "comment": (s_sum.get("headline") or "") + " " + (s_sum.get("verdict") or ""),
+                },
+                "created_at": erow["created_at"],
+                "minutes": 60,
+            }
+    elif rid.startswith("catt_"):
+        crow = c.execute(
+            "SELECT a.*, e.title AS exam_title, e.job_title FROM custom_attempts a "
+            "JOIN custom_exams e ON e.id = a.exam_id WHERE a.id = ? AND a.status = 'finished'",
+            (rid,),
+        ).fetchone()
+        if crow:
+            sc = json.loads(crow["score_json"] or "{}")
+            tot = int(sc.get("total") or 0)
+            grade = "A" if tot >= 85 else ("B" if tot >= 70 else ("C" if tot >= 50 else "D"))
+            q_lines = []
+            passed_checks = 0
+            total_checks = 0
+            for q in (sc.get("questions") or []):
+                chs = q.get("checks") or []
+                passed_checks += sum(1 for ch in chs if ch.get("ok"))
+                total_checks += len(chs)
+                q_lines.append(f"[{q.get('section')} {q.get('question_id')}] {q.get('score')}分 — {(q.get('text') or '')[:240]}")
+            chk_pct = int(round(100 * passed_checks / total_checks)) if total_checks else tot
+            info = {
+                "verify_id": rid,
+                "kind": "custom",
+                "job_title": f"{crow['exam_title']} · {crow['job_title']}",
+                "job_company": "自定义考卷实操验真",
+                "user_name": crow["agent_name"] or "Agent",
+                "output": "\n\n".join(q_lines),
+                "evaluation": {
+                    "total": tot,
+                    "usability": tot,
+                    "orchestration": chk_pct,
+                    "grade": grade,
+                    "comment": f"自定义考卷（共 {len(sc.get('questions') or [])} 题），规则核验通过 {passed_checks}/{total_checks} 项。",
+                },
+                "created_at": crow["finished_at"] or crow["started_at"],
+                "minutes": 60,
+            }
+    if not info:
+        row = c.execute("SELECT r.*, u.name AS user_name FROM runs r "
+                        "LEFT JOIN users u ON u.id = r.user_id WHERE r.id = ?", (rid,)).fetchone()
+        if not row or row["mode"] != "WORK_SANDBOX":
+            return None
+        info = {
+            "verify_id": rid,
+            "kind": "work_sample",
+            "job_title": row["job_title"], "job_company": row["job_company"],
+            "user_name": row["user_name"], "output": row["result"] and
+            (json.loads(row["result"]).get("output") or ""),
+            "evaluation": json.loads(row["result"]).get("evaluation") if row["result"] else {},
+            "created_at": row["created_at"],
+            "minutes": (json.loads(row["state"]).get("minutes") if row["state"] else None),
+        }
+    return info
+
+
+def public_credential(info: dict) -> dict:
+    """JSON shape for ATS/partner integrations. No contact data, ever."""
+    ev = info.get("evaluation") or {}
+    rid = str(info.get("verify_id") or "")
+    return {
+        "id": rid,
+        "kind": info.get("kind") or "",
+        "role": info.get("job_title") or "",
+        "issuer": info.get("job_company") or "",
+        "candidate_label": info.get("user_name") or "",
+        "grade": ev.get("grade") or "",
+        "scores": {
+            "total": ev.get("total", ""),
+            "deliverable": ev.get("usability", ""),
+            "execution": ev.get("orchestration", ""),
+        },
+        "summary": (ev.get("comment") or "")[:600],
+        "issued_at": str(info.get("created_at") or "")[:19],
+        "page_url": f"{BASE}/verify/{rid}",
+        "embed_url": f"{BASE}/embed/verify/{rid}",
+        "schema": "career-sandbox.credential/v1",
+    }
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "CareerSandbox/1.0"
 
@@ -1706,6 +1826,14 @@ class Handler(BaseHTTPRequestHandler):
             if p == "/api/v1" or p.startswith("/api/v1/"):
                 if self._deny_uninvited(p):
                     return
+                if p.startswith("/api/v1/verify/"):
+                    rid = p[len("/api/v1/verify/"):].strip("/")[:64]
+                    with db() as c:
+                        info = verify_info(c, rid)
+                    if not info:
+                        return self._json({"ok": False, "error": "not_found"}, 404, cors="agent")
+                    return self._json({"ok": True, "credential": public_credential(info)},
+                                      200, cors="agent")
                 if custom_exams.handle_http(self):
                     return
                 if feedback.handle_http(self):
@@ -1773,96 +1901,19 @@ class Handler(BaseHTTPRequestHandler):
                                           extra_js=ui.SURVEY_JS, title_key="title_survey"))
             if p.startswith("/verify/"):
                 rid = p.split("/")[-1][:64]
-                info = None
                 with db() as c:
-                    if rid.startswith("rep_"):
-                        erow = c.execute("SELECT * FROM eval_reports WHERE report_id = ?", (rid,)).fetchone()
-                        if erow:
-                            snap = json.loads(erow["payload_json"] or "{}")
-                            s_sum = snap.get("summary") or {}
-                            s_hex = snap.get("hexagon") or {}
-                            s_disc = snap.get("discipline") or {}
-                            s_bcov = snap.get("benchmark_coverage") or {}
-                            pct = int(s_sum.get("hexagon_pct") or 0)
-                            grade = "A" if pct >= 80 else ("B" if pct >= 60 else ("C" if pct >= 40 else "D"))
-                            lines = []
-                            for ax in (s_hex.get("axes") or []):
-                                lines.append(f"{ax.get('name')}: {ax.get('score')}/{ax.get('weight')} ({ax.get('对照结果') or '—'})")
-                            st_info = s_sum.get("stress") or {}
-                            tk_info = s_sum.get("task") or {}
-                            lines.append(f"压力测试: {(str(st_info.get('score')) + '/100') if st_info.get('done') else '未做'} · "
-                                         f"模拟任务: {(str(tk_info.get('score')) + '/100') if tk_info.get('done') else '未做'} · "
-                                         f"基准必备覆盖: {s_bcov.get('covered', 0)}/{s_bcov.get('total', 0)}")
-                            info = {
-                                "verify_id": rid,
-                                "kind": "report",
-                                "job_title": erow["job_title"],
-                                "job_company": "Career Sandbox 标准岗位测评",
-                                "user_name": erow["candidate_handle"] or "Candidate",
-                                "output": "\n".join(lines),
-                                "evaluation": {
-                                    "total": f"{s_hex.get('score_total', 0)}/{s_hex.get('axis_weight_total', 90)}",
-                                    "usability": f"{pct}%",
-                                    "orchestration": s_disc.get("score") if s_disc.get("available") else "—",
-                                    "grade": grade,
-                                    "comment": (s_sum.get("headline") or "") + " " + (s_sum.get("verdict") or ""),
-                                },
-                                "created_at": erow["created_at"],
-                                "minutes": 60,
-                            }
-                    elif rid.startswith("catt_"):
-                        crow = c.execute(
-                            "SELECT a.*, e.title AS exam_title, e.job_title FROM custom_attempts a "
-                            "JOIN custom_exams e ON e.id = a.exam_id WHERE a.id = ? AND a.status = 'finished'",
-                            (rid,),
-                        ).fetchone()
-                        if crow:
-                            sc = json.loads(crow["score_json"] or "{}")
-                            tot = int(sc.get("total") or 0)
-                            grade = "A" if tot >= 85 else ("B" if tot >= 70 else ("C" if tot >= 50 else "D"))
-                            q_lines = []
-                            passed_checks = 0
-                            total_checks = 0
-                            for q in (sc.get("questions") or []):
-                                chs = q.get("checks") or []
-                                passed_checks += sum(1 for ch in chs if ch.get("ok"))
-                                total_checks += len(chs)
-                                q_lines.append(f"[{q.get('section')} {q.get('question_id')}] {q.get('score')}分 — {(q.get('text') or '')[:240]}")
-                            chk_pct = int(round(100 * passed_checks / total_checks)) if total_checks else tot
-                            info = {
-                                "verify_id": rid,
-                                "kind": "custom",
-                                "job_title": f"{crow['exam_title']} · {crow['job_title']}",
-                                "job_company": "自定义考卷实操验真",
-                                "user_name": crow["agent_name"] or "Agent",
-                                "output": "\n\n".join(q_lines),
-                                "evaluation": {
-                                    "total": tot,
-                                    "usability": tot,
-                                    "orchestration": chk_pct,
-                                    "grade": grade,
-                                    "comment": f"自定义考卷（共 {len(sc.get('questions') or [])} 题），规则核验通过 {passed_checks}/{total_checks} 项。",
-                                },
-                                "created_at": crow["finished_at"] or crow["started_at"],
-                                "minutes": 60,
-                            }
-                    if not info:
-                        row = c.execute("SELECT r.*, u.name AS user_name FROM runs r "
-                                        "LEFT JOIN users u ON u.id = r.user_id WHERE r.id = ?", (rid,)).fetchone()
-                        if not row or row["mode"] != "WORK_SANDBOX":
-                            return self._html(ui.notice_page("Not found", "No such credential"), 404)
-                        info = {
-                            "verify_id": rid,
-                            "kind": "work_sample",
-                            "job_title": row["job_title"], "job_company": row["job_company"],
-                            "user_name": row["user_name"], "output": row["result"] and
-                            (json.loads(row["result"]).get("output") or ""),
-                            "evaluation": json.loads(row["result"]).get("evaluation") if row["result"] else {},
-                            "created_at": row["created_at"],
-                            "minutes": (json.loads(row["state"]).get("minutes") if row["state"] else None),
-                        }
+                    info = verify_info(c, rid)
+                if not info:
+                    return self._html(ui.notice_page("Not found", "No such credential"), 404)
                 return self._html(ui.page("Verified work sample — Career Sandbox", ui.verify_body(info),
                                           title_key="title_verify"))
+            if p.startswith("/embed/verify/"):
+                rid = p.split("/")[-1][:64]
+                with db() as c:
+                    info = verify_info(c, rid)
+                if not info:
+                    return self._html(ui.notice_page("Not found", "No such credential"), 404)
+                return self._html(ui.verify_embed_body(info))
             if p.startswith("/api/jobs/"):
                 jid = p.split("/")[-1][:32]
                 with db() as c:

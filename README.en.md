@@ -1,4 +1,4 @@
-# Career Sandbox
+﻿# Career Sandbox
 
 **An evidence-based job practice sandbox.** Resumes prove nothing in the age of AI. This project replaces them with verbatim-verifiable evidence archives, standard-role benchmarks, and timed work samples — and answers one question: *has this person actually done this work?*
 
@@ -84,6 +84,15 @@ python access_invites.py survey-export --db data/app.db --out responses.csv
 
 Columns follow question ids: `id,created_at,lang,status` then A1…F4. Table questions expand to `C1_use / C1_cost / C1_score`; multi-select values are joined with `;`.
 
+
+## Integrating with ATS / HR tools
+
+Each credential is also available to hiring systems (WeCom workbench, Feishu Recruiting, Moka, Beisen, Greenhouse, Lever) as:
+
+- `GET /career/api/v1/verify/<id>` — JSON (`schema: career-sandbox.credential/v1`), public read-only, never includes contact details
+- `GET /career/embed/verify/<id>` — minimal card that can be iframed
+
+Fields, privacy boundaries, and per-platform steps: [`docs/ats-integration.md`](docs/ats-integration.md).
 ## Tests
 
 ```bash

@@ -78,6 +78,15 @@ python access_invites.py survey-export --db data/app.db --out responses.csv
 
 列顺序与题号一致：`id,created_at,lang,status` 后接 A1…F4；表格式题拆成 `C1_use / C1_cost / C1_score`，多选按选项文本用 `;` 连接。
 
+## 给招聘系统接入
+
+验真凭证同时提供机器可读接口与嵌入视图，供企业微信工作台、飞书招聘、Moka、北森、Greenhouse、Lever 这类系统读取：
+
+- `GET /career/api/v1/verify/<id>` — 结构化 JSON（`schema: career-sandbox.credential/v1`），公开只读，不返回联系方式
+- `GET /career/embed/verify/<id>` — 可 `iframe` 嵌入的极简卡片
+
+字段、隐私边界、各平台接入做法见 [`docs/ats-integration.md`](docs/ats-integration.md)。
+
 ## 测试
 
 ```bash

@@ -6399,6 +6399,62 @@ $('#gen').onclick=async()=>{
 
 
 # ---------------------------------------------------------------- verify
+def verify_embed_body(r: dict) -> str:
+    """Compact credential card for ATS / HR-tool iframes. No site chrome.
+
+    Deliberately standalone: an ATS iframe should not inherit our nav, our
+    140 KB i18n payload, or our scripts. One card, one link out.
+    """
+    ev = r.get("evaluation") or {}
+    rid = esc_attr(str(r.get("verify_id") or ""))
+    title = esc_attr(str(r.get("job_title") or "Work sample"))
+    issuer = esc_attr(str(r.get("job_company") or ""))
+    who = esc_attr(str(r.get("user_name") or ""))
+    grade = esc_attr(str(ev.get("grade") or "—"))
+    total = esc_attr(str(ev.get("total") or "—"))
+    usability = esc_attr(str(ev.get("usability") or "—"))
+    orch = esc_attr(str(ev.get("orchestration") or "—"))
+    date = esc_attr(str(r.get("created_at") or "")[:10])
+    kind = esc_attr(str(r.get("kind") or "work_sample"))
+    page = href("/verify/" + rid)
+    return f"""<!doctype html>
+<html lang="zh-Hans"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{title} — 验真凭证</title>
+<style>
+html,body{{margin:0;padding:0;background:transparent}}
+.card{{box-sizing:border-box;width:100%;max-width:560px;margin:0;padding:18px 20px;
+  border:1px solid #D9D5CA;background:#FBFAF6;color:#1A1918;
+  font:400 14px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif}}
+.k{{font:700 10px/1 "Courier New",monospace;color:#C15F3C;letter-spacing:1px}}
+.h{{margin:8px 0 2px;font:600 16px/1.45 "Songti SC",SimSun,serif}}
+.meta{{margin:0;font-size:12px;color:#6E6A63}}
+.row{{display:flex;gap:16px;flex-wrap:wrap;margin:14px 0 10px}}
+.cell{{flex:1 1 90px;min-width:90px}}
+.cell b{{display:block;font:700 22px/1.2 "Courier New",monospace;color:#1A1918}}
+.cell span{{font-size:11px;color:#6E6A63}}
+.grade b{{color:#C15F3C}}
+.id{{margin:12px 0 0;font:400 10px/1.6 "Courier New",monospace;color:#948F85}}
+a{{color:#C15F3C;font-size:12px;text-decoration:none}}
+</style></head>
+<body>
+<div class="card">
+  <div class="k">CREDENTIAL · {kind.upper()}</div>
+  <p class="h">{title}</p>
+  <p class="meta">{issuer} · {who}</p>
+  <div class="row">
+    <div class="cell grade"><b>{grade}</b><span>GRADE</span></div>
+    <div class="cell"><b>{total}</b><span>总分</span></div>
+    <div class="cell"><b>{usability}</b><span>交付质量</span></div>
+    <div class="cell"><b>{orch}</b><span>执行</span></div>
+  </div>
+  <p class="meta">签发 {date} · 可在公开页逐项复核</p>
+  <p class="id">ID · {rid}</p>
+  <p style="margin:8px 0 0"><a href="{page}" target="_blank" rel="noopener">打开完整公开页 →</a></p>
+</div>
+</body></html>"""
+
+
 def verify_body(r: dict) -> str:
     ev = r.get("evaluation") or {}
     total = ev.get("total", "—")
