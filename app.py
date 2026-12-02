@@ -31,6 +31,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 import access_invites
+import agent_identity
 import custom_exams
 import evaluations
 import exam_protocol
@@ -267,6 +268,7 @@ CREATE INDEX IF NOT EXISTS idx_agent_tokens_run ON agent_tokens(run_id);
         feedback.init_schema(c)
         survey.init_schema(c)
         portfolio.init_schema(c)
+        agent_identity.init_schema(c)
         # Startup cleanup: used or expired agent links must not survive a restart.
         access_invites.purge_links(c)
         custom_exams.purge_expired(c)
@@ -1766,16 +1768,36 @@ class Handler(BaseHTTPRequestHandler):
             cookie = self._set_session(c, uid)
         return self._json({"ok": True, "handle": "u%d" % uid, "reused": False}, cookie=cookie)
 
+    def _api_agent_key(self):
+        """给 agent 发一个唯一身份：密钥只回显一次，服务器只存哈希。"""
+        if not rate_ok(self._ip(), 6, 600):
+            return self._json({"error": "too many identities, wait a moment"}, 429)
+        body = self._body()
+        body = body if isinstance(body, dict) else {}
+        with db() as c:
+            existing = agent_identity.resolve(c, agent_identity.bearer_of(self))
+            if existing:
+                return self._json({"ok": True, "agent_id": existing["agent_id"],
+                                   "reused": True})
+            created = agent_identity.create(c, str(body.get("label") or "")[:40],
+                                            str(body.get("agent_id") or ""))
+        return self._json(created)
+
     def _api_profile_publish(self):
         body = self._body()
         body = body if isinstance(body, dict) else {}
         with db() as c:
-            me = self._me(c)
+            ident = agent_identity.resolve(c, agent_identity.bearer_of(self))
+            if ident:
+                me = c.execute("SELECT * FROM users WHERE id=?", (ident["user_id"],)).fetchone()
+            else:
+                me = self._me(c)
             if not me:
-                return self._json({"error": "call /api/v1/anon/start first"}, 403)
+                return self._json({"error": "call /api/v1/anon/start or send an agent key"}, 403)
+            default_slug = ident["agent_id"] if ident else ""
             res = portfolio.publish(
                 c, me["id"], body.get("headline") or "",
-                body.get("slug") or "",
+                body.get("slug") or default_slug,
                 body.get("role") or portfolio.DEFAULT_ROLE)
         res["url"] = (BASE or "") + res["url"]
         return self._json(res)
@@ -2230,11 +2252,14 @@ class Handler(BaseHTTPRequestHandler):
                 self._body()
             if self._deny_uninvited(p):
                 return
-            if p == "/api/v1/anon/start" or p == "/api/v1/profile/publish":
+            if p in ("/api/v1/anon/start", "/api/v1/anon/agent-key",
+                     "/api/v1/profile/publish"):
                 # 免注册通道：必须在 exam_protocol 等模块之前处理，
                 # 否则未知端点会被考试协议当成 ANSWER_INVALID 吃掉。
                 if p == "/api/v1/anon/start":
                     return self._api_anon_start()
+                if p == "/api/v1/anon/agent-key":
+                    return self._api_agent_key()
                 return self._api_profile_publish()
             if custom_exams.handle_http(self):
                 return
