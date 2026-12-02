@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """Invite-only access gate: token library, quiz grant, human redeem, HMAC match.
 
 Public invite codes use the prefix CS-INVITE- and are distinct from credit
@@ -876,6 +876,11 @@ _PUBLIC_EXACT = {
     "/api/v1/survey",
     # Open signup: candidates must be able to create an account without an
     # invite, otherwise the public profile/board flow is unreachable.
+    # 免注册参加：匿名身份在 cookie 里，不是账号。
+    "/api/v1/anon/start",
+    "/api/v1/profile/publish",
+    "/publish",
+    "/publish/",
     "/api/auth/register",
     "/api/auth/login",
     "/api/auth/request-code",

@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """Career Sandbox — 页面与样式（几何构成方向定稿版）。
 
 视觉正本为 B「Agent 现场」（2026-11-30 整稿）：近黑底 / 暖白字 / 朱红 / 青；无网格墙纸。字体经 /static/fonts 提供，不引用本机 /usr/share/fonts。
@@ -6514,7 +6514,8 @@ def publish_body() -> str:
     <p class="note">已发布，链接：</p>
     <p><a id="pub-link" target="_blank" rel="noopener"></a></p>
   </div>
-  <p class="note" style="margin-top:20px">只统计可逐条回原文的证据：verified 一条 3 分、source_linked 一条 1 分、
+  <p class="note" style="margin-top:20px">不用注册：点「发布」会自动给你一个匿名身份（只存在这个浏览器里）。
+    只统计可逐条回原文的证据：verified 一条 3 分、source_linked 一条 1 分、
     自述类 0 分。联系方式不会出现在公开页。</p>
 </div>
 """
@@ -6534,13 +6535,15 @@ PUBLISH_JS = r"""
     const slug=($('#pub-slug').value||'').trim();
     go.disabled=true;setStatus('发布中…');
     try{
+      // 免注册：先拿一个匿名身份（存在本浏览器 cookie 里），再发布。
+      try{await api('/api/v1/anon/start',{});}catch(e){}
       const j=await api('/api/v1/profile/publish',{headline:headline,slug:slug});
       if(j&&j.url){
         link.href=j.url;link.textContent=j.url;done.hidden=false;
         setStatus('已发布：'+j.url,true);
       }else{setStatus('发布失败',false);}
     }catch(e){
-      setStatus((e&&e.message)||'发布失败，可能还没登录',false);
+      setStatus((e&&e.message)||'发布失败，稍后再试',false);
     }
     go.disabled=false;
   });

@@ -1748,6 +1748,38 @@ class Handler(BaseHTTPRequestHandler):
         self._html(ui.page("Invite-only test — Career Sandbox", ui.invite_gate_body(),
                            extra_js=ui.INVITE_JS, title_key="title_invite", invite_gate=True))
 
+    def _api_anon_start(self):
+        """免注册参加：发一个只存在 cookie 里的匿名身份（没有邮箱、没有密码）。"""
+        if not rate_ok(self._ip(), 6, 600):
+            return self._json({"error": "too many starts, wait a moment"}, 429)
+        with db() as c:
+            me = self._me(c)
+            if me and not (me["is_preview"] if "is_preview" in me.keys() else 0):
+                return self._json({"ok": True, "handle": "u%d" % me["id"], "reused": True})
+            anon_email = "anon-%s@anon.invalid" % secrets.token_hex(6)
+            cur = c.execute(
+                "INSERT INTO users(email,pw,name,credits,plan,created_at) VALUES(?,?,?,?,?,?)",
+                (anon_email, hash_pw(secrets.token_hex(16)), "", 20, "FREE", now()))
+            uid = int(cur.lastrowid)
+            c.execute("INSERT OR IGNORE INTO profiles(user_id,updated_at) VALUES(?,?)",
+                      (uid, now()))
+            cookie = self._set_session(c, uid)
+        return self._json({"ok": True, "handle": "u%d" % uid, "reused": False}, cookie=cookie)
+
+    def _api_profile_publish(self):
+        body = self._body()
+        body = body if isinstance(body, dict) else {}
+        with db() as c:
+            me = self._me(c)
+            if not me:
+                return self._json({"error": "call /api/v1/anon/start first"}, 403)
+            res = portfolio.publish(
+                c, me["id"], body.get("headline") or "",
+                body.get("slug") or "",
+                body.get("role") or portfolio.DEFAULT_ROLE)
+        res["url"] = (BASE or "") + res["url"]
+        return self._json(res)
+
     # ---------- verbs ----------
     def do_OPTIONS(self):
         p = self._path()
@@ -1836,19 +1868,6 @@ class Handler(BaseHTTPRequestHandler):
                         return self._json({"ok": False, "error": "not_found"}, 404, cors="agent")
                     return self._json({"ok": True, "credential": public_credential(info)},
                                       200, cors="agent")
-                if p == "/api/v1/profile/publish":
-                    body = self._body()
-                    body = body if isinstance(body, dict) else {}
-                    with db() as c:
-                        me = self._me(c)
-                        if not me:
-                            return self._json({"error": "login required"}, 403)
-                        res = portfolio.publish(
-                            c, me["id"], body.get("headline") or "",
-                            body.get("slug") or "",
-                            body.get("role") or portfolio.DEFAULT_ROLE)
-                    res["url"] = (BASE or "") + res["url"]
-                    return self._json(res)
                 if custom_exams.handle_http(self):
                     return
                 if feedback.handle_http(self):
@@ -1924,13 +1943,9 @@ class Handler(BaseHTTPRequestHandler):
                     rows = portfolio.board(c, role=role, limit=50)
                 return self._html(ui.page("排行榜 — Career Sandbox", ui.board_body(rows, role)))
             if p in ("/publish", "/publish/"):
-                with db() as c:
-                    me = self._me(c)
-                if not me:
-                    return self._redirect((BASE or "") + "/")
+                # 免注册：页面对任何人开放，点发布时再领匿名身份。
                 return self._html(ui.page("发布公开档案 — Career Sandbox", ui.publish_body(),
-                                          extra_js=ui.PUBLISH_JS, logged_in=True,
-                                          name=me["name"] or "Agent"))
+                                          extra_js=ui.PUBLISH_JS))
             if p.startswith("/p/"):
                 handle = p[len("/p/"):].strip("/")[:32]
                 with db() as c:
@@ -2215,6 +2230,12 @@ class Handler(BaseHTTPRequestHandler):
                 self._body()
             if self._deny_uninvited(p):
                 return
+            if p == "/api/v1/anon/start" or p == "/api/v1/profile/publish":
+                # 免注册通道：必须在 exam_protocol 等模块之前处理，
+                # 否则未知端点会被考试协议当成 ANSWER_INVALID 吃掉。
+                if p == "/api/v1/anon/start":
+                    return self._api_anon_start()
+                return self._api_profile_publish()
             if custom_exams.handle_http(self):
                 return
             if feedback.handle_http(self):
