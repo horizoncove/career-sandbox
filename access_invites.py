@@ -874,6 +874,9 @@ _PUBLIC_EXACT = {
     "/survey",
     "/survey/",
     "/api/v1/survey",
+    # HR console: read-only credential lookup, no login needed.
+    "/hr",
+    "/hr/",
     "/api/stripe/webhook",
     "/api/v1/invite/challenge",
     "/api/v1/invite/match",

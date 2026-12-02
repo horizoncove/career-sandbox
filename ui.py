@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """Career Sandbox — 页面与样式（几何构成方向定稿版）。
 
 视觉正本为 B「Agent 现场」（2026-11-30 整稿）：近黑底 / 暖白字 / 朱红 / 青；无网格墙纸。字体经 /static/fonts 提供，不引用本机 /usr/share/fonts。
@@ -1358,6 +1358,7 @@ def new_landing_body(granted: bool = False) -> str:
       <a class="btn-accent" href="{href('/jobs')}"><span class="phrase">看看岗位需要什么</span></a>
       <a class="btn-accent" href="{href('/custom')}">面试官出卷</a>
       <a class="btn-accent" href="{href('/survey')}">招聘方调研 3 分钟</a>
+      <a class="btn-accent" href="{href('/hr')}">HR 查凭证</a>
       <a class="btn-accent" href="{href('/feedback')}">留言板</a>
     </p>
     <div class="metric-row">
@@ -1415,7 +1416,7 @@ def new_landing_body(granted: bool = False) -> str:
   </div>{builder_entry}
   <div class="landing-foot">
     <span>Career Sandbox · 规则、考场与裁判</span>
-    <span><a href="{href('/jobs')}">岗位</a> · <a href="{href('/custom')}">自定义考卷</a> · <a href="{href('/survey')}">招聘方调研</a> · <a href="{href('/feedback')}">留言板</a> · <a href="{href('/employer')}">企业认领</a></span>
+    <span><a href="{href('/jobs')}">岗位</a> · <a href="{href('/custom')}">自定义考卷</a> · <a href="{href('/survey')}">招聘方调研</a> · <a href="{href('/hr')}">HR 入口</a> · <a href="{href('/feedback')}">留言板</a> · <a href="{href('/employer')}">企业认领</a></span>
   </div>
 </div>
 """
@@ -6399,6 +6400,101 @@ $('#gen').onclick=async()=>{
 
 
 # ---------------------------------------------------------------- verify
+def hr_body() -> str:
+    """HR 入口：贴一个凭证链接/编号，直接看结果，并拿到可嵌入 ATS 的代码。"""
+    return """
+<div class="page-custom">
+  <p class="kicker">HR 入口 · 只读</p>
+  <h1 class="serif">查一张验真凭证</h1>
+  <p class="lead">把候选人发来的凭证链接或编号贴进来，直接看结果。凭证公开只读，不包含联系方式；不需要注册。</p>
+  <div class="cx-row">
+    <label for="hr-id">凭证链接或编号</label>
+    <input id="hr-id" maxlength="200" autocomplete="off"
+           placeholder="https://zhidaoflow.cn/career/verify/rep_xxx 或 rep_xxx">
+  </div>
+  <div class="flow-actions">
+    <button class="big" type="button" id="hr-go">查凭证</button>
+  </div>
+  <p class="flow-status" id="hr-status"></p>
+  <div id="hr-result" hidden>
+    <div id="hr-meta" class="note" style="margin:14px 0 6px"></div>
+    <iframe id="hr-frame" title="验真凭证" width="100%" height="340"
+            style="border:0;max-width:600px;display:block;background:transparent"></iframe>
+    <div class="flow-actions" style="margin-top:12px">
+      <button class="light" type="button" id="hr-copy">复制嵌入代码</button>
+      <a class="light" id="hr-open" target="_blank" rel="noopener">打开公开页</a>
+    </div>
+  </div>
+  <h3 style="margin-top:34px">怎么接进你的招聘系统</h3>
+  <ol class="note" style="line-height:1.9">
+    <li>先用上面的输入框查一次，确认能看到卡片。</li>
+    <li>点「复制嵌入代码」，粘进 ATS 的候选人详情页或工作台 H5。</li>
+    <li>需要批量或自动同步，走 JSON 接口：GET /career/api/v1/verify/&lt;id&gt;。</li>
+  </ol>
+</div>
+"""
+
+
+HR_JS = r"""
+(function(){
+  const inp=$('#hr-id'), go=$('#hr-go'), status=$('#hr-status'),
+        box=$('#hr-result'), meta=$('#hr-meta'), frame=$('#hr-frame'),
+        copyBtn=$('#hr-copy'), openA=$('#hr-open');
+  if(!inp||!go)return;
+  let current='';
+  function setStatus(t,ok){
+    if(!status)return;
+    status.className='flow-status'+(ok?' ok':(ok===false?' err':''));
+    status.textContent=t||'';
+  }
+  function parseId(raw){
+    const s=String(raw||'').trim();
+    if(!s)return '';
+    const m=s.match(/(?:verify|embed\/verify)\/([A-Za-z0-9_\-]+)/);
+    if(m)return m[1];
+    if(/^[A-Za-z0-9_\-]{4,64}$/.test(s))return s;
+    return '';
+  }
+  async function lookup(){
+    const id=parseId(inp.value);
+    if(!id){setStatus('看不出凭证编号，贴完整链接或编号',false);return;}
+    setStatus('查询中…');
+    go.disabled=true;
+    try{
+      const r=await fetch(CS_BASE+'/api/v1/verify/'+encodeURIComponent(id));
+      const j=await r.json().catch(function(){return {};});
+      if(!r.ok||!j.ok){
+        box.hidden=true;
+        setStatus(r.status===404?'没有这张凭证，编号或链接可能不对':'查询失败',false);
+        return;
+      }
+      const c=j.credential||{};
+      current=id;
+      frame.src=CS_BASE+'/embed/verify/'+encodeURIComponent(id);
+      openA.href=CS_BASE+'/verify/'+encodeURIComponent(id);
+      meta.textContent=[c.role||'—',c.issuer||'',('等级 '+(c.grade||'—')),('签发 '+(c.issued_at||'')).trim()].filter(Boolean).join(' · ');
+      box.hidden=false;
+      setStatus('查到了',true);
+    }catch(e){
+      setStatus('网络错误，稍后再试',false);
+    }
+    go.disabled=false;
+  }
+  go.addEventListener('click',lookup);
+  inp.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();lookup();}});
+  if(copyBtn)copyBtn.addEventListener('click',function(){
+    if(!current){setStatus('先查一张凭证',false);return;}
+    const origin=(window.CS_ORIGIN||location.origin||'').replace(/\/$/,'');
+    const code='<iframe src="'+origin+CS_BASE+'/embed/verify/'+current+'" '
+      +'width="100%" height="340" style="border:0;max-width:600px" '
+      +'title="验真凭证"></iframe>';
+    if(typeof copyText==='function')copyText(code,'嵌入代码已复制');
+    else setStatus('浏览器不支持自动复制，请手动复制: '+code,false);
+  });
+})();
+"""
+
+
 def verify_embed_body(r: dict) -> str:
     """Compact credential card for ATS / HR-tool iframes. No site chrome.
 

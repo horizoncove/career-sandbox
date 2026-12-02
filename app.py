@@ -1899,6 +1899,9 @@ class Handler(BaseHTTPRequestHandler):
             if p in ("/survey", "/survey/"):
                 return self._html(ui.page("招聘方需求调研 — Career Sandbox", ui.survey_body(),
                                           extra_js=ui.SURVEY_JS, title_key="title_survey"))
+            if p in ("/hr", "/hr/"):
+                return self._html(ui.page("HR 入口 — Career Sandbox", ui.hr_body(),
+                                          extra_js=ui.HR_JS))
             if p.startswith("/verify/"):
                 rid = p.split("/")[-1][:64]
                 with db() as c:
