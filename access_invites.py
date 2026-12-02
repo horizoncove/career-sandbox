@@ -879,6 +879,7 @@ _PUBLIC_EXACT = {
     # 免注册参加：匿名身份在 cookie 里，不是账号。
     "/api/v1/anon/start",
     "/api/v1/anon/agent-key",
+    "/api/v1/anon/agent-key/rotate",
     "/api/v1/profile/publish",
     "/publish",
     "/publish/",

@@ -1783,6 +1783,16 @@ class Handler(BaseHTTPRequestHandler):
                                             str(body.get("agent_id") or ""))
         return self._json(created)
 
+    def _api_agent_key_rotate(self):
+        """持旧钥换新钥：身份不变，旧钥立即失效。丢了旧钥无法找回，这是设计。"""
+        if not rate_ok(self._ip(), 6, 600):
+            return self._json({"error": "too many rotations, wait a moment"}, 429)
+        with db() as c:
+            out = agent_identity.rotate(c, agent_identity.bearer_of(self))
+        if not out:
+            return self._json({"error": "agent key required"}, 401)
+        return self._json(out)
+
     def _api_profile_publish(self):
         body = self._body()
         body = body if isinstance(body, dict) else {}
@@ -2253,13 +2263,15 @@ class Handler(BaseHTTPRequestHandler):
             if self._deny_uninvited(p):
                 return
             if p in ("/api/v1/anon/start", "/api/v1/anon/agent-key",
-                     "/api/v1/profile/publish"):
+                     "/api/v1/anon/agent-key/rotate", "/api/v1/profile/publish"):
                 # 免注册通道：必须在 exam_protocol 等模块之前处理，
                 # 否则未知端点会被考试协议当成 ANSWER_INVALID 吃掉。
                 if p == "/api/v1/anon/start":
                     return self._api_anon_start()
                 if p == "/api/v1/anon/agent-key":
                     return self._api_agent_key()
+                if p == "/api/v1/anon/agent-key/rotate":
+                    return self._api_agent_key_rotate()
                 return self._api_profile_publish()
             if custom_exams.handle_http(self):
                 return

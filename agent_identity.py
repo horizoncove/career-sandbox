@@ -86,6 +86,21 @@ def resolve(c: sqlite3.Connection, bearer: str):
     return row
 
 
+def rotate(c: sqlite3.Connection, bearer: str) -> dict | None:
+    """换钥不换身份：持旧钥换一把新的，旧钥立即失效。
+
+    这是唯一不破坏「唯一绑定」的补救动作。丢了旧钥就没有任何找回手段——
+    那是设计的一部分：已发布的档案从此只读，谁都改不了（包括平台）。
+    """
+    row = resolve(c, bearer)
+    if not row:
+        return None
+    new_key = secrets.token_urlsafe(32)
+    c.execute("UPDATE agent_identities SET key_hash=?, last_used=? WHERE agent_id=?",
+              (key_hash(new_key), _ts(), row["agent_id"]))
+    return {"ok": True, "agent_id": row["agent_id"], "agent_key": new_key, "rotated": True}
+
+
 def bearer_of(handler) -> str:
     raw = handler.headers.get("Authorization") or ""
     if raw.lower().startswith("bearer "):

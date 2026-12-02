@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """Agent-bound identity: key in the agent, hash on the server, one identity per agent."""
 from __future__ import annotations
 
@@ -104,6 +104,30 @@ class AgentIdentityTest(unittest.TestCase):
                                   {"agent_id": "Big Dog!! 2026"})
         self.assertEqual(status, 200)
         self.assertRegex(body["agent_id"], r"^[a-z0-9][a-z0-9-]+$")
+
+
+    def test_rotate_keeps_identity_and_kills_old_key(self):
+        _s, minted = self._call("POST", "/api/v1/anon/agent-key", {"agent_id": "agent-five"})
+        old_key = minted["agent_key"]
+        status, body = self._call("POST", "/api/v1/anon/agent-key/rotate", {},
+                                  bearer=old_key)
+        self.assertEqual(status, 200, body)
+        self.assertEqual(body["agent_id"], "agent-five")
+        new_key = body["agent_key"]
+        self.assertNotEqual(new_key, old_key)
+
+        status, _b = self._call("POST", "/api/v1/anon/agent-key/rotate", {}, bearer=old_key)
+        self.assertEqual(status, 401)
+        status, published = self._call("POST", "/api/v1/profile/publish",
+                                       {"headline": "换钥后仍是我"}, bearer=new_key)
+        self.assertEqual(status, 200, published)
+        self.assertEqual(published["handle"], "agent-five")
+
+    def test_rotate_requires_a_valid_key(self):
+        status, _b = self._call("POST", "/api/v1/anon/agent-key/rotate", {})
+        self.assertEqual(status, 401)
+        status, _b = self._call("POST", "/api/v1/anon/agent-key/rotate", {}, bearer="bogus")
+        self.assertEqual(status, 401)
 
 
 if __name__ == "__main__":
