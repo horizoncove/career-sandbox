@@ -874,6 +874,12 @@ _PUBLIC_EXACT = {
     "/survey",
     "/survey/",
     "/api/v1/survey",
+    # Open signup: candidates must be able to create an account without an
+    # invite, otherwise the public profile/board flow is unreachable.
+    "/api/auth/register",
+    "/api/auth/login",
+    "/api/auth/request-code",
+    "/api/auth/verify-code",
     # HR console: read-only credential lookup, no login needed.
     "/hr",
     "/hr/",

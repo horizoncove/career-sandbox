@@ -2279,6 +2279,9 @@ class Handler(BaseHTTPRequestHandler):
 
                 # ---- auth ----
                 if p == "/api/auth/register":
+                    # Public signup needs a lid, otherwise one IP can mint accounts.
+                    if not rate_ok(self._ip(), 8, 600):
+                        return self._json({"error": "too many signups, wait a moment"}, 429)
                     email = normalize_email(b.get("email"))
                     pw = b.get("password") or ""
                     if not is_personal_email(email) or len(pw) < 8:
