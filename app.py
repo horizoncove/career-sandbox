@@ -37,6 +37,7 @@ import exam_protocol
 import feedback
 import i18n
 import jobs_samples
+import portfolio
 import seeker_flow
 import survey
 import ui
@@ -265,6 +266,7 @@ CREATE INDEX IF NOT EXISTS idx_agent_tokens_run ON agent_tokens(run_id);
         custom_exams.init_schema(c)
         feedback.init_schema(c)
         survey.init_schema(c)
+        portfolio.init_schema(c)
         # Startup cleanup: used or expired agent links must not survive a restart.
         access_invites.purge_links(c)
         custom_exams.purge_expired(c)
@@ -1834,6 +1836,19 @@ class Handler(BaseHTTPRequestHandler):
                         return self._json({"ok": False, "error": "not_found"}, 404, cors="agent")
                     return self._json({"ok": True, "credential": public_credential(info)},
                                       200, cors="agent")
+                if p == "/api/v1/profile/publish":
+                    body = self._body()
+                    body = body if isinstance(body, dict) else {}
+                    with db() as c:
+                        me = self._me(c)
+                        if not me:
+                            return self._json({"error": "login required"}, 403)
+                        res = portfolio.publish(
+                            c, me["id"], body.get("headline") or "",
+                            body.get("slug") or "",
+                            body.get("role") or portfolio.DEFAULT_ROLE)
+                    res["url"] = (BASE or "") + res["url"]
+                    return self._json(res)
                 if custom_exams.handle_http(self):
                     return
                 if feedback.handle_http(self):
@@ -1902,6 +1917,28 @@ class Handler(BaseHTTPRequestHandler):
             if p in ("/hr", "/hr/"):
                 return self._html(ui.page("HR 入口 — Career Sandbox", ui.hr_body(),
                                           extra_js=ui.HR_JS))
+            if p in ("/board", "/board/"):
+                qs = parse_qs(urlparse(self.path).query)
+                role = ((qs.get("role") or [""])[0] or "")[:32]
+                with db() as c:
+                    rows = portfolio.board(c, role=role, limit=50)
+                return self._html(ui.page("排行榜 — Career Sandbox", ui.board_body(rows, role)))
+            if p in ("/publish", "/publish/"):
+                with db() as c:
+                    me = self._me(c)
+                if not me:
+                    return self._redirect((BASE or "") + "/")
+                return self._html(ui.page("发布公开档案 — Career Sandbox", ui.publish_body(),
+                                          extra_js=ui.PUBLISH_JS, logged_in=True,
+                                          name=me["name"] or "Agent"))
+            if p.startswith("/p/"):
+                handle = p[len("/p/"):].strip("/")[:32]
+                with db() as c:
+                    profile = portfolio.get_public(c, handle)
+                if not profile:
+                    return self._html(ui.notice_page("Not found", "No such profile"), 404)
+                title = (profile.get("headline") or profile.get("handle") or "Profile") + " — Career Sandbox"
+                return self._html(ui.page(title, ui.portfolio_body(profile)))
             if p.startswith("/verify/"):
                 rid = p.split("/")[-1][:64]
                 with db() as c:

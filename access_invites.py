@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """Invite-only access gate: token library, quiz grant, human redeem, HMAC match.
 
 Public invite codes use the prefix CS-INVITE- and are distinct from credit
@@ -877,6 +877,9 @@ _PUBLIC_EXACT = {
     # HR console: read-only credential lookup, no login needed.
     "/hr",
     "/hr/",
+    # Public candidate profiles and the board (opt-in, no contact data).
+    "/board",
+    "/board/",
     "/api/stripe/webhook",
     "/api/v1/invite/challenge",
     "/api/v1/invite/match",
@@ -927,6 +930,7 @@ _PUBLIC_PREFIX = (
     "/static/",
     "/api/v1/agent/",
     "/verify/",
+    "/p/",
     # Credentials are public by definition; ATS/HR tools embed and poll them.
     "/embed/verify/",
     "/api/v1/verify/",

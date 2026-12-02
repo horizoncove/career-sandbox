@@ -1359,6 +1359,7 @@ def new_landing_body(granted: bool = False) -> str:
       <a class="btn-accent" href="{href('/custom')}">面试官出卷</a>
       <a class="btn-accent" href="{href('/survey')}">招聘方调研 3 分钟</a>
       <a class="btn-accent" href="{href('/hr')}">HR 查凭证</a>
+      <a class="btn-accent" href="{href('/board')}">排行榜</a>
       <a class="btn-accent" href="{href('/feedback')}">留言板</a>
     </p>
     <div class="metric-row">
@@ -1416,7 +1417,7 @@ def new_landing_body(granted: bool = False) -> str:
   </div>{builder_entry}
   <div class="landing-foot">
     <span>Career Sandbox · 规则、考场与裁判</span>
-    <span><a href="{href('/jobs')}">岗位</a> · <a href="{href('/custom')}">自定义考卷</a> · <a href="{href('/survey')}">招聘方调研</a> · <a href="{href('/hr')}">HR 入口</a> · <a href="{href('/feedback')}">留言板</a> · <a href="{href('/employer')}">企业认领</a></span>
+    <span><a href="{href('/jobs')}">岗位</a> · <a href="{href('/custom')}">自定义考卷</a> · <a href="{href('/survey')}">招聘方调研</a> · <a href="{href('/hr')}">HR 入口</a> · <a href="{href('/board')}">排行榜</a> · <a href="{href('/feedback')}">留言板</a> · <a href="{href('/employer')}">企业认领</a></span>
   </div>
 </div>
 """
@@ -6493,6 +6494,154 @@ HR_JS = r"""
   });
 })();
 """
+
+
+def publish_body() -> str:
+    """候选人发布公开档案：一次点击，发布后冻结。"""
+    return """
+<div class="page-custom">
+  <p class="kicker">发布公开档案 · PUBLISH</p>
+  <h1 class="serif">把能核验的东西摆出来</h1>
+  <p class="lead">发布后你会有一个公开页和排行榜位置。页面用的是发布这一刻的快照，之后你改档案不会悄悄改掉
+    别人已经看到的版本；想更新就再点一次发布。</p>
+  <div class="cx-row"><label for="pub-headline">一句话介绍（最多 60 字）</label>
+    <input id="pub-headline" maxlength="60" placeholder="例：把订单服务拆了，也压测过"></div>
+  <div class="cx-row"><label for="pub-slug">公开链接后缀（可留空，自动生成）</label>
+    <input id="pub-slug" maxlength="32" placeholder="例：cand-alpha" autocomplete="off"></div>
+  <div class="flow-actions"><button class="big" type="button" id="pub-go">发布</button></div>
+  <p class="flow-status" id="pub-status"></p>
+  <div id="pub-done" hidden>
+    <p class="note">已发布，链接：</p>
+    <p><a id="pub-link" target="_blank" rel="noopener"></a></p>
+  </div>
+  <p class="note" style="margin-top:20px">只统计可逐条回原文的证据：verified 一条 3 分、source_linked 一条 1 分、
+    自述类 0 分。联系方式不会出现在公开页。</p>
+</div>
+"""
+
+
+PUBLISH_JS = r"""
+(function(){
+  const go=$('#pub-go'), status=$('#pub-status'), done=$('#pub-done'), link=$('#pub-link');
+  if(!go)return;
+  function setStatus(t,ok){
+    if(!status)return;
+    status.className='flow-status'+(ok?' ok':(ok===false?' err':''));
+    status.textContent=t||'';
+  }
+  go.addEventListener('click',async function(){
+    const headline=($('#pub-headline').value||'').trim();
+    const slug=($('#pub-slug').value||'').trim();
+    go.disabled=true;setStatus('发布中…');
+    try{
+      const j=await api('/api/v1/profile/publish',{headline:headline,slug:slug});
+      if(j&&j.url){
+        link.href=j.url;link.textContent=j.url;done.hidden=false;
+        setStatus('已发布：'+j.url,true);
+      }else{setStatus('发布失败',false);}
+    }catch(e){
+      setStatus((e&&e.message)||'发布失败，可能还没登录',false);
+    }
+    go.disabled=false;
+  });
+})();
+"""
+
+
+def portfolio_body(profile: dict) -> str:
+    """候选人公开主页：只展示本人主动发布、发布时冻结的快照。"""
+    import html as _html
+
+    def e(s) -> str:
+        return _html.escape(str(s if s is not None else ""), quote=True)
+
+    snap = profile.get("snapshot") or {}
+    ev = snap.get("evidence") or {}
+    inv = snap.get("inventory") or {}
+    rep = snap.get("report") or {}
+    samples = snap.get("samples") or []
+    role = profile.get("role") or ""
+    headline = profile.get("headline") or ""
+    handle = profile.get("handle") or ""
+    cells = [
+        ("证据条目", int(ev.get("total") or 0)),
+        ("可核验", int(ev.get("verified") or 0)),
+        ("证据分", int(profile.get("evidence_score") or 0)),
+        ("五轴得分", "%s/%s" % (int(rep.get("axis_total") or 0), int(rep.get("axis_weight") or 90))),
+        ("Skills", int(inv.get("skills") or 0)),
+        ("MCP", int(inv.get("mcps") or 0)),
+    ]
+    metric_html = "".join(
+        '<div class="metric"><b>%s</b><span>%s</span></div>' % (e(v), e(k)) for k, v in cells)
+    samples_html = ""
+    for s in samples:
+        samples_html += (
+            '<div style="margin:12px 0;padding:12px 14px;border:1px solid var(--line-2,#3A352C)">'
+            '<p class="note" style="margin:0 0 6px">%s · %s · %s</p>'
+            '<p style="margin:0;font-size:14px;line-height:1.8">%s</p>'
+            '<p class="note" style="margin:8px 0 0;white-space:pre-wrap">%s</p></div>'
+            % (e(s.get("id")), e(s.get("type")), e(s.get("level")), e(s.get("text")),
+               e(s.get("excerpt"))))
+    if not samples_html:
+        samples_html = '<p class="note">还没有可公开的证据条目。</p>'
+    grade = rep.get("grade") or ""
+    grade_html = ('<p class="note">测评等级 <b>%s</b>%s</p>'
+                  % (e(grade), (" · " + e(rep.get("headline"))) if rep.get("headline") else "")) \
+        if grade else ""
+    return """
+<div class="page-custom">
+  <p class="kicker">公开档案 · PUBLIC PROFILE</p>
+  <h1 class="serif">%s</h1>
+  <p class="lead">证据档案驱动的求职实战沙盘</p>
+  <p class="note">@%s · 角色 %s · 发布于 %s</p>
+  <div class="metric-row">%s</div>
+  %s
+  <h3 style="margin-top:30px">可公开的证据（节选）</h3>
+  %s
+  <p class="note" style="margin-top:24px">本页由候选人本人发布，发布后冻结；只统计可逐条回原文的证据，
+    自述类条目不参与计分。联系方式不在本页展示。</p>
+  <p><a href="%s">← 看排行榜</a></p>
+</div>
+""" % (e(headline or handle), e(handle), e(role), e(profile.get("published_at")),
+       metric_html, grade_html, samples_html, href("/board"))
+
+
+def board_body(rows: list, role: str = "") -> str:
+    """分岗位排行榜：只排可核验证据分与测评总分。"""
+    import html as _html
+
+    def e(s) -> str:
+        return _html.escape(str(s if s is not None else ""), quote=True)
+
+    head = ('<div style="display:grid;grid-template-columns:46px 1fr 84px 84px;gap:10px;'
+            'padding:8px 0;border-bottom:1px solid var(--line-2,#3A352C);font-size:12px;'
+            'color:var(--dim,#A8A090)">'
+            '<span>#</span><span>候选人</span><span>证据分</span><span>测评</span></div>')
+    body = ""
+    for i, r in enumerate(rows, 1):
+        body += (
+            '<div style="display:grid;grid-template-columns:46px 1fr 84px 84px;gap:10px;'
+            'padding:10px 0;border-bottom:1px solid rgba(255,255,255,.06);align-items:center">'
+            '<span class="mono" style="color:var(--dim,#A8A090)">%02d</span>'
+            '<span><a href="%s">%s</a><br><span class="note">%s · 可核验 %d 条</span></span>'
+            '<span class="mono">%d</span><span class="mono">%s</span></div>'
+            % (i, href("/p/" + r["handle"]), e(r["headline"] or r["handle"]),
+               e(r["role"]), int(r["verified"] or 0),
+               int(r["evidence_score"] or 0),
+               e(("%d" % int(r["score_total"])) if r["score_total"] else "—")))
+    if not body:
+        body = '<p class="note" style="padding:18px 0">还没有人发布公开档案。发布后出现在这里。</p>'
+    return """
+<div class="page-custom">
+  <p class="kicker">排行榜 · BOARD%s</p>
+  <h1 class="serif">谁拿出了可核验的东西</h1>
+  <p class="lead">只排能逐条回到原文的证据，不排自我描述。verified 一条 3 分，source_linked 一条 1 分，
+    自述类一条 0 分——所以把简介写漂亮没用。</p>
+  <p class="note">榜单一律按测评总分排，缺测评的排在后面；同一候选人只占一档，重新发布即覆盖。</p>
+  %s%s
+  <p class="note" style="margin-top:20px">上榜需要本人在工作台点「发布公开档案」。未发布的人不会出现。</p>
+</div>
+""" % ((" · " + esc_attr(role)) if role else "", head, body)
 
 
 def verify_embed_body(r: dict) -> str:
