@@ -111,6 +111,64 @@ class AnonParticipateTest(unittest.TestCase):
         _s, page = self._call(op, "GET", "/p/" + body["handle"])
         self.assertNotIn("@anon.invalid", page)
 
+    def test_web_publish_echoes_agent_key_once(self):
+        op, _jar = self._client()
+        self._call(op, "POST", "/api/v1/anon/start", {})
+        status, body = self._call(op, "POST", "/api/v1/profile/publish",
+                                   {"headline": "网页发布换成 agent 身份"})
+        self.assertEqual(status, 200, body)
+        self.assertEqual(body.get("identity"), "agent-minted")
+        agent_id = body["agent_id"]
+        key = body["agent_key"]
+        self.assertTrue(agent_id and key)
+        with app.db() as c:
+            rows = c.execute("SELECT * FROM agent_identities").fetchall()
+            n_users = c.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["agent_id"], agent_id)
+        self.assertNotIn(key, rows[0]["key_hash"])  # 只存哈希
+        self.assertEqual(len(rows[0]["key_hash"]), 64)
+        self.assertEqual(n_users, 1)  # 复用同一个候选人行，不新开用户
+
+    def test_second_web_publish_does_not_echo_key_again(self):
+        op, _jar = self._client()
+        self._call(op, "POST", "/api/v1/anon/start", {})
+        _s, first = self._call(op, "POST", "/api/v1/profile/publish", {"headline": "第一版"})
+        status, second = self._call(op, "POST", "/api/v1/profile/publish",
+                                    {"headline": "第二版", "slug": first["handle"]})
+        self.assertEqual(status, 200, second)
+        self.assertEqual(second["agent_id"], first["agent_id"])
+        self.assertNotIn("agent_key", second)
+        with app.db() as c:
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM agent_identities").fetchone()[0], 1)
+
+    def test_echoed_key_publishes_from_another_machine(self):
+        op, _jar = self._client()
+        self._call(op, "POST", "/api/v1/anon/start", {})
+        _s, first = self._call(op, "POST", "/api/v1/profile/publish",
+                               {"headline": "换设备也能改", "slug": "web-then-agent"})
+        key = first["agent_key"]
+        other, _jar2 = self._client()  # 新 cookie jar，等于另一台机器
+        data = json.dumps({"headline": "另一台机器上改的"}).encode()
+        req = urllib.request.Request(self.origin + "/api/v1/profile/publish",
+                                     data=data, method="POST")
+        req.add_header("Content-Type", "application/json")
+        req.add_header("Authorization", "Bearer " + key)
+        with other.open(req, timeout=8) as r:
+            body = json.loads(r.read().decode())
+        self.assertEqual(body["handle"], "web-then-agent")
+        with app.db() as c:
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM agent_identities").fetchone()[0], 1)
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM public_profiles").fetchone()[0], 1)
+
+    def test_publish_page_has_identity_panel(self):
+        op, _jar = self._client()
+        status, body = self._call(op, "GET", "/publish")
+        self.assertEqual(status, 200)
+        self.assertIn('id="pub-identity"', body)
+        self.assertIn('id="pub-copy-key"', body)
+        self.assertIn('id="pub-agent-key"', body)
+
 
 if __name__ == "__main__":
     unittest.main()

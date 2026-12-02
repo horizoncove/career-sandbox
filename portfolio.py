@@ -138,7 +138,11 @@ def _slug(raw: str) -> str:
 def publish(c: sqlite3.Connection, user_id: int, headline: str = "", slug: str = "",
             role: str = DEFAULT_ROLE) -> dict:
     snap = build_snapshot(c, user_id)
-    base = _slug(slug) or _slug(snap.get("handle") or "") or ("u%d" % user_id)
+    # 已发布过的档案，重新发布时保持原链接不变：链接是给别人看的，不能悄悄换掉。
+    mine = c.execute("SELECT handle FROM public_profiles WHERE user_id=?",
+                     (user_id,)).fetchone()
+    base = (_slug(slug) or (mine["handle"] if mine else "")
+            or _slug(snap.get("handle") or "") or ("u%d" % user_id))
     if len(base) < 3:
         base = (base + "-" + secrets.token_hex(2))[:32]
     taken = c.execute("SELECT user_id FROM public_profiles WHERE handle=?", (base,)).fetchone()

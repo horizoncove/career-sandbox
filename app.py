@@ -1804,12 +1804,29 @@ class Handler(BaseHTTPRequestHandler):
                 me = self._me(c)
             if not me:
                 return self._json({"error": "call /api/v1/anon/start or send an agent key"}, 403)
-            default_slug = ident["agent_id"] if ident else ""
+            bound = None
+            if not ident:
+                # 网页发布：顺手把这个浏览器身份换成 agent 持有的密钥，密钥只在这一
+                # 次响应里回显一次。之后认的是密钥，不是 cookie。
+                bound = agent_identity.bind(c, me["id"],
+                                            str(body.get("label") or "")[:40],
+                                            str(body.get("agent_id") or ""))
+            agent_id = ident["agent_id"] if ident else (bound or {}).get("agent_id", "")
+            # 首发才用 agent_id 当后缀；已发布过的档案保持原链接，改档案不改域名。
+            has_profile = c.execute("SELECT 1 FROM public_profiles WHERE user_id=?",
+                                    (me["id"],)).fetchone()
             res = portfolio.publish(
                 c, me["id"], body.get("headline") or "",
-                body.get("slug") or default_slug,
+                body.get("slug") or ("" if has_profile else agent_id),
                 body.get("role") or portfolio.DEFAULT_ROLE)
         res["url"] = (BASE or "") + res["url"]
+        if agent_id:
+            res["agent_id"] = agent_id
+        if bound and bound.get("agent_key"):
+            res["agent_key"] = bound["agent_key"]
+            res["identity"] = "agent-minted"
+        elif bound:
+            res["identity"] = "agent-bound"
         return self._json(res)
 
     # ---------- verbs ----------

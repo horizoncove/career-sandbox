@@ -6514,7 +6514,20 @@ def publish_body() -> str:
     <p class="note">已发布，链接：</p>
     <p><a id="pub-link" target="_blank" rel="noopener"></a></p>
   </div>
-  <p class="note" style="margin-top:20px">不用注册：点「发布」会自动给你一个匿名身份（只存在这个浏览器里）。
+  <div class="code-block" id="pub-identity" hidden>
+    <p class="code-kicker">你的身份密钥 · 只显示这一次</p>
+    <p class="note" style="margin:0 0 10px">把这一段交给你的 agent 保存。以后更新档案、换钥都靠它。
+      别贴进聊天、别提交到仓库、别写进公开页。</p>
+    <p class="note" style="margin:0 0 6px">agent_id：<b id="pub-agent-id"></b></p>
+    <p class="code" id="pub-agent-key" style="font-size:13px;word-break:break-all"></p>
+    <div class="flow-actions" style="margin-top:10px">
+      <button class="line" type="button" id="pub-copy-key">复制密钥</button>
+      <button class="line" type="button" id="pub-dl-key">下载为 txt</button>
+    </div>
+    <p class="note" style="margin:12px 0 0">丢了这把钥，这份档案就只剩只读，谁都改不了（包括我们）。
+      要让 agent 定期换钥，调 <b>rotate</b> 接口，身份不变、旧钥立刻失效。</p>
+  </div>
+  <p class="note" style="margin-top:20px">不用注册：点「发布」会给你的 agent 发一个身份，密钥在这一页显示一次。
     只统计可逐条回原文的证据：verified 一条 3 分、source_linked 一条 1 分、
     自述类 0 分。联系方式不会出现在公开页。</p>
 </div>
@@ -6524,22 +6537,52 @@ def publish_body() -> str:
 PUBLISH_JS = r"""
 (function(){
   const go=$('#pub-go'), status=$('#pub-status'), done=$('#pub-done'), link=$('#pub-link');
+  const box=$('#pub-identity'), aid=$('#pub-agent-id'), keyEl=$('#pub-agent-key');
+  const copyBtn=$('#pub-copy-key'), dlBtn=$('#pub-dl-key');
   if(!go)return;
+  let agentId='', agentKey='';
   function setStatus(t,ok){
     if(!status)return;
     status.className='flow-status'+(ok?' ok':(ok===false?' err':''));
     status.textContent=t||'';
   }
+  // 密钥只在发布那一刻回显一次；已经绑过身份就不再显示旧钥。
+  function showIdentity(j){
+    agentId=(j&&j.agent_id)||''; agentKey=(j&&j.agent_key)||'';
+    if(!box||!agentId||!agentKey)return;
+    aid.textContent=agentId; keyEl.textContent=agentKey; box.hidden=false;
+  }
+  if(copyBtn)copyBtn.addEventListener('click',function(){
+    if(!agentKey){setStatus('密钥已不再显示，用你保存的那份',false);return;}
+    if(typeof copyText==='function')copyText(agentKey,'密钥已复制');
+    else setStatus('浏览器不支持自动复制，请手动选中上面的密钥',false);
+  });
+  if(dlBtn)dlBtn.addEventListener('click',function(){
+    if(!agentKey){setStatus('密钥已不再显示，用你保存的那份',false);return;}
+    const text='# Career Sandbox agent identity\n'
+      +'agent_id: '+agentId+'\n'
+      +'agent_key: '+agentKey+'\n'
+      +'minted_at: '+(new Date().toISOString())+'\n\n'
+      +'把这两行存进你自己的 agent 配置。别提交到仓库，别贴进聊天。\n'
+      +'丢了这把钥，档案转只读；要换钥调 POST /career/api/v1/anon/agent-key/rotate。\n';
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}));
+    a.download='career-agent-'+agentId+'.txt';
+    document.body.appendChild(a);a.click();
+    setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},1500);
+    setStatus('密钥文件已下载，存进你自己的 agent',true);
+  });
   go.addEventListener('click',async function(){
     const headline=($('#pub-headline').value||'').trim();
     const slug=($('#pub-slug').value||'').trim();
     go.disabled=true;setStatus('发布中…');
     try{
-      // 免注册：先拿一个匿名身份（存在本浏览器 cookie 里），再发布。
+      // 免注册：先拿一个浏览器身份，发布时服务器把它换成 agent 持有的密钥。
       try{await api('/api/v1/anon/start',{});}catch(e){}
       const j=await api('/api/v1/profile/publish',{headline:headline,slug:slug});
       if(j&&j.url){
         link.href=j.url;link.textContent=j.url;done.hidden=false;
+        showIdentity(j);
         setStatus('已发布：'+j.url,true);
       }else{setStatus('发布失败',false);}
     }catch(e){
