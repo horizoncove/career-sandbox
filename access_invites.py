@@ -876,8 +876,7 @@ _PUBLIC_EXACT = {
     "/api/v1/survey",
     # Open signup: candidates must be able to create an account without an
     # invite, otherwise the public profile/board flow is unreachable.
-    # 免注册参加：匿名身份在 cookie 里，不是账号。
-    "/api/v1/anon/start",
+    # 公开面：身份只认 agent 密钥（cookie 不再能发布，匿名身份通道已下线）。
     "/api/v1/anon/agent-key",
     "/api/v1/anon/agent-key/rotate",
     "/api/v1/profile/publish",

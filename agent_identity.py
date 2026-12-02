@@ -76,27 +76,6 @@ def create(c: sqlite3.Connection, label: str = "", agent_id: str = "") -> dict:
     return {"ok": True, "agent_id": aid, "agent_key": key, "user_id": uid}
 
 
-def bind(c: sqlite3.Connection, user_id: int, label: str = "",
-         agent_id: str = "") -> dict:
-    """把已有候选人行绑到 agent 身份上（网页发布时用）。
-
-    网页首发用的是 cookie 身份；发布那一刻换成由 agent 持有的密钥，身份就不再
-    依赖浏览器。密钥只在这一次响应里出现，服务器只存哈希。同一行已经绑过就
-    原样返回 agent_id，不再发第二把钥。
-    """
-    row = c.execute("SELECT * FROM agent_identities WHERE user_id=?",
-                    (int(user_id),)).fetchone()
-    if row:
-        return {"ok": True, "agent_id": row["agent_id"], "reused": True,
-                "user_id": int(user_id)}
-    aid = _new_agent_id(c, agent_id)
-    key = secrets.token_urlsafe(32)
-    c.execute("INSERT INTO agent_identities(agent_id,key_hash,user_id,label,created_at,last_used) "
-              "VALUES(?,?,?,?,?,?)", (aid, key_hash(key), int(user_id), label[:40], _ts(), _ts()))
-    return {"ok": True, "agent_id": aid, "agent_key": key, "user_id": int(user_id),
-            "reused": False}
-
-
 def resolve(c: sqlite3.Connection, bearer: str):
     """Return the identity row for a bearer key, or None. Touches last_used."""
     token = (bearer or "").strip()

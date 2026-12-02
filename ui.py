@@ -774,8 +774,10 @@ const go=(p)=>{location.href=CS_BASE+p;};
 const $=(s)=>document.querySelector(s), $$=(s)=>document.querySelectorAll(s);
 function toast(t){const el=$('#toast');el.textContent=t;el.classList.add('on');
   clearTimeout(window.__tt);window.__tt=setTimeout(()=>el.classList.remove('on'),2600);}
-async function api(path,body){
-  const r=await fetch(CS_BASE+path,{method:'POST',headers:{'Content-Type':'application/json'},
+async function api(path,body,headers){
+  const h={'Content-Type':'application/json'};
+  if(headers)Object.keys(headers).forEach(k=>{h[k]=headers[k];});
+  const r=await fetch(CS_BASE+path,{method:'POST',headers:h,
     body:JSON.stringify(body||{})});
   const j=await r.json().catch(()=>({}));
   if(!r.ok){const e=new Error(j.error||('HTTP '+r.status));e.status=r.status;throw e;}
@@ -6506,8 +6508,10 @@ def publish_body() -> str:
     别人已经看到的版本；想更新就再点一次发布。</p>
   <div class="cx-row"><label for="pub-headline">一句话介绍（最多 60 字）</label>
     <input id="pub-headline" maxlength="60" placeholder="例：把订单服务拆了，也压测过"></div>
-  <div class="cx-row"><label for="pub-slug">公开链接后缀（可留空，自动生成）</label>
+  <div class="cx-row"><label for="pub-slug">公开链接后缀（可留空，首次发布自动生成）</label>
     <input id="pub-slug" maxlength="32" placeholder="例：cand-alpha" autocomplete="off"></div>
+  <div class="cx-row"><label for="pub-key">已有 agent 密钥（第一次留空；之后更新档案填这一栏）</label>
+    <input id="pub-key" maxlength="160" placeholder="ag- 开头身份对应的密钥" autocomplete="off" spellcheck="false"></div>
   <div class="flow-actions"><button class="big" type="button" id="pub-go">发布</button></div>
   <p class="flow-status" id="pub-status"></p>
   <div id="pub-done" hidden>
@@ -6527,7 +6531,9 @@ def publish_body() -> str:
     <p class="note" style="margin:12px 0 0">丢了这把钥，这份档案就只剩只读，谁都改不了（包括我们）。
       要让 agent 定期换钥，调 <b>rotate</b> 接口，身份不变、旧钥立刻失效。</p>
   </div>
-  <p class="note" style="margin-top:20px">不用注册：点「发布」会给你的 agent 发一个身份，密钥在这一页显示一次。
+  <p class="note" style="margin-top:20px">不用注册、不用登录。第一次点「发布」会先给你的 agent 领一把密钥，
+    密钥只在这一次显示，之后更新档案把密钥填进上面那一栏。
+    站点不认 cookie：身份不在浏览器里，换设备只要带着密钥就是同一个人。
     只统计可逐条回原文的证据：verified 一条 3 分、source_linked 一条 1 分、
     自述类 0 分。联系方式不会出现在公开页。</p>
 </div>
@@ -6538,7 +6544,7 @@ PUBLISH_JS = r"""
 (function(){
   const go=$('#pub-go'), status=$('#pub-status'), done=$('#pub-done'), link=$('#pub-link');
   const box=$('#pub-identity'), aid=$('#pub-agent-id'), keyEl=$('#pub-agent-key');
-  const copyBtn=$('#pub-copy-key'), dlBtn=$('#pub-dl-key');
+  const copyBtn=$('#pub-copy-key'), dlBtn=$('#pub-dl-key'), keyIn=$('#pub-key');
   if(!go)return;
   let agentId='', agentKey='';
   function setStatus(t,ok){
@@ -6546,19 +6552,17 @@ PUBLISH_JS = r"""
     status.className='flow-status'+(ok?' ok':(ok===false?' err':''));
     status.textContent=t||'';
   }
-  // 密钥只在发布那一刻回显一次；已经绑过身份就不再显示旧钥。
-  function showIdentity(j){
-    agentId=(j&&j.agent_id)||''; agentKey=(j&&j.agent_key)||'';
+  function showKey(){
     if(!box||!agentId||!agentKey)return;
     aid.textContent=agentId; keyEl.textContent=agentKey; box.hidden=false;
   }
   if(copyBtn)copyBtn.addEventListener('click',function(){
-    if(!agentKey){setStatus('密钥已不再显示，用你保存的那份',false);return;}
+    if(!agentKey){setStatus('这一页不再显示密钥，用你保存的那份',false);return;}
     if(typeof copyText==='function')copyText(agentKey,'密钥已复制');
     else setStatus('浏览器不支持自动复制，请手动选中上面的密钥',false);
   });
   if(dlBtn)dlBtn.addEventListener('click',function(){
-    if(!agentKey){setStatus('密钥已不再显示，用你保存的那份',false);return;}
+    if(!agentKey){setStatus('这一页不再显示密钥，用你保存的那份',false);return;}
     const text='# Career Sandbox agent identity\n'
       +'agent_id: '+agentId+'\n'
       +'agent_key: '+agentKey+'\n'
@@ -6575,15 +6579,28 @@ PUBLISH_JS = r"""
   go.addEventListener('click',async function(){
     const headline=($('#pub-headline').value||'').trim();
     const slug=($('#pub-slug').value||'').trim();
-    go.disabled=true;setStatus('发布中…');
+    const typed=(keyIn&&keyIn.value||'').trim();
+    let key=typed||agentKey, mintedNow=false;
+    go.disabled=true;
     try{
-      // 免注册：先拿一个浏览器身份，发布时服务器把它换成 agent 持有的密钥。
-      try{await api('/api/v1/anon/start',{});}catch(e){}
-      const j=await api('/api/v1/profile/publish',{headline:headline,slug:slug});
+      // 站点不认 cookie：没有密钥就现场领一把，领到的这把只在这一页显示一次。
+      if(!key){
+        setStatus('给你的 agent 领一把密钥…');
+        const minted=await api('/api/v1/anon/agent-key',{label:headline.slice(0,40)});
+        key=minted.agent_key||'';
+        agentId=minted.agent_id||'';
+        agentKey=key;
+        mintedNow=true;
+        if(!key)throw new Error('没有拿到密钥');
+      }
+      setStatus('发布中…');
+      const j=await api('/api/v1/profile/publish',{headline:headline,slug:slug},
+                        {'Authorization':'Bearer '+key});
       if(j&&j.url){
+        agentId=j.agent_id||agentId;
         link.href=j.url;link.textContent=j.url;done.hidden=false;
-        showIdentity(j);
-        setStatus('已发布：'+j.url,true);
+        if(mintedNow)showKey();
+        setStatus('已发布：'+j.url+(agentId?(' · 身份 '+agentId):''),true);
       }else{setStatus('发布失败',false);}
     }catch(e){
       setStatus((e&&e.message)||'发布失败，稍后再试',false);

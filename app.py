@@ -1750,24 +1750,6 @@ class Handler(BaseHTTPRequestHandler):
         self._html(ui.page("Invite-only test — Career Sandbox", ui.invite_gate_body(),
                            extra_js=ui.INVITE_JS, title_key="title_invite", invite_gate=True))
 
-    def _api_anon_start(self):
-        """免注册参加：发一个只存在 cookie 里的匿名身份（没有邮箱、没有密码）。"""
-        if not rate_ok(self._ip(), 6, 600):
-            return self._json({"error": "too many starts, wait a moment"}, 429)
-        with db() as c:
-            me = self._me(c)
-            if me and not (me["is_preview"] if "is_preview" in me.keys() else 0):
-                return self._json({"ok": True, "handle": "u%d" % me["id"], "reused": True})
-            anon_email = "anon-%s@anon.invalid" % secrets.token_hex(6)
-            cur = c.execute(
-                "INSERT INTO users(email,pw,name,credits,plan,created_at) VALUES(?,?,?,?,?,?)",
-                (anon_email, hash_pw(secrets.token_hex(16)), "", 20, "FREE", now()))
-            uid = int(cur.lastrowid)
-            c.execute("INSERT OR IGNORE INTO profiles(user_id,updated_at) VALUES(?,?)",
-                      (uid, now()))
-            cookie = self._set_session(c, uid)
-        return self._json({"ok": True, "handle": "u%d" % uid, "reused": False}, cookie=cookie)
-
     def _api_agent_key(self):
         """给 agent 发一个唯一身份：密钥只回显一次，服务器只存哈希。"""
         if not rate_ok(self._ip(), 6, 600):
@@ -1797,21 +1779,17 @@ class Handler(BaseHTTPRequestHandler):
         body = self._body()
         body = body if isinstance(body, dict) else {}
         with db() as c:
+            # 发布只认 agent 密钥：身份不属于浏览器，cookie 一律不作数。
             ident = agent_identity.resolve(c, agent_identity.bearer_of(self))
-            if ident:
-                me = c.execute("SELECT * FROM users WHERE id=?", (ident["user_id"],)).fetchone()
-            else:
-                me = self._me(c)
-            if not me:
-                return self._json({"error": "call /api/v1/anon/start or send an agent key"}, 403)
-            bound = None
             if not ident:
-                # 网页发布：顺手把这个浏览器身份换成 agent 持有的密钥，密钥只在这一
-                # 次响应里回显一次。之后认的是密钥，不是 cookie。
-                bound = agent_identity.bind(c, me["id"],
-                                            str(body.get("label") or "")[:40],
-                                            str(body.get("agent_id") or ""))
-            agent_id = ident["agent_id"] if ident else (bound or {}).get("agent_id", "")
+                return self._json({
+                    "error": "agent key required: mint one at /api/v1/anon/agent-key",
+                    "how": "先取一把 agent 密钥，再用 Authorization: Bearer <key> 发布",
+                }, 403)
+            me = c.execute("SELECT * FROM users WHERE id=?", (ident["user_id"],)).fetchone()
+            if not me:
+                return self._json({"error": "agent identity has no candidate row"}, 403)
+            agent_id = ident["agent_id"]
             # 首发才用 agent_id 当后缀；已发布过的档案保持原链接，改档案不改域名。
             has_profile = c.execute("SELECT 1 FROM public_profiles WHERE user_id=?",
                                     (me["id"],)).fetchone()
@@ -1820,13 +1798,7 @@ class Handler(BaseHTTPRequestHandler):
                 body.get("slug") or ("" if has_profile else agent_id),
                 body.get("role") or portfolio.DEFAULT_ROLE)
         res["url"] = (BASE or "") + res["url"]
-        if agent_id:
-            res["agent_id"] = agent_id
-        if bound and bound.get("agent_key"):
-            res["agent_key"] = bound["agent_key"]
-            res["identity"] = "agent-minted"
-        elif bound:
-            res["identity"] = "agent-bound"
+        res["agent_id"] = agent_id
         return self._json(res)
 
     # ---------- verbs ----------
@@ -2279,12 +2251,10 @@ class Handler(BaseHTTPRequestHandler):
                 self._body()
             if self._deny_uninvited(p):
                 return
-            if p in ("/api/v1/anon/start", "/api/v1/anon/agent-key",
+            if p in ("/api/v1/anon/agent-key",
                      "/api/v1/anon/agent-key/rotate", "/api/v1/profile/publish"):
-                # 免注册通道：必须在 exam_protocol 等模块之前处理，
+                # agent 身份通道：必须在 exam_protocol 等模块之前处理，
                 # 否则未知端点会被考试协议当成 ANSWER_INVALID 吃掉。
-                if p == "/api/v1/anon/start":
-                    return self._api_anon_start()
                 if p == "/api/v1/anon/agent-key":
                     return self._api_agent_key()
                 if p == "/api/v1/anon/agent-key/rotate":
