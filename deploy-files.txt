@@ -13,6 +13,7 @@ i18n.py
 job_intake_validator.py
 jobs_samples.py
 portfolio.py
+practice.py
 seeker_archive.py
 seeker_flow.py
 setup_codes.py

@@ -41,6 +41,7 @@ import feedback
 import i18n
 import jobs_samples
 import portfolio
+import practice
 import seeker_flow
 import survey
 import ui
@@ -304,6 +305,7 @@ CREATE INDEX IF NOT EXISTS idx_agent_tokens_run ON agent_tokens(run_id);
         feedback.init_schema(c)
         survey.init_schema(c)
         portfolio.init_schema(c)
+        practice.init_schema(c)
         agent_identity.init_schema(c)
         # Startup cleanup: used or expired agent links must not survive a restart.
         access_invites.purge_links(c)
@@ -1964,6 +1966,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         p = self._path()
         try:
+            if practice.handle_http(self):
+                return
             if access_invites.handle_http(self):
                 return
             if p == "/api/v1" or p.startswith("/api/v1/"):
@@ -2045,12 +2049,16 @@ class Handler(BaseHTTPRequestHandler):
             if p in ("/hr", "/hr/"):
                 return self._html(ui.page("HR 入口 — Career Sandbox", ui.hr_body(),
                                           extra_js=ui.HR_JS))
+            if p == "/practice":
+                return self._html(ui.page("Agent practice — Career Sandbox", ui.practice_body(),
+                                          extra_js=ui.PRACTICE_JS, title_key="practice_title"))
             if p in ("/board", "/board/"):
                 qs = parse_qs(urlparse(self.path).query)
                 role = ((qs.get("role") or [""])[0] or "")[:32]
+                version = ((qs.get("version") or [""])[0] or "")[:64]
                 with db() as c:
-                    rows = portfolio.board(c, role=role, limit=50)
-                return self._html(ui.page("排行榜 — Career Sandbox", ui.board_body(rows, role)))
+                    rows = portfolio.board(c, role=role, limit=50, version=version)
+                return self._html(ui.page("排行榜 — Career Sandbox", ui.board_body(rows, role, version)))
             if p in ("/publish", "/publish/"):
                 # 免注册：页面对任何人开放，点发布时再领匿名身份。
                 return self._html(ui.page("发布公开档案 — Career Sandbox", ui.publish_body(),
@@ -2332,6 +2340,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         p = self._path()
+        if practice.handle_http(self):
+            return
         if access_invites.handle_http(self):
             return
         if p == "/api/v1" or p.startswith("/api/v1/"):

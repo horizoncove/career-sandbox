@@ -2157,6 +2157,7 @@ def comprehensive_report(c, uid, me, lang, handler) -> dict:
     try:
         cand = str((obj or {}).get("candidate_handle") or (me or {}).get("name") or "Candidate")[:64]
         pub_snap = {
+            "rubric_version": "evidence-axes-v1",
             "report_id": rep_id,
             "generated_at": gen_at,
             "candidate_handle": cand,

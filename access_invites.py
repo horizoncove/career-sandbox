@@ -865,6 +865,7 @@ def agent_snippet(base: str | None = None, wait_id: str = "") -> str:
 
 # Paths that do not need an invite grant.
 _PUBLIC_EXACT = {
+    "/practice",
     "/healthz",
     "/invite",
     "/invite/",

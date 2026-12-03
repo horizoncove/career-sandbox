@@ -2154,6 +2154,8 @@ def jobs_index_body() -> str:
 
 
 def job_detail_body(job: dict) -> str:
+    practice_link = ('<p><a href="%s" data-i18n="practice_title">%s</a></p>' %
+                     (href('/practice'), i18n.text('zh', 'practice_title'))) if job.get('id') == 'se-agent' else ''
     req_rows = []
     for r in job.get("evidence_requirements") or []:
         req_rows.append(
@@ -2201,6 +2203,7 @@ def job_detail_body(job: dict) -> str:
       </table>
     </div>
   </div>
+{practice_link}
 </div>
 """
 
@@ -6445,6 +6448,17 @@ def hr_body() -> str:
   </div>
   <p class="flow-status" id="hr-status"></p>
   <div id="hr-result" hidden>
+    <h3 data-i18n="review_title">招聘方试点复核</h3>
+    <p class="note" data-i18n="review_scope">查到凭证后，记录审核时间、追问数量和帮助程度。导出 JSON 作为本次试点记录。反馈保存在本页内存中，刷新会清空。</p>
+    <div class="cx-row"><label for="review-questions" data-i18n="review_questions">有效追问数（本人记录）</label>
+    <input id="review-questions" type="number" min="0" max="100" step="1" value="0" required>
+    </div><div class="cx-row"><label for="review-useful" data-i18n="review_useful">报告对判断的帮助</label>
+    <select id="review-useful">
+      <option value="unknown" data-i18n="pilot_review_unknown">尚未判断</option>
+      <option value="helpful" data-i18n="review_yes">有帮助</option>
+      <option value="limited" data-i18n="review_no">帮助有限</option>
+    </select></div>
+    <div class="flow-actions"><button class="line" type="button" id="review-export" data-i18n="review_export">导出本次复核记录</button></div>
     <div id="hr-meta" class="note" style="margin:14px 0 6px"></div>
     <iframe id="hr-frame" title="验真凭证" width="100%" height="340"
             style="border:0;max-width:600px;display:block;background:transparent"></iframe>
@@ -6469,7 +6483,7 @@ HR_JS = r"""
         box=$('#hr-result'), meta=$('#hr-meta'), frame=$('#hr-frame'),
         copyBtn=$('#hr-copy'), openA=$('#hr-open');
   if(!inp||!go)return;
-  let current='';
+  let current='', reviewStarted=0, reviewedCredential=null;
   function setStatus(t,ok){
     if(!status)return;
     status.className='flow-status'+(ok?' ok':(ok===false?' err':''));
@@ -6484,6 +6498,10 @@ HR_JS = r"""
     return '';
   }
   async function lookup(){
+    if(go.disabled)return;
+    current='';
+    reviewedCredential=null;
+    box.hidden=true;
     const id=parseId(inp.value);
     if(!id){setStatus('看不出凭证编号，贴完整链接或编号',false);return;}
     setStatus('查询中…');
@@ -6498,6 +6516,10 @@ HR_JS = r"""
       }
       const c=j.credential||{};
       current=id;
+      reviewedCredential={id:c.id, role:c.role, kind:c.kind, issued_at:c.issued_at};
+      reviewStarted=performance.now();
+      $('#review-questions').value='0';
+      $('#review-useful').value='unknown';
       frame.src=CS_BASE+'/embed/verify/'+encodeURIComponent(id);
       openA.href=CS_BASE+'/verify/'+encodeURIComponent(id);
       meta.textContent=[c.role||'—',c.issuer||'',('等级 '+(c.grade||'—')),('签发 '+(c.issued_at||'')).trim()].filter(Boolean).join(' · ');
@@ -6505,10 +6527,26 @@ HR_JS = r"""
       setStatus('查到了',true);
     }catch(e){
       setStatus('网络错误，稍后再试',false);
+    }finally{
+      go.disabled=false;
     }
-    go.disabled=false;
   }
   go.addEventListener('click',lookup);
+  $('#review-export').addEventListener('click',function(){
+    if(!current || !reviewedCredential)return;
+    const input=$('#review-questions');
+    if(!input.reportValidity())return;
+    const record={schema:'career-sandbox.recruiter-review/v1', credential:reviewedCredential,
+      exported_at:new Date().toISOString(), elapsed_seconds:Math.round((performance.now()-reviewStarted)/1000),
+      useful_followups:Number(input.value), usefulness:$('#review-useful').value,
+      measurement:'elapsed_page_time_and_self_report'};
+    const url=URL.createObjectURL(new Blob([JSON.stringify(record,null,2)],{type:'application/json'}));
+    const link=document.createElement('a');
+    link.href=url;
+    link.download='career-review-'+current+'.json';
+    link.click();
+    setTimeout(function(){URL.revokeObjectURL(url);},1000);
+  });
   inp.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();lookup();}});
   if(copyBtn)copyBtn.addEventListener('click',function(){
     if(!current){setStatus('先查一张凭证',false);return;}
@@ -6695,42 +6733,208 @@ def portfolio_body(profile: dict) -> str:
        metric_html, grade_html, samples_html, href("/board"))
 
 
-def board_body(rows: list, role: str = "") -> str:
-    """分岗位排行榜：只排可核验证据分与测评总分。"""
-    import html as _html
+def practice_body() -> str:
+    return '''<div class="page-custom">
+      <h1 class="serif" data-i18n="practice_title">Agent 场景练习与复测</h1>
+      <p class="lead" data-i18n="practice_scope">通过结构化答案练习故障恢复、引用核验和授权边界。成绩反映给定场景中的判断，工程执行能力需结合工作样本核验。记录仅本人可见。</p>
+      <div class="flow-actions"><button class="big" id="practice-start" type="button" data-i18n="practice_start">开始练习 / 新一轮复测</button></div>
+      <p id="practice-status" role="status" aria-live="polite"></p>
+      <form id="practice-form" hidden>
+        <div id="practice-questions"></div>
+        <div class="flow-actions"><button class="big" type="submit" data-i18n="practice_submit">提交答案</button></div>
+      </form>
+      <div id="practice-result"></div>
+      <h2 data-i18n="practice_history">练习记录（最近 100 次）</h2>
+      <div id="practice-history"></div>
+    </div>'''
 
-    def e(s) -> str:
-        return _html.escape(str(s if s is not None else ""), quote=True)
 
-    head = ('<div style="display:grid;grid-template-columns:46px 1fr 84px 84px;gap:10px;'
-            'padding:8px 0;border-bottom:1px solid var(--line-2,#3A352C);font-size:12px;'
-            'color:var(--dim,#A8A090)">'
-            '<span>#</span><span>候选人</span><span>证据分</span><span>测评</span></div>')
+PRACTICE_JS = r"""
+(function(){
+  const start=document.getElementById('practice-start');
+  const form=document.getElementById('practice-form');
+  const status=document.getElementById('practice-status');
+  const questionBox=document.getElementById('practice-questions');
+  let attempt=null, currentResult=null;
+  function text(key){
+    const lang=csLang();
+    return (I18N[lang] || I18N.zh)[key] || I18N.zh[key] || key;
+  }
+  function node(tag,value){
+    const item=document.createElement(tag);
+    item.textContent=value;
+    return item;
+  }
+  function optionText(value){
+    const key='practice_'+value;
+    return I18N.zh[key] ? text(key) : value;
+  }
+  async function call(path,body){
+    const response=await fetch(CS_BASE+'/api/v1/practice/'+path,{
+      method:body?'POST':'GET',headers:{'Content-Type':'application/json'},
+      body:body?JSON.stringify(body):undefined
+    });
+    if(response.status===401)throw new Error(text('practice_auth'));
+    if(!response.ok)throw new Error(text('practice_error'));
+    return response.json();
+  }
+  function renderQuestions(){
+    questionBox.replaceChildren();
+    for(const question of attempt.questions){
+      const group=document.createElement('fieldset');
+      group.className='cx-q';
+      group.style.minWidth='0';
+      group.append(node('legend',text(question.prompt_key)));
+      const context=node('pre',JSON.stringify(question.context,null,2));
+      context.style.whiteSpace='pre-wrap';
+      context.style.overflowWrap='anywhere';
+      group.append(context);
+      for(const field of question.fields){
+        const label=node('label',text(field.label));
+        const select=document.createElement('select');
+        select.name=question.id+'.'+field.id;
+        select.id='practice-'+question.id+'-'+field.id;
+        label.htmlFor=select.id;
+        select.required=true;
+        select.append(new Option('—',''));
+        for(const value of field.options)select.append(new Option(optionText(value),value));
+        const row=document.createElement('div');
+        row.className='cx-row';
+        row.append(label,select);
+        group.append(row);
+      }
+      questionBox.append(group);
+    }
+    form.hidden=false;
+  }
+  function renderResult(item){
+    currentResult=item;
+    const box=document.getElementById('practice-result');
+    box.replaceChildren();
+    const result=item.result;
+    box.append(node('h2',result.total+'/'+result.maximum+' · '+item.version));
+    for(const question of item.questions){
+      box.append(node('h3',text('practice_task_'+question.id)));
+      for(const check of result.checks.filter(check=>check.task===question.id)){
+        const line=node('p',text('practice_'+check.field)+' · '+
+          text(check.passed?'practice_pass':'practice_gap')+' · '+optionText(check.submitted)+
+          (check.passed?'':' · '+text('practice_expected')+' '+optionText(check.expected)));
+        box.append(line);
+      }
+      if(result.practice_tasks.includes(question.id))box.append(node('p',text('practice_tip_'+question.id)));
+    }
+  }
+  async function refresh(){
+    const data=await call('history');
+    const box=document.getElementById('practice-history');
+    box.replaceChildren();
+    if(data.delta!==null)box.append(node('p',text('practice_delta')+' '+(data.delta>0?'+':'')+data.delta));
+    for(const item of data.attempts){
+      const button=node('button',item.created_at+' · '+item.version+' · '+
+        (item.result?item.result.total+'/'+item.result.maximum:text('practice_pending')));
+      button.type='button';
+      button.className='line';
+      button.style.height='auto';
+      button.style.minHeight='40px';
+      button.style.lineHeight='1.5';
+      button.addEventListener('click',function(){
+        if(item.result){renderResult(item);return;}
+        attempt=item;
+        renderQuestions();
+      });
+      const row=node('p','');
+      row.append(button);
+      box.append(row);
+    }
+  }
+  start.addEventListener('click',async function(){
+    start.disabled=true;
+    status.textContent='';
+    try{
+      attempt=(await call('start',{})).attempt;
+      renderQuestions();
+      document.getElementById('practice-result').replaceChildren();
+      await refresh();
+    }catch(error){status.textContent=error.message;}
+    finally{start.disabled=false;}
+  });
+  form.addEventListener('submit',async function(event){
+    event.preventDefault();
+    if(!form.reportValidity() || !attempt)return;
+    const button=form.querySelector('button[type=submit]');
+    button.disabled=true;
+    start.disabled=true;
+    const answers={};
+    for(const question of attempt.questions){
+      answers[question.id]={};
+      for(const field of question.fields)answers[question.id][field.id]=form.elements[question.id+'.'+field.id].value;
+    }
+    try{
+      const response=await call('submit',{id:attempt.id,answers:answers});
+      renderResult(response.attempt);
+      form.hidden=true;
+      status.textContent='';
+      await refresh();
+    }catch(error){status.textContent=error.message;}
+    finally{button.disabled=false;start.disabled=false;}
+  });
+  refresh().catch(function(error){status.textContent=error.message;});
+  const previousLanguageHook=window.CS_onLang;
+  window.CS_onLang=function(lang){
+    if(previousLanguageHook)previousLanguageHook(lang);
+    if(attempt && !form.hidden){
+      const values=Object.fromEntries(new FormData(form));
+      renderQuestions();
+      for(const [name,value] of Object.entries(values))form.elements[name].value=value;
+    }
+    if(currentResult)renderResult(currentResult);
+    refresh().catch(function(error){status.textContent=error.message;});
+  };
+})();
+"""
+
+
+def board_body(rows: list, role: str = "", version: str = "") -> str:
+    import standard_jobs
+
+    def label(key):
+        return '<span data-i18n="%s">%s</span>' % (key, esc_attr(i18n.text("zh", key)))
+
+    roles = [("", "全部")] + [(job["id"], job["title"]) for job in standard_jobs.list_jobs()["jobs"]]
+    roles += [(value, value) for value in sorted({row.get("job_id") or row["role"] for row in rows} | {role})
+              if value and value not in {item[0] for item in roles}]
+    role_options = "".join('<option value="%s"%s%s>%s</option>' %
+                           (esc_attr(value), ' selected' if value == role else '',
+                            (' data-i18n="board_%s"' % value) if value.startswith('se-') else (' data-i18n="board_all"' if not value else ''), esc_attr(title))
+                           for value, title in roles)
+    versions = [("", "board_all"), ("legacy", "board_legacy"), ("evidence-axes-v1", "evidence-axes-v1")]
+    version_options = "".join('<option value="%s"%s%s>%s</option>' %
+        (value, ' selected' if value == version else '',
+         (' data-i18n="%s"' % key) if key.startswith('board_') else '', esc_attr(i18n.text("zh", key)))
+        for value, key in versions)
     body = ""
-    for i, r in enumerate(rows, 1):
-        body += (
-            '<div style="display:grid;grid-template-columns:46px 1fr 84px 84px;gap:10px;'
-            'padding:10px 0;border-bottom:1px solid rgba(255,255,255,.06);align-items:center">'
-            '<span class="mono" style="color:var(--dim,#A8A090)">%02d</span>'
-            '<span><a href="%s">%s</a><br><span class="note">%s · 可核验 %d 条</span></span>'
-            '<span class="mono">%d</span><span class="mono">%s</span></div>'
-            % (i, href("/p/" + r["handle"]), e(r["headline"] or r["handle"]),
-               e(r["role"]), int(r["verified"] or 0),
-               int(r["evidence_score"] or 0),
-               e(("%d" % int(r["score_total"])) if r["score_total"] else "—")))
+    for row in rows:
+        score = str(int(row["score_total"])) if row.get("assessed") else i18n.text("zh", "board_missing")
+        version_label = esc_attr(row["rubric_version"]) if row.get("rubric_version") else label("board_legacy")
+        body += ('<tr><td><a href="%s">%s</a><br><span class="note">%s · %s</span></td>'
+                 '<td>%d</td><td%s>%s</td></tr>') % (
+            href('/p/' + row['handle']), esc_attr(row['headline'] or row['handle']),
+            esc_attr(row.get('job_id') or row['role']), version_label,
+            int(row['evidence_score'] or 0), '' if row.get('assessed') else ' data-i18n="board_missing"',
+            esc_attr(score))
     if not body:
-        body = '<p class="note" style="padding:18px 0">还没有人发布公开档案。发布后出现在这里。</p>'
-    return """
-<div class="page-custom">
-  <p class="kicker">排行榜 · BOARD%s</p>
-  <h1 class="serif">谁拿出了可核验的东西</h1>
-  <p class="lead">只排能逐条回到原文的证据，不排自我描述。verified 一条 3 分，source_linked 一条 1 分，
-    自述类一条 0 分——所以把简介写漂亮没用。</p>
-  <p class="note">榜单一律按测评总分排，缺测评的排在后面；同一候选人只占一档，重新发布即覆盖。</p>
-  %s%s
-  <p class="note" style="margin-top:20px"><a href="%s" data-i18n="publish_profile">发布公开档案</a></p>
-</div>
-""" % ((" · " + esc_attr(role)) if role else "", head, body, href("/publish"))
+        body = '<tr><td colspan="3">%s</td></tr>' % label('board_empty')
+    return ('<div class="page-custom"><h1 class="serif" data-i18n="board_title">谁拿出了可核验的东西</h1>'
+            '<p class="lead">%s</p><p class="note">%s</p>'
+            '<form action="%s" method="get">'
+            '<div class="cx-row"><label for="board-role">%s</label><select id="board-role" name="role">%s</select></div>'
+            '<div class="cx-row"><label for="board-version">%s</label><select id="board-version" name="version">%s</select></div>'
+            '<div class="flow-actions"><button class="line" type="submit">%s</button></div></form>'
+            '<table class="req-table"><thead><tr><th>%s</th><th>%s</th><th>%s</th></tr></thead>'
+            '<tbody>%s</tbody></table><p><a href="%s">%s</a></p></div>') % (
+        label('board_rules'), label('board_scope'), href('/board'), label('board_role'), role_options,
+        label('board_version'), version_options, label('board_filter'), label('board_candidate'),
+        label('board_evidence'), label('board_score'), body, href('/publish'), label('publish_profile'))
 
 
 def verify_embed_body(r: dict) -> str:

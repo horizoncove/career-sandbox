@@ -92,7 +92,8 @@ def build_snapshot(c: sqlite3.Connection, user_id: int) -> dict:
                      "knowledge_bases": _count(inv["kbs_json"]),
                      "mcps": _count(inv["mcps_json"])}
 
-    report = {"role": "", "axis_total": 0, "axis_weight": 90, "grade": "", "headline": ""}
+    report = {"role": "", "axis_total": 0, "axis_weight": 90, "grade": "", "headline": "",
+              "job_id": "", "rubric_version": "", "assessed": False}
     rep = c.execute("SELECT * FROM eval_reports WHERE user_id=? ORDER BY created_at DESC LIMIT 1",
                     (user_id,)).fetchone()
     if rep:
@@ -103,6 +104,9 @@ def build_snapshot(c: sqlite3.Connection, user_id: int) -> dict:
         weight = hexa.get("axis_weight_total") or 90
         pct = int(summary.get("hexagon_pct") or 0)
         report = {
+            "assessed": True,
+            "job_id": rep["job_id"] or "",
+            "rubric_version": payload.get("rubric_version") or "",
             "role": rep["job_title"] or "",
             "axis_total": total,
             "axis_weight": weight,
@@ -178,17 +182,31 @@ def get_public(c: sqlite3.Connection, handle: str) -> dict | None:
             "verified": row["verified"], "snapshot": snap}
 
 
-def board(c: sqlite3.Connection, role: str = "", limit: int = 50) -> list[dict]:
+def board(c: sqlite3.Connection, role: str = "", limit: int = 50,
+          version: str = "") -> list[dict]:
     limit = max(1, min(100, int(limit or 50)))
-    sql = ("SELECT handle,role,headline,score_total,evidence_score,verified,published_at "
+    sql = ("SELECT handle,role,headline,score_total,evidence_score,verified,published_at,snapshot "
            "FROM public_profiles ")
     args: tuple = ()
     if role:
-        sql += "WHERE role=? "
+        sql += "WHERE COALESCE(NULLIF(json_extract(snapshot,'$.report.job_id'),''),role)=? "
         args = (_slug(role),)
-    sql += "ORDER BY score_total DESC, evidence_score DESC, verified DESC, published_at ASC LIMIT ?"
+    if version:
+        sql += ("AND " if role else "WHERE ")
+        sql += "COALESCE(json_extract(snapshot,'$.report.rubric_version'),'')=? "
+        args += ("" if version == "legacy" else version,)
+    sql += ("ORDER BY CASE WHEN json_extract(snapshot,'$.report.grade') > '' THEN 1 ELSE 0 END DESC, "
+            "score_total DESC, evidence_score DESC, verified DESC, published_at ASC, handle ASC LIMIT ?")
     args = args + (limit,)
-    return [dict(r) for r in c.execute(sql, args).fetchall()]
+    rows = []
+    for row in c.execute(sql, args).fetchall():
+        item = dict(row)
+        report = json.loads(item.pop("snapshot")).get("report") or {}
+        item["assessed"] = bool(report.get("assessed") or report.get("grade"))
+        item["job_id"] = report.get("job_id") or ""
+        item["rubric_version"] = report.get("rubric_version") or ""
+        rows.append(item)
+    return rows
 
 
 def role_of(snapshot: dict) -> str:
