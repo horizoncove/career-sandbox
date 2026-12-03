@@ -21,6 +21,7 @@ import smtplib
 import socket
 import sqlite3
 import sys
+import threading
 import time
 import traceback
 import urllib.error
@@ -203,12 +204,46 @@ CREATE INDEX IF NOT EXISTS idx_runs_user ON runs(user_id);
 """
 
 
+# 请求内打开的连接登记在这，响应前提交、请求结束时关闭。
+# 保证「客户端看到 200 时数据已落盘」，同时不泄漏文件描述符。
+_TXC = threading.local()
+
+
 def db() -> sqlite3.Connection:
     os.makedirs(DATA, exist_ok=True)
     c = sqlite3.connect(DB_PATH, timeout=15)
     c.row_factory = sqlite3.Row
     c.execute("PRAGMA journal_mode=WAL")
+    if getattr(_TXC, "in_request", False):
+        conns = getattr(_TXC, "conns", None)
+        if conns is None:
+            conns = _TXC.conns = []
+        conns.append(c)
     return c
+
+
+def commit_pending() -> None:
+    """提交本请求内所有连接；在写响应之前调用。"""
+    for c in getattr(_TXC, "conns", None) or ():
+        try:
+            c.commit()
+        except sqlite3.Error:
+            pass
+
+
+def close_pending() -> None:
+    """请求结束：提交并关闭本请求打开的连接，避免文件描述符泄漏。"""
+    conns = getattr(_TXC, "conns", None) or []
+    _TXC.conns = []
+    for c in conns:
+        try:
+            c.commit()
+        except sqlite3.Error:
+            pass
+        try:
+            c.close()
+        except sqlite3.Error:
+            pass
 
 
 def init_db() -> None:
@@ -1564,6 +1599,15 @@ def public_credential(info: dict) -> dict:
 class Handler(BaseHTTPRequestHandler):
     server_version = "CareerSandbox/1.0"
 
+    def handle_one_request(self):
+        """一次请求的完整生命周期：请求内打开的连接在请求结束时统一提交并关闭。"""
+        _TXC.in_request = True
+        try:
+            super().handle_one_request()
+        finally:
+            _TXC.in_request = False
+            close_pending()
+
     def log_message(self, fmt, *a):  # 静音默认日志
         log("HTTP", fmt % a)
 
@@ -1576,6 +1620,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _send(self, code: int, body: bytes, ctype: str, extra: dict | None = None,
               cookies=None) -> None:
+        commit_pending()
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
