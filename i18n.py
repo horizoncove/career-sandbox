@@ -28,6 +28,8 @@ I18N = {
 
 # key: (zh, en, ja, ko)
 _S = {
+    "six_axis_score": ("六轴得分", "Six-axis score", "6軸スコア", "6축 점수"),
+    "publish_profile": ("发布公开档案", "Publish public profile", "公開プロフィールを公開する", "공개 프로필 게시"),
     # chrome
     "tagline": ("作品样本，不是关键词", "work samples, not keywords", "キーワードではなくワークサンプル", "키워드가 아니라 작업 샘플"),
     "workspace": ("工作台", "Workspace", "ワークスペース", "워크스페이스"),

@@ -42,9 +42,11 @@ class AgentOnlyPublishTest(unittest.TestCase):
         jar = http.cookiejar.CookieJar()
         return urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar)), jar
 
-    def _call(self, op, method, path, body=None, bearer="", timeout=8):
+    def _call(self, op, method, path, body=None, bearer="", timeout=8, headers=None):
         data = json.dumps(body).encode() if body is not None else None
         req = urllib.request.Request(self.origin + path, data=data, method=method)
+        for name, value in (headers or {}).items():
+            req.add_header(name, value)
         if data:
             req.add_header("Content-Type", "application/json")
         if bearer:
@@ -108,6 +110,28 @@ class AgentOnlyPublishTest(unittest.TestCase):
             self.assertEqual(c.execute("SELECT COUNT(*) FROM public_profiles").fetchone()[0], 0)
 
     # ---------- 有密钥就能写，且能在任何机器上写 ----------
+    def test_workspace_first_publish_uses_existing_user(self):
+        op, _ = self._client()
+        email = "workspace@example.test"
+        status, _ = self._call(op, "POST", "/api/auth/register", {"email": email, "password": "12345678"})
+        self.assertEqual(status, 200)
+        path = "/api/v1/anon/agent-key"
+        body = {"workspace": True}
+        headers = {"X-Career-Workspace": "publish"}
+        self.assertEqual(self._call(op, "POST", path, body)[0], 403)
+        status, minted = self._call(op, "POST", path, body, headers=headers)
+        self.assertEqual(status, 200)
+        self.assertEqual(self._call(op, "POST", path, body, headers=headers)[0], 409)
+        key = minted["agent_key"]
+        status, result = self._call(op, "POST", "/api/v1/profile/publish", body, bearer=key)
+        self.assertEqual(status, 200, result)
+        with app.db() as c:
+            row = c.execute("SELECT u.email FROM public_profiles p JOIN users u ON p.user_id=u.id WHERE p.handle=?",
+                            (result["handle"],)).fetchone()
+            self.assertEqual(row["email"], email)
+        other = self._mint()
+        self.assertEqual(self._call(op, "POST", "/api/v1/profile/publish", body, bearer=other["agent_key"])[0], 403)
+
     def test_mint_then_publish_lands_on_board(self):
         minted = self._mint(agent_id="cand-demo")
         key = minted["agent_key"]

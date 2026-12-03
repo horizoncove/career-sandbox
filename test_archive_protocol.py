@@ -164,7 +164,7 @@ class ArchiveStoreSearchTest(unittest.TestCase):
             self.assertEqual(rows["ev_ok_scale"]["usable"], 1)
             self.assertEqual(rows["ev_no_excerpt"]["usable"], 0)
             cur = seeker_archive.current_archive(c, self.uid)
-            self.assertEqual(cur["archive_id"], out_bad["archive_id"])
+            self.assertEqual(cur["archive_id"], out["archive_id"])
 
     def test_exam_search_returns_only_validated_seeker_entries(self):
         with app.db() as c:
@@ -327,7 +327,10 @@ class ArchiveHTTPTest(unittest.TestCase):
         status, body = self._req("POST", "/api/v1/archives", bad, cookie=self.cookie)
         self.assertEqual(status, 200)
         self.assertFalse(body["ok"])
-        self.assertTrue(body["stored"])
+        self.assertFalse(body["stored"])
+        status, after = self._req("GET", "/api/v1/archives", cookie=self.cookie)
+        self.assertEqual(status, 200)
+        self.assertEqual(after["archive_id"], cur["archive_id"])
         self.assertEqual(len(body["errors"]), 4)
         self.assertEqual(body["entry_counts"]["usable"], 1)
 

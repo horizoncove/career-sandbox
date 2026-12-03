@@ -1761,8 +1761,21 @@ class Handler(BaseHTTPRequestHandler):
             if existing:
                 return self._json({"ok": True, "agent_id": existing["agent_id"],
                                    "reused": True})
+            uid = None
+            if body.get("workspace") is True:
+                # This explicit browser action requires a custom header. Cross-origin
+                # forms cannot send it and the endpoint does not grant CORS access.
+                if self.headers.get("X-Career-Workspace") != "publish":
+                    return self._json({"error": "workspace confirmation required"}, 403)
+                me = self._me(c)
+                if not me:
+                    return self._json({"error": "workspace session required"}, 401)
+                uid = me["id"]
+                c.execute("BEGIN IMMEDIATE")
+                if c.execute("SELECT 1 FROM agent_identities WHERE user_id=?", (uid,)).fetchone():
+                    return self._json({"error": "use the existing agent key"}, 409)
             created = agent_identity.create(c, str(body.get("label") or "")[:40],
-                                            str(body.get("agent_id") or ""))
+                                            str(body.get("agent_id") or ""), user_id=uid)
         return self._json(created)
 
     def _api_agent_key_rotate(self):
@@ -1789,6 +1802,10 @@ class Handler(BaseHTTPRequestHandler):
             me = c.execute("SELECT * FROM users WHERE id=?", (ident["user_id"],)).fetchone()
             if not me:
                 return self._json({"error": "agent identity has no candidate row"}, 403)
+            if body.get("workspace") is True:
+                workspace_user = self._me(c)
+                if not workspace_user or workspace_user["id"] != me["id"]:
+                    return self._json({"error": "key does not belong to this workspace"}, 403)
             agent_id = ident["agent_id"]
             # 首发才用 agent_id 当后缀；已发布过的档案保持原链接，改档案不改域名。
             has_profile = c.execute("SELECT 1 FROM public_profiles WHERE user_id=?",

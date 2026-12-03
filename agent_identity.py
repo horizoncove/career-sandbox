@@ -62,18 +62,19 @@ def _new_agent_id(c: sqlite3.Connection, wanted_raw: str) -> str:
     return "ag-" + secrets.token_hex(8)  # pragma: no cover - collision lottery
 
 
-def create(c: sqlite3.Connection, label: str = "", agent_id: str = "") -> dict:
+def create(c: sqlite3.Connection, label: str = "", agent_id: str = "", *, user_id: int | None = None) -> dict:
     """Mint a new identity. Returns the plaintext key exactly once."""
     aid = _new_agent_id(c, agent_id)
     key = secrets.token_urlsafe(32)
-    cur = c.execute(
-        "INSERT INTO users(email,pw,name,credits,plan,created_at) VALUES(?,?,?,?,?,?)",
-        ("agent-%s@agent.invalid" % secrets.token_hex(6), "x", label[:40], 20, "FREE", _ts()))
-    uid = int(cur.lastrowid)
-    c.execute("INSERT OR IGNORE INTO profiles(user_id,updated_at) VALUES(?,?)", (uid, _ts()))
+    if user_id is None:
+        cur = c.execute(
+            "INSERT INTO users(email,pw,name,credits,plan,created_at) VALUES(?,?,?,?,?,?)",
+            ("agent-%s@agent.invalid" % secrets.token_hex(6), "x", label[:40], 20, "FREE", _ts()))
+        user_id = int(cur.lastrowid)
+    c.execute("INSERT OR IGNORE INTO profiles(user_id,updated_at) VALUES(?,?)", (user_id, _ts()))
     c.execute("INSERT INTO agent_identities(agent_id,key_hash,user_id,label,created_at,last_used) "
-              "VALUES(?,?,?,?,?,?)", (aid, key_hash(key), uid, label[:40], _ts(), _ts()))
-    return {"ok": True, "agent_id": aid, "agent_key": key, "user_id": uid}
+              "VALUES(?,?,?,?,?,?)", (aid, key_hash(key), user_id, label[:40], _ts(), _ts()))
+    return {"ok": True, "agent_id": aid, "agent_key": key, "user_id": user_id}
 
 
 def resolve(c: sqlite3.Connection, bearer: str):

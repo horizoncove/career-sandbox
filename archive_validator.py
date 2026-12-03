@@ -87,7 +87,7 @@ def check(archive):
             errors.append(f"{p}: id 重复 {eid}")
         ids.add(eid); by_id[eid] = e
         if e.get("type") not in ENTRY_TYPES:
-            errors.append(f"{p}: type 非法")
+            errors.append(f"{p}: type 非法 ({', '.join(sorted(ENTRY_TYPES))})")
         lvl = e.get("level")
         if lvl not in LEVELS:
             errors.append(f"{p}: level 必须是 {sorted(LEVELS)}")

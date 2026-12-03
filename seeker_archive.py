@@ -279,6 +279,13 @@ def _enforce_evidence_levels(obj: dict) -> list[str]:
     return notes
 
 
+def accept_archive(c: sqlite3.Connection, user_id: int, obj: dict) -> dict:
+    result = validate_payload(obj)
+    if not result["ok"]:
+        return summary_from_result(None, obj, result, stored=False)
+    return store_archive(c, user_id, obj, result)
+
+
 def store_archive(c: sqlite3.Connection, user_id: int, obj: dict, result: dict) -> dict:
     now = ep.utc_iso()
     archive_id = ep.new_id(SEEKER_PREFIX)
@@ -340,8 +347,8 @@ def store_archive(c: sqlite3.Connection, user_id: int, obj: dict, result: dict) 
             continue
     summary = summary_from_result(archive_id, obj, result, stored=True, stored_at=now)
     prev = c.execute(
-        "SELECT * FROM seeker_archives WHERE user_id=? AND id!=? "
-        "ORDER BY updated_at DESC, created_at DESC LIMIT 1",
+        "SELECT * FROM seeker_archives WHERE user_id=? AND error_count=0 AND id!=? "
+        "ORDER BY updated_at DESC, created_at DESC, rowid DESC LIMIT 1",
         (user_id, archive_id),
     ).fetchone()
     fix = fix_summary(prev, obj, result) if prev else None
@@ -354,7 +361,7 @@ def store_archive(c: sqlite3.Connection, user_id: int, obj: dict, result: dict) 
 
 def current_archive(c: sqlite3.Connection, user_id: int) -> dict:
     row = c.execute(
-        "SELECT * FROM seeker_archives WHERE user_id=? ORDER BY updated_at DESC, created_at DESC LIMIT 1",
+        "SELECT * FROM seeker_archives WHERE user_id=? AND error_count=0 ORDER BY updated_at DESC, created_at DESC, rowid DESC LIMIT 1",
         (user_id,),
     ).fetchone()
     if not row:
@@ -572,8 +579,7 @@ def _handle_agent_archive(handler, method: str, p: str):
             out = current_archive(c, uid)
         elif method == "POST" and path == "/api/v1/agent/archive":
             obj = parse_archive_body(raw, body)
-            result = validate_payload(obj)
-            out = store_archive(c, uid, obj, result)
+            out = accept_archive(c, uid, obj)
         else:
             raise ep.ExamError("NOT_FOUND", "未知端点", http=404)
     return out, 200
@@ -612,9 +618,7 @@ def handle_dispatch(handler, method: str, p: str) -> bool:
             out = summary_from_result(None, obj, result, stored=False)
         elif method == "POST" and p in ("/api/v1/archives", "/api/v1/archives/"):
             obj = parse_archive_body(raw, body)
-            result = validate_payload(obj)
-            # Store even when there are errors; only usable entries are searchable.
-            out = store_archive(c, int(me["id"]), obj, result)
+            out = accept_archive(c, int(me["id"]), obj)
         elif method == "POST" and p == "/api/v1/archives/entries":
             out = apply_decisions(c, int(me["id"]), body)
         else:
@@ -731,7 +735,7 @@ def archive_detail(c: sqlite3.Connection, row, obj: dict, result: dict) -> dict:
 def load_confirmed_archive(c: sqlite3.Connection, user_id: int) -> tuple[dict | None, dict]:
     """Return (payload, decisions_map) for the latest seeker archive, or (None, {})."""
     row = c.execute(
-        "SELECT * FROM seeker_archives WHERE user_id=? ORDER BY updated_at DESC, created_at DESC LIMIT 1",
+        "SELECT * FROM seeker_archives WHERE user_id=? AND error_count=0 ORDER BY updated_at DESC, created_at DESC, rowid DESC LIMIT 1",
         (user_id,),
     ).fetchone()
     if not row:
@@ -816,7 +820,7 @@ def apply_decisions(c: sqlite3.Connection, user_id: int, body: dict) -> dict:
     if not isinstance(body, dict):
         raise ep.ExamError("UPLOAD_INVALID", "请求体必须是 JSON 对象")
     current = c.execute(
-        "SELECT * FROM seeker_archives WHERE user_id=? ORDER BY updated_at DESC, created_at DESC LIMIT 1",
+        "SELECT * FROM seeker_archives WHERE user_id=? AND error_count=0 ORDER BY updated_at DESC, created_at DESC, rowid DESC LIMIT 1",
         (user_id,),
     ).fetchone()
     if not current:

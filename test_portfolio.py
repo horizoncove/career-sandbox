@@ -92,6 +92,16 @@ class PortfolioHTTPTest(unittest.TestCase):
         except urllib.error.HTTPError as e:
             return e.code, e.read().decode()
 
+    def test_hidden_and_unusable_entries_are_excluded_on_republish(self):
+        with app.db() as c:
+            c.execute("UPDATE seeker_archive_entries SET hidden=1, counts_for_public=0 WHERE evidence_id='ev_1'")
+            c.execute("UPDATE seeker_archive_entries SET usable=0 WHERE evidence_id='ev_2'")
+            portfolio.publish(c, 1, "public smoke test")
+            row = c.execute("SELECT evidence_score, snapshot FROM public_profiles WHERE user_id=1").fetchone()
+            self.assertEqual(row["evidence_score"], 0)
+            self.assertNotIn("ev_1", row["snapshot"])
+            self.assertNotIn("ev_2", row["snapshot"])
+
     def test_profile_is_public(self):
         status, body = self._get("/p/cand-alpha")
         self.assertEqual(status, 200)

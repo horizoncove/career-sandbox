@@ -2457,6 +2457,7 @@ WORKSPACE_BODY = """
 
       <div class="flow-actions">
         <button class="big" type="button" id="fs6-run">重新测评</button>
+        <a href="publish?from=workspace" data-i18n="publish_profile">发布公开档案</a>
         <button class="line" type="button" id="fs6-copy-report" hidden>复制报告</button>
       </div>
       <div id="fs6-content" hidden style="margin-top:8px"></div>
@@ -3489,7 +3490,7 @@ async function flowLoadArchive(){
     const counts=(arch&&arch.entry_counts)||null;
     const total=counts?(counts.total||0):0;
     if(arch&&total>0){
-      if(msg)msg.innerHTML='<b>档案已有 '+total+' 条证据。</b>可用 '+((counts.usable)||0)+' 条，verified '+((counts.verified)||0)+' 条。';
+      if(msg)msg.innerHTML='<b>档案已有 '+total+' 条证据。</b>可用 '+((counts.usable)||0)+' 条，verified '+((counts.usable_verified)||0)+' 条。';
       if(status){status.className='flow-status ok';status.textContent='档案就绪。';}
       showNext('fs3-next');
     }else if(arch&&arch.stored){
@@ -3599,11 +3600,11 @@ if(fs3Upload)fs3Upload.onclick=async()=>{
     const j=await archApi('POST','/archives',obj);
     const errs=(j.errors||[]);
     const warns=(j.warnings||[]);
-    if(note)note.textContent='已上传：条目 '+(j.entry_count||0)+' · 主张 '+(j.claim_count||0)
-      +' · 缺口 '+(j.unsupported_count||0)+' · 错误 '+errs.length+' · 警告 '+warns.length;
+    if(note)note.textContent=(j.stored?'✓ ':'✗ ')+'条目 '+(j.entry_counts?.total||0)+' · 主张 '+(j.claim_count||0)
+      +' · 缺口 '+(j.unsupported?.length||0)+' · 错误 '+errs.length+' · 警告 '+warns.length;
     const list=$('#fs3-upload-errors');
     if(list)list.innerHTML=errs.slice(0,6).map(x=>'<li>'+esc(String(x))+'</li>').join('');
-    if(errs.length)toast('上传完成，但有 '+errs.length+' 处不符合，见下方');
+    if(errs.length)toast(errs[0]);
     else toast('档案已上传并通过校验');
     flowLoadArchive();
   }catch(e){toast(e.message||'上传失败');}
@@ -6511,7 +6512,7 @@ def publish_body() -> str:
   <div class="cx-row"><label for="pub-slug">公开链接后缀（可留空，首次发布自动生成）</label>
     <input id="pub-slug" maxlength="32" placeholder="例：cand-alpha" autocomplete="off"></div>
   <div class="cx-row"><label for="pub-key">已有 agent 密钥（第一次留空；之后更新档案填这一栏）</label>
-    <input id="pub-key" maxlength="160" placeholder="ag- 开头身份对应的密钥" autocomplete="off" spellcheck="false"></div>
+    <input id="pub-key" type="password" maxlength="160" placeholder="ag- 开头身份对应的密钥" autocomplete="off" spellcheck="false"></div>
   <div class="flow-actions"><button class="big" type="button" id="pub-go">发布</button></div>
   <p class="flow-status" id="pub-status"></p>
   <div id="pub-done" hidden>
@@ -6580,26 +6581,27 @@ PUBLISH_JS = r"""
     const headline=($('#pub-headline').value||'').trim();
     const slug=($('#pub-slug').value||'').trim();
     const typed=(keyIn&&keyIn.value||'').trim();
-    let key=typed||agentKey, mintedNow=false;
+    const workspace=new URLSearchParams(location.search).get('from')==='workspace';
+    let key=typed||agentKey;
     go.disabled=true;
     try{
       // 站点不认 cookie：没有密钥就现场领一把，领到的这把只在这一页显示一次。
       if(!key){
         setStatus('给你的 agent 领一把密钥…');
-        const minted=await api('/api/v1/anon/agent-key',{label:headline.slice(0,40)});
+        const minted=await api('/api/v1/anon/agent-key',{label:headline.slice(0,40),workspace},
+                               workspace?{'X-Career-Workspace':'publish'}:{});
         key=minted.agent_key||'';
         agentId=minted.agent_id||'';
         agentKey=key;
-        mintedNow=true;
         if(!key)throw new Error('没有拿到密钥');
+        showKey();
       }
       setStatus('发布中…');
-      const j=await api('/api/v1/profile/publish',{headline:headline,slug:slug},
+      const j=await api('/api/v1/profile/publish',{headline:headline,slug:slug,workspace},
                         {'Authorization':'Bearer '+key});
       if(j&&j.url){
         agentId=j.agent_id||agentId;
         link.href=j.url;link.textContent=j.url;done.hidden=false;
-        if(mintedNow)showKey();
         setStatus('已发布：'+j.url+(agentId?(' · 身份 '+agentId):''),true);
       }else{setStatus('发布失败',false);}
     }catch(e){
@@ -6630,12 +6632,12 @@ def portfolio_body(profile: dict) -> str:
         ("证据条目", int(ev.get("total") or 0)),
         ("可核验", int(ev.get("verified") or 0)),
         ("证据分", int(profile.get("evidence_score") or 0)),
-        ("五轴得分", "%s/%s" % (int(rep.get("axis_total") or 0), int(rep.get("axis_weight") or 90))),
+        ("六轴得分", ("%s/%s" % (int(rep.get("axis_total") or 0), int(rep.get("axis_weight") or 90))) if rep.get("grade") else "—"),
         ("Skills", int(inv.get("skills") or 0)),
         ("MCP", int(inv.get("mcps") or 0)),
     ]
     metric_html = "".join(
-        '<div class="metric"><b>%s</b><span>%s</span></div>' % (e(v), e(k)) for k, v in cells)
+        '<div class="metric"><b>%s</b><span>%s</span></div>' % (e(v), ('<span data-i18n="six_axis_score">六轴得分</span>' if k == "六轴得分" else e(k))) for k, v in cells)
     samples_html = ""
     for s in samples:
         samples_html += (
@@ -6702,9 +6704,9 @@ def board_body(rows: list, role: str = "") -> str:
     自述类一条 0 分——所以把简介写漂亮没用。</p>
   <p class="note">榜单一律按测评总分排，缺测评的排在后面；同一候选人只占一档，重新发布即覆盖。</p>
   %s%s
-  <p class="note" style="margin-top:20px">上榜需要本人在工作台点「发布公开档案」。未发布的人不会出现。</p>
+  <p class="note" style="margin-top:20px"><a href="%s" data-i18n="publish_profile">发布公开档案</a></p>
 </div>
-""" % ((" · " + esc_attr(role)) if role else "", head, body)
+""" % ((" · " + esc_attr(role)) if role else "", head, body, href("/publish"))
 
 
 def verify_embed_body(r: dict) -> str:

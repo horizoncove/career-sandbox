@@ -63,13 +63,13 @@ def build_snapshot(c: sqlite3.Connection, user_id: int) -> dict:
     samples: list[dict] = []
     handle = ""
     arch = c.execute(
-        "SELECT * FROM seeker_archives WHERE user_id=? ORDER BY updated_at DESC, id DESC LIMIT 1",
+        "SELECT * FROM seeker_archives WHERE user_id=? AND error_count=0 ORDER BY updated_at DESC, created_at DESC, rowid DESC LIMIT 1",
         (user_id,)).fetchone()
     if arch:
         handle = arch["candidate_handle"] or ""
         rows = c.execute(
             "SELECT evidence_id,type,text,level,excerpt,usable FROM seeker_archive_entries "
-            "WHERE archive_id=? ORDER BY usable DESC, id ASC", (arch["id"],)).fetchall()
+            "WHERE archive_id=? AND usable=1 AND hidden=0 AND counts_for_public=1 ORDER BY id ASC", (arch["id"],)).fetchall()
         ev["total"] = len(rows)
         for r in rows:
             lvl = (r["level"] or "").strip()
