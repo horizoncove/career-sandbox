@@ -43,6 +43,22 @@ ssh <SSH别名> "cd /opt/career-sandbox && python3 -m py_compile <改动文件�
 
 注意：`static/` 下资源要带上相对路径，例如 `scp static/fonts/x.woff <SSH别名>:/opt/career-sandbox/static/fonts/`。
 
+## 三之二、受限部署通道（推荐；给外部 agent 用）
+
+服务器 root 的 `authorized_keys` 里有一条 `command=` 绑定的部署钥，只能触发 `/usr/local/bin/career-deploy`，不接受任何其它命令。用它部署只要一条命令：
+
+```bash
+cd <career-sandbox 仓库>
+tar czf - -T deploy-files.txt test_*.py samples/*.json | ssh career-deploy
+```
+
+脚本按顺序做：路径与清单校验 → `py_compile` → 在临时目录跑全量单元测试 → 备份到 `backups/deploy-<时间>` → 覆盖运行时文件 → 重启服务 → 探活 `/healthz`（最长 90 秒）→ 失败自动回滚。
+
+- 只认 `deploy-files.txt` 里的文件；`test_*.py` 与 `samples/*.json` 只用于门禁测试，不写进生产目录。
+- 不能做的事：执行任意命令、读文件、改 `.env`、改 `data/`、改 `backups/`、装包、动 nginx。
+- 私钥只留在部署机（`~/.ssh/career_deploy_ed25519`），**不要把私钥内容贴进聊天、仓库或工单**。
+- 新增模块要先把它加进 `deploy-files.txt`（并提交），否则会被拒绝。
+
 ## 四、部署后验收
 
 ```bash
