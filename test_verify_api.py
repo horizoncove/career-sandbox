@@ -66,6 +66,10 @@ class CredentialAPITest(unittest.TestCase):
         cred = data["credential"]
         self.assertEqual(cred["schema"], "career-sandbox.credential/v1")
         self.assertEqual(cred["id"], "run_ats_001")
+        self.assertEqual(cred["work_sample"], {
+            "time_limit_minutes": 60, "submission_channel": "unrecorded",
+            "agent_replies": None, "review": "unrecorded",
+        })
         self.assertEqual(cred["role"], "后端工程师")
         self.assertEqual(cred["grade"], "B")
         self.assertEqual(cred["scores"]["total"], "84/90")

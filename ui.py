@@ -2783,7 +2783,14 @@ WORKSPACE_BODY = """
           <label for="deliverable" data-i18n="label_memo">Deliverable text</label>
           <textarea class="mono" id="deliverable" rows="9" placeholder="Your agent's work will appear here" data-i18n-placeholder="ph_deliverable"></textarea>
           <p class="note" id="task-agent-note" style="margin-top:8px"></p>
+          <style>.row:has(#submit-memo[hidden]) .sample-review{display:none}</style>
           <div class="row" style="margin-top:14px">
+            <label class="sample-review"><span data-i18n="review_opt_in">公开复核方式（本人声明，可选）</span>
+              <select id="publish-review">
+                <option value="" data-i18n="review_none">不公开声明</option>
+                <option value="checked_source" data-i18n="checked_source">本人声明：已对照原始材料</option>
+                <option value="tested_output" data-i18n="tested_output">本人声明：已测试交付结果</option>
+              </select></label>
             <button class="big" id="submit-memo" hidden data-i18n="submit_score">Score completeness · 5 credits</button>
           </div>
           <p class="note" id="memo-note" style="margin-top:12px"></p>
@@ -4723,6 +4730,7 @@ async function generateAgentCode(kind){
       timer=setInterval(()=>{left--;if(left<=0){clearInterval(timer);$('#clock').textContent='00:00';return;}
         $('#clock').textContent=String(Math.floor(left/60)).padStart(2,'0')+':'+String(left%60).padStart(2,'0');},1000);
       if($('#deliverable'))$('#deliverable').value='';
+    $('#publish-review').value='';
       if($('#byoa-log'))$('#byoa-log').innerHTML='';
       clearT($('#memo-note')).textContent='';
       if($('#submit-memo'))$('#submit-memo').hidden=true;
@@ -5000,6 +5008,7 @@ $('#task-start').onclick=async()=>{
       $('#clock').textContent=String(Math.floor(left/60)).padStart(2,'0')+':'+String(left%60).padStart(2,'0');},1000);
     setT($('#task-note'),'session_started');
     if($('#deliverable'))$('#deliverable').value='';
+    $('#publish-review').value='';
     if($('#byoa-log'))$('#byoa-log').innerHTML='';
     clearT($('#memo-note')).textContent='';
     showPayoff('#sb-empty','#sb-work',true);
@@ -5042,7 +5051,7 @@ $('#submit-memo').onclick=async()=>{
   if(out.length<80){toast(t('toast_too_short'));return;}
   const btn=$('#submit-memo');btn.disabled=true;setT(btn,'scoring');
   try{
-    const j=await api('/api/sandbox/evaluate',{runId:state.runId,output:out});
+    const j=await api('/api/sandbox/evaluate',{runId:state.runId,output:out,public_review_method:$('#publish-review').value});
     stopAgentPoll('sandbox');
     renderSandboxEval(j);
     $('#credential').scrollIntoView({block:'start'});
@@ -6784,6 +6793,22 @@ def verify_body(r: dict) -> str:
     vars_ts = esc_attr(f'{{"min":"{mins}","date":"{date}"}}')
     vars_gr = esc_attr(f'{{"grade":"{esc_attr(str(grade))}"}}')
     summary = f"<p>{comment}</p>" if comment else '<p data-i18n="no_summary">No summary.</p>'
+    evidence_html = ""
+    if r.get("kind") == "work_sample":
+        evidence = r.get("work_sample_evidence") or {}
+        labels = {"agent_protocol": "channel_agent", "workspace": "channel_workspace"}
+        channel = labels.get(evidence.get("submission_channel"), "channel_unknown")
+        review = evidence.get("review")
+        if review not in ("checked_source", "tested_output"):
+            review = "review_unknown"
+        question = {"checked_source": "follow_source", "tested_output": "follow_test"}.get(review, "sample_followup")
+        count = esc_attr(str(evidence.get("agent_replies", "—")))
+        evidence_html = (
+            f'<p data-i18n="{channel}">{i18n.I18N["zh"][channel]}</p>'
+            f'<p><span data-i18n="reply_count">记录的 Agent 回复数</span> · {count}</p>'
+            f'<p data-i18n="{review}">{i18n.I18N["zh"][review]}</p>'
+            f'<p class="note" data-i18n="{question}">{i18n.I18N["zh"][question]}</p>'
+        )
     id_line = f'<p class="note mono">CREDENTIAL ID · {vid}</p>' if vid else ""
     return f"""
 <div class="frame">
@@ -6794,6 +6819,7 @@ def verify_body(r: dict) -> str:
       {h3}
       <p class="note">{co} · {who}</p>
       {id_line}
+      {evidence_html}
       <div class="quote" style="margin-top:18px">
         <b class="mono" data-i18n="deliv_quality">deliverable completeness</b><br>{esc_attr(str(u))} / 100
         <br><br><b class="mono" data-i18n="ai_orch">task execution</b><br>{esc_attr(str(o))} / 100

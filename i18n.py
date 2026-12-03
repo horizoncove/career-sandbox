@@ -30,6 +30,18 @@ I18N = {
 _S = {
     "six_axis_score": ("六轴得分", "Six-axis score", "6軸スコア", "6축 점수"),
     "publish_profile": ("发布公开档案", "Publish public profile", "公開プロフィールを公開する", "공개 프로필 게시"),
+    'review_opt_in': ('公开复核方式（本人声明，可选）', 'Public review method (self-reported, optional)', '公開する確認方法（本人申告・任意）', '공개 검토 방식 (본인 진술, 선택 사항)'),
+    'review_none': ('不公开声明', 'No public declaration', '申告を公開しない', '진술 공개 안 함'),
+    'checked_source': ('本人声明：已对照原始材料', 'Candidate reports checking against source material', '本人申告：原資料と照合済み', '본인 진술: 원본 자료와 대조함'),
+    'tested_output': ('本人声明：已测试交付结果', 'Candidate reports testing the deliverable', '本人申告：成果物をテスト済み', '본인 진술: 결과물을 테스트함'),
+    'follow_source': ('面试追问：你核对了哪条原文？它支持交付物中的哪个结论？', 'Interview prompt: Which source passage did you check and which conclusion does it support?', '面接の質問：どの原文を確認し、どの結論を裏付けましたか。', '면접 질문: 어떤 원문을 확인했고 어떤 결론을 뒷받침했나요?'),
+    'follow_test': ('面试追问：你选了哪个测试输入？预期与实际结果分别是什么？', 'Interview prompt: Which input did you test, and what were the expected and actual outcomes?', '面接の質問：どの入力をテストし、期待値と実際の結果は何でしたか。', '면접 질문: 어떤 입력을 테스트했고 예상 결과와 실제 결과는 무엇이었나요?'),
+    'channel_agent': ('提交渠道 · Agent 协议', 'Submitted via the Agent protocol', '提出経路 · Agent プロトコル', '제출 경로 · Agent 프로토콜'),
+    'channel_workspace': ('提交渠道 · 工作台', 'Submitted via the workspace', '提出経路 · ワークスペース', '제출 경로 · 작업 공간'),
+    'channel_unknown': ('提交渠道未记录', 'Submission channel unrecorded', '提出経路の記録なし', '제출 경로 기록 없음'),
+    'review_unknown': ('未记录候选人复核声明', 'No candidate review declaration recorded', '候補者による確認の申告なし', '후보자 검토 진술 기록 없음'),
+    'reply_count': ('记录的 Agent 回复数', 'Recorded Agent replies', '記録された Agent 応答数', '기록된 Agent 응답 수'),
+    'sample_followup': ('面试追问：选一处交付结果，你怎样验证它可以采用？', 'Interview prompt: Pick one part of the deliverable. How did you verify it was ready to use?', '面接の質問：成果物の一部を選び、採用できるとどう確認しましたか。', '면접 질문: 결과물에서 한 부분을 골라 실제로 사용할 수 있다고 어떻게 검증했는지 설명해 주세요.'),
     # chrome
     "tagline": ("作品样本，不是关键词", "work samples, not keywords", "キーワードではなくワークサンプル", "키워드가 아니라 작업 샘플"),
     "workspace": ("工作台", "Workspace", "ワークスペース", "워크스페이스"),

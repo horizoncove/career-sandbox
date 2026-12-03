@@ -1192,7 +1192,7 @@ def finish_mock_run(c, row, *, ask_finish=None):
     return {"score": out.get("score"), "report": out.get("report"), "weakness": merged}, None
 
 
-def evaluate_sandbox_run(c, row, output: str, *, ev_fn=None):
+def evaluate_sandbox_run(c, row, output: str, *, ev_fn=None, submitted_by="workspace", review_method=None):
     """Score a submitted deliverable. Charge only after a successful evaluate. No invented scores."""
     if row["mode"] != "WORK_SANDBOX":
         return None, "bad run", 400
@@ -1220,7 +1220,15 @@ def evaluate_sandbox_run(c, row, output: str, *, ev_fn=None):
         return None, "evaluate_failed", 502
     if not take_credits(c, uid, 5, "sandbox evaluate"):
         return None, "not enough credits", 402
-    result = {"output": output, "evaluation": ev}
+    # Freeze only public facts at scoring time. Neither prompts nor replies
+    # belong in the ATS response, and later session activity cannot change it.
+    evidence = {
+        "submission_channel": submitted_by,
+        "agent_replies": sum(1 for item in st.get("log", [])
+                            if isinstance(item, dict) and item.get("reply")),
+        "review": review_method if submitted_by == "workspace" and review_method in ("checked_source", "tested_output") else "unrecorded",
+    }
+    result = {"output": output, "evaluation": ev, "work_sample_evidence": evidence}
     c.execute("UPDATE runs SET result=?, updated_at=? WHERE id=?",
               (json.dumps(result, ensure_ascii=False), now(), rid))
     c.execute("UPDATE profiles SET highlights=?, updated_at=? WHERE user_id=?",
@@ -1376,7 +1384,7 @@ def apply_agent_reply(c, row, answer: str, ask_question=None, ask_finish=None, e
                   (json.dumps(st, ensure_ascii=False), now(), row["id"]))
         row = c.execute("SELECT * FROM runs WHERE id=?", (row["id"],)).fetchone()
         payload = {"type": "done"}
-        ev, _err, ev_code = evaluate_sandbox_run(c, row, answer, ev_fn=ev_fn)
+        ev, _err, ev_code = evaluate_sandbox_run(c, row, answer, ev_fn=ev_fn, submitted_by="agent_protocol")
         if ev and ev_code == 200:
             payload["evaluation"] = ev
             payload["evaluated"] = True
@@ -1522,9 +1530,11 @@ def verify_info(c, rid: str):
     if not info:
         row = c.execute("SELECT r.*, u.name AS user_name FROM runs r "
                         "LEFT JOIN users u ON u.id = r.user_id WHERE r.id = ?", (rid,)).fetchone()
-        if not row or row["mode"] != "WORK_SANDBOX":
+        if not row or row["mode"] != "WORK_SANDBOX" or not run_finished(row):
             return None
+        result = load_run_result(row)
         info = {
+            "work_sample_evidence": result.get("work_sample_evidence"),
             "verify_id": rid,
             "kind": "work_sample",
             "job_title": row["job_title"], "job_company": row["job_company"],
@@ -1541,7 +1551,7 @@ def public_credential(info: dict) -> dict:
     """JSON shape for ATS/partner integrations. No contact data, ever."""
     ev = info.get("evaluation") or {}
     rid = str(info.get("verify_id") or "")
-    return {
+    credential = {
         "id": rid,
         "kind": info.get("kind") or "",
         "role": info.get("job_title") or "",
@@ -1559,6 +1569,16 @@ def public_credential(info: dict) -> dict:
         "embed_url": f"{BASE}/embed/verify/{rid}",
         "schema": "career-sandbox.credential/v1",
     }
+
+    if info.get("kind") == "work_sample":
+        evidence = info.get("work_sample_evidence") or {}
+        credential["work_sample"] = {
+            "time_limit_minutes": info.get("minutes"),
+            "submission_channel": evidence.get("submission_channel", "unrecorded"),
+            "agent_replies": evidence.get("agent_replies"),
+            "review": evidence.get("review", "unrecorded"),
+        }
+    return credential
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -2920,7 +2940,7 @@ class Handler(BaseHTTPRequestHandler):
                     row = c.execute("SELECT * FROM runs WHERE id=? AND user_id=?", (rid, uid)).fetchone()
                     if not row:
                         return self._json({"error": "bad run or output too short"}, 400)
-                    payload, error, code = evaluate_sandbox_run(c, row, output)
+                    payload, error, code = evaluate_sandbox_run(c, row, output, review_method=b.get("public_review_method"))
                     if error:
                         return self._json({"error": error}, code)
                     return self._json(payload)

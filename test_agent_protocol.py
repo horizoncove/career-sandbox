@@ -492,6 +492,10 @@ class AgentProtocolTest(unittest.TestCase):
             self.assertIsNone(err)
             self.assertEqual(out["type"], "done")
             self.assertTrue(out.get("evaluated"))
+            evidence = app.public_credential(app.verify_info(c, rid))["work_sample"]
+            self.assertEqual(evidence["submission_channel"], "agent_protocol")
+            self.assertEqual(evidence["review"], "unrecorded")
+            self.assertEqual(evidence["agent_replies"], 1)
             self.assertEqual(out["total"], 1)
             self.assertEqual(out["evaluation"]["total"], 84)
             self.assertEqual(self.eval_calls, 1)
@@ -503,6 +507,28 @@ class AgentProtocolTest(unittest.TestCase):
             self.assertEqual(status["total"], 1)
             self.assertEqual(status["evaluation"]["total"], 84)
             self.assertNotIn(raw, json.dumps(status))
+
+    def test_workspace_review_frozen_at_scoring(self):
+        with app.db() as c:
+            payload, _, _ = app.start_agent_session(c, self._me(c), "sandbox", JD, make_task=self._task)
+            rid = payload["runId"]
+            run = c.execute("SELECT * FROM runs WHERE id=?", (rid,)).fetchone()
+            state = app.load_run_state(run)
+            state["log"] = [{"prompt": "private fixture", "reply": ANSWER_SANDBOX}]
+            c.execute("UPDATE runs SET state=? WHERE id=?", (json.dumps(state), rid))
+            run = c.execute("SELECT * FROM runs WHERE id=?", (rid,)).fetchone()
+            self.assertIsNone(app.verify_info(c, rid))
+            _, error, _ = app.evaluate_sandbox_run(c, run, ANSWER_SANDBOX, ev_fn=self._eval,
+                                                   review_method="tested_output")
+            self.assertIsNone(error)
+            frozen = c.execute("SELECT * FROM runs WHERE id=?", (rid,)).fetchone()
+            app.evaluate_sandbox_run(c, frozen, ANSWER_SANDBOX, ev_fn=self._eval, review_method="checked_source")
+            info = app.verify_info(c, rid)
+            evidence = app.public_credential(info)["work_sample"]
+            self.assertEqual(evidence["review"], "tested_output")
+            self.assertEqual(evidence["submission_channel"], "workspace")
+            self.assertNotIn("private fixture", json.dumps(evidence))
+            self.assertIn('data-i18n="follow_test"', app.ui.verify_body(info))
 
     def test_auto_evaluate_failure_does_not_charge(self):
         def boom(*_a, **_k):

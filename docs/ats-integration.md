@@ -53,6 +53,17 @@
 | Moka / 北森 | 走它们的开放平台，在候选人详情页加「查看证据」标签页 | 对方商务开通 + 回调地址备案 |
 | Greenhouse / Lever | 申请 partner 集成，审核后进他们的 marketplace | 公司主体、隐私政策、数据删除流程文档 |
 
+工作样本凭证附带 `work_sample` 对象。
+
+| 字段 | 含义 |
+|---|---|
+| `time_limit_minutes` | 任务配置的限时，缺失为 null |
+| `submission_channel` | 评分时收到交付物的渠道，取值 workspace、agent_protocol 或 unrecorded |
+| `agent_replies` | 定稿时记录的 Agent 回复数，历史样本无记录为 null |
+| `review` | 可选的候选人公开声明：checked_source（对照原材料）、tested_output（测试结果）、unrecorded（无声明） |
+
+复核方式由候选人在工作台交付时选择，独立于评分。报告和自定义考卷沿用原有凭证字段。
+
 ## 5. 边界（写死，不因客户要求改）
 
 1. **只读**：ATS 只能查，不能改我们的凭证。
