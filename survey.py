@@ -476,8 +476,11 @@ def handle_http(handler) -> bool:
     ip_hash = hashlib.sha256(handler._ip().encode("utf-8", "ignore")).hexdigest()[:16]
     with app.db() as c:
         try:
-            return handler._json(add(c, body, lang=lang, ip_hash=ip_hash))
+            out = add(c, body, lang=lang, ip_hash=ip_hash)
         except ValueError as e:
             info = e.args[0] if e.args else {}
             fields = info.get("fields", []) if isinstance(info, dict) else []
             return handler._json({"error": "有必填题没填或取值不合法", "fields": fields}, 400)
+        # 先落盘再回响应：否则客户端拿到 200 后立刻查询可能读不到这一行。
+        c.commit()
+    return handler._json(out)
