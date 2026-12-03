@@ -42,6 +42,11 @@ _S = {
     'review_unknown': ('未记录候选人复核声明', 'No candidate review declaration recorded', '候補者による確認の申告なし', '후보자 검토 진술 기록 없음'),
     'reply_count': ('记录的 Agent 回复数', 'Recorded Agent replies', '記録された Agent 応答数', '기록된 Agent 응답 수'),
     'sample_followup': ('面试追问：选一处交付结果，你怎样验证它可以采用？', 'Interview prompt: Pick one part of the deliverable. How did you verify it was ready to use?', '面接の質問：成果物の一部を選び、採用できるとどう確認しましたか。', '면접 질문: 결과물에서 한 부분을 골라 실제로 사용할 수 있다고 어떻게 검증했는지 설명해 주세요.'),
+    'practice_matches': ('工作样本匹配的练习岗位', 'Practice roles matched to your work samples', '成果物に関連する練習職種', '작업 샘플과 관련된 연습 직무'),
+    'matches_no_terms': ('已评分的交付物暂未命中目录中的岗位术语。', 'No catalog role terms were found in your scored deliverables.', '採点済みの成果物に職種の関連用語が見つかりません。', '채점된 결과물에서 직무 관련 용어를 찾지 못했습니다.'),
+    'matches_no_sample': ('完成一份工作样本并取得评分后，这里会显示相关岗位。', 'Complete a scored work sample to see related roles.', '採点済みの成果物ができると関連職種が表示されます。', '작업 샘플 채점을 완료하면 관련 직무가 표시됩니다.'),
+    'matches_basis': ('按命中的工作样本数、佐证条目数和岗位术语数排序。可打开原交付物检查上下文。', 'Sorted by matching samples, supporting entries and distinct role terms. Open a sample to inspect the context.', '一致した成果物数、裏付け項目数、職種用語数の順です。元の成果物で文脈を確認できます。', '일치한 샘플 수, 근거 항목 수, 직무 용어 수 순입니다. 원본에서 맥락을 확인하세요.'),
+    'matches_archive': ('档案佐证', 'Supporting archive entries', '裏付けとなる記録', '근거 자료'),
     # chrome
     "tagline": ("作品样本，不是关键词", "work samples, not keywords", "キーワードではなくワークサンプル", "키워드가 아니라 작업 샘플"),
     "workspace": ("工作台", "Workspace", "ワークスペース", "워크스페이스"),

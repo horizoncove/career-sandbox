@@ -424,6 +424,28 @@ class EvaluationsTest(unittest.TestCase):
         self.assertGreater(summary["hexagon_pct"], 0)
         self.assertTrue(any(a["key"].startswith("evidence:") for a in summary["actions"]))
 
+    def test_role_matches_use_only_own_scored_deliverables(self):
+        self._insert_user(1)
+        self._insert_user(2, "other@example.test")
+        with app.db() as c:
+            for rid, uid, output, score in [
+                ("both", 1, "React component calls Redis via API", {"total": 64}),
+                ("unfinished", 1, "ETL pipeline", {}),
+                ("other", 2, "Spark warehouse", {"total": 95}),
+            ]:
+                c.execute("INSERT INTO runs(id,user_id,mode,state,result,created_at,updated_at) "
+                          "VALUES(?,?,'WORK_SANDBOX','{}',?,'2026','2026')",
+                          (rid, uid, json.dumps({"output": output, "evaluation": score})))
+            entries = {"e1": {"usable": True, "level": "verified", "excerpt": "React"},
+                       "hidden": {"usable": True, "level": "verified", "excerpt": "Redis", "hidden": True}}
+            result = evaluations.matched_practice_roles(c, 1, entries, "en")
+        self.assertEqual(result["scored_samples"], 1)
+        front, back = result["roles"]
+        self.assertEqual([front["job_id"], back["job_id"]], ["se-frontend", "se-backend"])
+        self.assertEqual(front["evidence_ids"], ["e1"])
+        self.assertEqual(back["evidence_ids"], [])
+        self.assertEqual(back["samples"][0]["run_id"], "both")
+
     def test_report_id_stable_and_not_shared(self):
         a = evaluations._report_id(1, "se-backend", 3)
         self.assertEqual(a, evaluations._report_id(1, "se-backend", 3))

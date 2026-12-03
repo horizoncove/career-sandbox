@@ -492,6 +492,7 @@ class AgentProtocolTest(unittest.TestCase):
             self.assertIsNone(err)
             self.assertEqual(out["type"], "done")
             self.assertTrue(out.get("evaluated"))
+            self.assertIn("practice_role_matches", out)
             evidence = app.public_credential(app.verify_info(c, rid))["work_sample"]
             self.assertEqual(evidence["submission_channel"], "agent_protocol")
             self.assertEqual(evidence["review"], "unrecorded")
@@ -504,6 +505,7 @@ class AgentProtocolTest(unittest.TestCase):
             self.assertTrue(app.run_finished(run))
             status = app.agent_status_payload(c, run, self._me(c))
             self.assertTrue(status.get("evaluated"))
+            self.assertEqual(out["practice_role_matches"], status["practice_role_matches"])
             self.assertEqual(status["total"], 1)
             self.assertEqual(status["evaluation"]["total"], 84)
             self.assertNotIn(raw, json.dumps(status))

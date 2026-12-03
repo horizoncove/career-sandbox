@@ -3792,7 +3792,7 @@ function fs6Render(force){
     content.hidden=false;
     content.innerHTML=[
       fs6ArchiveHtml(),fs6HexHtml(),fs6StressHtml(),fs6TaskHtml(),fs6InventoryHtml(),fs6ReportHtml(),
-      fs6BenchHtml()
+      fs6MatchesHtml(),fs6BenchHtml()
     ].join('');
   }
   fs6Tick();
@@ -4148,6 +4148,21 @@ function fs6ReportHtml(){
 }
 
 // ---- 07 industry benchmark
+function fs6MatchesHtml(){
+  const match=(fs6State.report||{}).practice_role_matches;
+  if(!match)return '';
+  let html='<section class="fs6-card"><h3>'+esc(t('practice_matches'))+'</h3>';
+  if(!match.roles.length)return html+'<p>'+esc(t(match.scored_samples?'matches_no_terms':'matches_no_sample'))+'</p></section>';
+  html+='<p>'+esc(t('matches_basis'))+'</p><ul>';
+  for(const role of match.roles){
+    const links=role.samples.map(s=>'<a href="'+CS_BASE+'/verify/'+encodeURIComponent(s.run_id)+'">'+esc(s.run_id)+'</a>');
+    html+='<li><a href="'+CS_BASE+'/jobs/'+encodeURIComponent(role.job_id)+'">'+esc(role.title)+'</a> · '
+      +role.terms.map(esc).join(', ')+'<br>'+links.join(' · ');
+    if(role.evidence_ids.length)html+='<br>'+esc(t('matches_archive'))+' '+role.evidence_ids.map(esc).join(', ');
+    html+='</li>';
+  }
+  return html+'</ul></section>';
+}
 function fs6BenchHtml(){
   const rep=fs6State.report||{},bm=rep.benchmark||{};
   if(!bm.title)return '';

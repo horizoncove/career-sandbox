@@ -2067,6 +2067,21 @@ def discipline_report(c, uid: int) -> dict:
     }
 
 
+def matched_practice_roles(c, uid, decisions, lang):
+    samples = []
+    for row in c.execute(
+        "SELECT id,result FROM runs WHERE user_id=? AND mode='WORK_SANDBOX' ORDER BY created_at DESC,id",
+        (uid,),
+    ):
+        result = ep.json_loads(row["result"], {}) or {}
+        if not isinstance(result, dict) or not isinstance(result.get("output"), str):
+            continue
+        evaluation = result.get("evaluation")
+        if isinstance(evaluation, dict) and evaluation.get("total") is not None:
+            samples.append({"id": row["id"], "output": result["output"]})
+    return {"scored_samples": len(samples), "roles": standard_jobs.match_work_samples(samples, decisions, lang)}
+
+
 def comprehensive_report(c, uid, me, lang, handler) -> dict:
     obj, decisions = seeker_archive.load_confirmed_archive(c, uid)
     state = setup_codes.get_state(c, uid)
@@ -2122,6 +2137,7 @@ def comprehensive_report(c, uid, me, lang, handler) -> dict:
         "job": {"id": job["id"], "title": job["title"], "family": job.get("family")} if job else None,
         "summary": summary,
         "benchmark": _bench,
+        "practice_role_matches": matched_practice_roles(c, uid, decisions, lang),
         "discipline": disc,
         "archive": slim_archive,
         "hexagon": {

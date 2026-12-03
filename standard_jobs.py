@@ -7,6 +7,8 @@ Gap reports cite only this catalog, never company text.
 """
 from __future__ import annotations
 
+import re
+
 import exam_bank
 
 FAMILY_ID = "software_engineering"
@@ -468,6 +470,40 @@ def _signal_score(text: str, signals: tuple) -> int:
         if sig.lower() in low or sig in blob:
             score += 1
     return score
+
+
+def match_work_samples(samples, decisions, lang="zh") -> list[dict]:
+    """Suggest practice roles using terms in scored deliverables and corroborating excerpts."""
+    samples = list(samples)
+    if not samples:
+        return []
+    matches = []
+    for job in JOBS:
+        patterns = {}
+        for term in SPECIALTY_SIGNALS.get(job["id"], ()):
+            pattern = re.escape(term)
+            if term.isascii():
+                pattern = r"(?<![a-z0-9])" + pattern + r"(?![a-z0-9])"
+            patterns[term] = re.compile(pattern, re.IGNORECASE)
+        terms = set()
+        work = []
+        for sample in samples:
+            hits = [term for term, pattern in patterns.items() if pattern.search(sample["output"])]
+            if hits:
+                work.append({"run_id": sample["id"], "terms": hits})
+                terms.update(hits)
+        if not work:
+            continue
+        evidence_ids = [
+            eid for eid, entry in decisions.items()
+            if entry.get("usable") and not entry.get("hidden")
+            and entry.get("level") in ("verified", "source_linked")
+            and any(patterns[term].search(entry.get("excerpt") or "") for term in terms)
+        ]
+        matches.append({"job_id": job["id"], "title": _pick(job["title"], lang),
+                        "terms": sorted(terms), "samples": work, "evidence_ids": sorted(evidence_ids)})
+    return sorted(matches, key=lambda m: (-len(m["samples"]), -len(m["evidence_ids"]),
+                                         -len(m["terms"]), m["job_id"]))
 
 
 def recommend(obj: dict | None, lang: str = "zh") -> dict | None:

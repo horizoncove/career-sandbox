@@ -34,6 +34,7 @@ import access_invites
 import agent_identity
 import custom_exams
 import evaluations
+import standard_jobs
 import exam_protocol
 import feedback
 import i18n
@@ -1388,6 +1389,8 @@ def apply_agent_reply(c, row, answer: str, ask_question=None, ask_finish=None, e
         if ev and ev_code == 200:
             payload["evaluation"] = ev
             payload["evaluated"] = True
+            payload["practice_role_matches"] = standard_jobs.match_work_samples(
+                [{"id": row["id"], "output": answer}], {}, st.get("lang") or "zh")
             if ev.get("verifyPath"):
                 payload["verifyPath"] = ev["verifyPath"]
             row = c.execute("SELECT * FROM runs WHERE id=?", (row["id"],)).fetchone()
@@ -1446,6 +1449,9 @@ def agent_status_payload(c, row, me) -> dict:
         out["evaluation"] = ev
         out["verifyPath"] = f"{BASE}/verify/{row['id']}"
         out["evaluated"] = True
+        out["practice_role_matches"] = standard_jobs.match_work_samples(
+            [{"id": row["id"], "output": load_run_result(row).get("output") or ""}],
+            {}, st.get("lang") or "zh")
     return out
 
 # ---------------------------------------------------------------- handler
