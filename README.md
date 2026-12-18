@@ -61,6 +61,8 @@ python access_invites.py mint --db data/app.db --count 1 --out codes.txt
 
 ## 工作流验收（`/workflows`）
 
+[内测操作手册](docs/internal-test.md) · 干净环境、双端联调、异常用例、报告保存与撤销。
+
 默认 `/workflows` 或 `#report` 直接展示合成数据的示例报告，不是访客的成绩。可展开「查看预约案例的验收依据」看具体证据。示例故意保留旧安排且缺交新版汇总，变更后 45/100；只有需求归集、异常跟进两轮均通过。当前可操作案例只有预约改期，使用平台生成的订单，不需要模型服务，不抓取职位、不联系客户。
 
 1. **试跑案例**（`#demo`）：点「提交初稿，接收客户变更」，默认初交 100/100。店主追加改期和新预约。点「重放并验收」：C 的 12:00 已生效，却仍占着原来的 11:00，变更后得 65/100。取消勾选变更后的交接对账即可复现示例报告（45/100）。重新勾选，切换到 11:00 由 D 占用的表，再验收得 100/100。示例不存档，可重新开始。
@@ -78,8 +80,8 @@ python access_invites.py mint --db data/app.db --count 1 --out codes.txt
 | 公开 | `brief`：`{"brief_id":"sample"}` 或已发布编号 | 委托、岗位来源、`fields` 标签字典、`rubric`、示例流水与交付物 |
 | 公开 | `publish`：`{"rubric":{"points":{"inbox":20,"ledger":35,"callbacks":25,"summary":20},"minutes":15}}` | `brief_id` |
 | 公开 | `simulate`：`rubric`、`delivery`，可追加 `revision` | 固定示例的 `report` 和 `change`，不接受简历 |
-| 本人工作台 | `authorize`：`brief_id`、`resumes`、`consent:true` | 仅绑定当前建档 Agent 会话的 `id` |
-| 本人工作台 | `history`：`{"version":"shop-bookings-v2"}`；`revoke`：`id` | 最近 50 次私人记录；撤销并删除指定记录 |
+| 本人工作台 | `authorize`：`brief_id`、`resumes`、`consent:true`，页面同时传 `history` 返回的 `connection_id` | 返回记录 `id`，仅绑定当前 Agent 会话；确认时连接变更返回 409 |
+| 本人工作台 | `history`：`{"version":"shop-bookings-v2"}`，可传上页的 `next_before` 作为 `before`；`revoke`：`id` | 每页最多 50 次私人记录、当前 `connection_id`（未连接为 null）、非当前连接的记录编号 `detached`；撤销并删除指定记录 |
 | 已授权 Agent | `packet`：`id` | `packet` 含本轮 `events`、规则、获准的 `resumes` 与格式示意 `delivery_format` |
 | 已授权 Agent | `submit`：`id`、`resumes` 原值、`delivery` | 初交 `report`、追加请求 `change.request` 和 `change.events` |
 | 已授权 Agent | `revise`：`id`、更新后的整份 `delivery` | 保留初交 `report`，另给 `change.report`；跳过初交返回 409，两轮各自可原样重试，改写已交内容返回 409 |
@@ -93,7 +95,7 @@ python access_invites.py mint --db data/app.db --count 1 --out codes.txt
 - 初交：`{"inbox":["A","B","C"],"ledger":{"10:00":"A","11:00":"C"},"callbacks":{"B":10},"summary":{"booked":2,"waiting":1,"cancelled":0}}`
 - 变更后：`{"inbox":["A","B","C","D","E"],"ledger":{"10:00":"E","11:00":"D","12:00":"C"},"callbacks":{"B":10},"summary":{"booked":3,"waiting":1,"cancelled":1}}`
 
-正式委托更换单号、时段和事件顺序。初交按 `packet.events`，变更后追加 `change.events`，不要覆盖初始流水。只提交有分值的字段，缺失项为零分；额外字段、非本批单号或时段会被拒绝。运行 `python -m unittest -v test_workflows` 可验证完整协议与权限边界。
+正式委托更换单号、时段和事件顺序。初交按 `packet.events`，变更后追加 `change.events`，不要覆盖初始流水。每轮至少提交一个有分值的字段，其余缺失项为零分；额外字段、非本批单号或时段会被拒绝。运行 `python -m unittest -v test_workflows` 可验证完整协议与权限边界。
 
 ## 招聘方需求调研（`/survey`）
 
