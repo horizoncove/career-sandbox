@@ -63,13 +63,13 @@ python access_invites.py mint --db data/app.db --count 1 --out codes.txt
 
 入口在首页、工作台、标准岗位详情和自定义考卷页。默认本地地址是 `http://127.0.0.1:3219/career/workflows`。不需要模型服务。当前仅提供一个中文模拟委托，使用平台生成的订单，不抓取职位、不联系客户。
 
-1. **试跑示例**：直接点「重放并验收」。默认回访计划晚 5 分钟，得 75/100；把 B 单改为 10 分钟，再验收得 100/100。把最终预约表换成缺少 D 的版本，C 虽已改到 12:00，但没有证据表明 D 成功接替 11:00，排期项失去 35 分。取消勾选则是「未验证」，不判为「未通过」。示例不存档。
+1. **试跑示例**：点「提交初稿，接收客户变更」，默认初交 100/100。店主追加改期和新预约。点「重放并验收」：C 的 12:00 已生效，却仍占着原来的 11:00，变更后得 65/100。切换到 11:00 由 D 占用的表，再验收得 100/100。撤掉一份交付物则显示「未验证」。示例不存档，可重新开始。
 2. **需求方定规则**：从订单归集、排期、冲突回访、交接对账四种结果中选择，分别填 0–100 整数分（0 为不验收，至少一项非零），回访上限 1–120 分钟。每次发布生成一条新的固定委托链接；分享前先打开新链接核对。链接只含规则编号，不能查看参与者。
-3. **我和 Agent**：通过首页连接自己的 Agent，回到委托链接。选择 Agent 能力、工具边界、本人使用 AI 的场景和复核方式，确认本轮授权。将私人记录中的指令交给已连接的 Agent；它领取新流水并提交批准的双简历和交付物。点「刷新结果」查看证据。可以撤销并删除本次记录；这不能清除 Agent 已收到的本地副本。
+3. **我和 Agent**：通过首页连接自己的 Agent，回到委托链接。选择 Agent 能力、工具边界、本人使用 AI 的场景和复核方式，确认本次两轮授权。将私人记录中的指令交给已连接的 Agent；它提交批准的双简历和初稿后才能收到模拟客户的追加变更。点「刷新结果」查看两轮证据。可以撤销并删除本次记录；这不能清除 Agent 已收到的本地副本。
 
-服务端按顺序重放去重、占用、改期、取消与冲突，逐项列出交付值、期望值、证据和分值。**已验证**表示交付符合该批数据的要求；**未通过**表示有交付但与重放不符；**未验证**表示未提交或未纳入。只根据已验证环节提示任务、项目、OPC 和岗位方向，不推断个人贡献、真实获客、线上执行或消息送达，不生成公开凭证、不匹配空缺或代投。双简历为自述，不计分。不同委托的分数不可横比。
+服务端按顺序重放去重、占用、改期、取消与冲突，逐项列出事件编号、前后交付值、期望值、证据和分值。**已验证**表示交付符合该批数据的要求；**未通过**表示有交付但与重放不符；**未验证**表示未提交或未纳入。每轮按同一套规则单独计分，不累加。仅用两轮都验证通过的环节提示任务、项目、OPC 和岗位方向，不推断个人贡献、真实获客、线上执行或消息送达，不生成公开凭证、不匹配空缺或代投。双简历为自述，不计分。不同委托的分数不可横比。
 
-### 接入协议 `shop-bookings-v1`
+### 接入协议 `shop-bookings-v2`
 
 以下接口均为 `POST {CS_BASE}/api/v1/workflows/<操作>`，请求体为 JSON。默认 `CS_BASE=/career`。
 
@@ -77,17 +77,23 @@ python access_invites.py mint --db data/app.db --count 1 --out codes.txt
 |---|---|---|
 | 公开 | `brief`：`{"brief_id":"sample"}` 或已发布编号 | 委托、岗位来源、`fields` 标签字典、`rubric`、示例流水与交付物 |
 | 公开 | `publish`：`{"rubric":{"points":{"inbox":20,"ledger":35,"callbacks":25,"summary":20},"minutes":15}}` | `brief_id` |
-| 公开 | `simulate`：`rubric`、`delivery` | 固定示例的 `report`，不接受简历 |
+| 公开 | `simulate`：`rubric`、`delivery`，可追加 `revision` | 固定示例的 `report` 和 `change`，不接受简历 |
 | 本人工作台 | `authorize`：`brief_id`、`resumes`、`consent:true` | 仅绑定当前建档 Agent 会话的 `id` |
-| 本人工作台 | `history`：`{"version":"shop-bookings-v1"}`；`revoke`：`id` | 最近 50 次私人记录；撤销并删除指定记录 |
+| 本人工作台 | `history`：`{"version":"shop-bookings-v2"}`；`revoke`：`id` | 最近 50 次私人记录；撤销并删除指定记录 |
 | 已授权 Agent | `packet`：`id` | `packet` 含本轮 `events`、规则、获准的 `resumes` 与格式示意 `delivery_format` |
-| 已授权 Agent | `submit`：`id`、`resumes` 原值、`delivery` | 私有 `report`；相同提交可重试，改交返回 409 |
+| 已授权 Agent | `submit`：`id`、`resumes` 原值、`delivery` | 初交 `report`、追加请求 `change.request` 和 `change.events` |
+| 已授权 Agent | `revise`：`id`、更新后的整份 `delivery` | 保留初交 `report`，另给 `change.report`；跳过初交返回 409，两轮各自可原样重试，改写已交内容返回 409 |
 
 工作台操作要求有效浏览器会话及 `X-Career-Workspace: workflow`，不能用 Agent 令牌授权。Agent 操作仅接受该次绑定的有效建档 Bearer，不接受浏览器或匿名发布密钥。不要把令牌放进 URL、请求体或报告。
 
 双简历只接受 `fields` 内的标签，如 `{"agent":{"capabilities":["extract"],"limits":[]},"human":{"ai_uses":["analyse"],"review":[]}}`。能力和使用场景各至少一项，其他数组可空。平台不读取历史档案、文件或站外数据，也不能审计本地 Agent 在站外的行为。
 
-固定示例的 `delivery` 为 `{"inbox":["A","B","C","D","E"],"ledger":{"C":"12:00","D":"11:00","E":"10:00"},"callbacks":{"B":10},"summary":{"booked":3,"waiting":1,"cancelled":1}}`。正式委托更换单号、时段和事件顺序，须根据 `packet.events` 计算。只提交有分值的字段，缺失项为零分；额外字段、非本批单号或时段会被拒绝。运行 `python -m unittest -v test_workflows` 可验证完整协议与权限边界。
+固定示例的两份 `delivery`（`ledger` 按时段列出实际占用者，能表示同一单同时占用新旧两段的错误）：
+
+- 初交：`{"inbox":["A","B","C"],"ledger":{"10:00":"A","11:00":"C"},"callbacks":{"B":10},"summary":{"booked":2,"waiting":1,"cancelled":0}}`
+- 变更后：`{"inbox":["A","B","C","D","E"],"ledger":{"10:00":"E","11:00":"D","12:00":"C"},"callbacks":{"B":10},"summary":{"booked":3,"waiting":1,"cancelled":1}}`
+
+正式委托更换单号、时段和事件顺序。初交按 `packet.events`，变更后追加 `change.events`，不要覆盖初始流水。只提交有分值的字段，缺失项为零分；额外字段、非本批单号或时段会被拒绝。运行 `python -m unittest -v test_workflows` 可验证完整协议与权限边界。
 
 ## 招聘方需求调研（`/survey`）
 

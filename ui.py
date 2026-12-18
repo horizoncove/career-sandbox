@@ -6780,14 +6780,24 @@ def workflow_body() -> str:
     <a href="#demo">试跑示例</a><a href="#request">需求方定规则</a><a href="#pair">我和 Agent</a>
   </nav>
   <section id="wf-demo" hidden>
-    <h2>模拟接班 · 看看哪里漏了</h2>
-    <p class="note" id="wf-example-note">以下是合成示例，不存档。试着撤掉一份交付物，再次验收。</p>
+    <h2>01　首次交付</h2>
+    <p class="note">合成示例，不存档。交接当前订单后，店主会追加变更。两轮沿用同一套规则，各自计分。</p>
     <div id="wf-example-pair"></div>
     <div id="wf-events"></div>
     <form id="wf-try">
       <div id="wf-items" class="wf-grid"></div>
-      <button class="big">重放并验收</button>
+      <button class="big">提交初稿，接收客户变更</button>
     </form>
+    <div id="wf-update" hidden>
+      <h2>02　店主追加变更</h2>
+      <div id="wf-request-text"></div>
+      <details><summary id="wf-initial-score"></summary><div id="wf-initial"></div></details>
+      <form id="wf-revise">
+        <div id="wf-revised-items" class="wf-grid"></div>
+        <button class="big">重放并验收</button>
+        <button type="button" class="line" id="wf-reset">重新开始</button>
+      </form>
+    </div>
     <div id="wf-result" aria-live="polite"></div>
   </section>
   <section id="wf-request" hidden>
@@ -6805,7 +6815,7 @@ def workflow_body() -> str:
     <p class="note">这些标签是自述，不计分。请如实选择至少一项 Agent 能力和本人使用 AI 的场景，其他项可留空。先和自己的 Agent 核对，再授权它提交。请勿提供密钥或真实订单。</p>
     <form id="wf-consent">
       <div class="wf-grid" id="wf-resumes"></div>
-      <label><input type="checkbox" required id="wf-ok"> 我同意本次仅向已连接的 Agent 提供所选标签及模拟委托，并私下保存两份简历、模拟交付物与报告。无需读取档案、文件或外部数据。</label>
+      <label><input type="checkbox" required id="wf-ok"> 我同意本次仅向已连接的 Agent 提供所选标签及模拟委托，并私下保存两份简历、初交和客户变更两轮交付物与报告。无需读取档案、文件或外部数据。</label>
       <button class="big">授权并领取新委托</button>
     </form>
     <h2>私人记录 <button class="line" id="wf-refresh">刷新结果</button></h2>
@@ -6827,7 +6837,7 @@ WORKFLOW_JS = r"""
                 ai_uses:'应用场景',review:'复核方式'};
   function error(e){
     const messages={brief_not_found:'委托不存在或版本已变更，请向需求方获取新链接。',
-      invalid_input:'请检查当前表单。',empty_rubric:'至少为一个环节设置大于 0 的分值。',
+      invalid_input:'请检查当前表单。',empty_rubric:'至少为一个环节设置大于 0 的分值。',empty_first:'请至少提交一项初稿，才能接收客户变更。',
       invalid_resumes:'请至少选择一项 Agent 能力和一项本人使用 AI 的场景。',connect_agent:'请先从首页连接你自己的 Agent。',
       unauthorized:'请先从首页连接自己的 Agent，再授权或查看记录。',rate_limited:'请求过多，请稍后再试。'};
     el('error').textContent=messages[e.message]||'操作未完成，请刷新重试。';
@@ -6849,23 +6859,32 @@ WORKFLOW_JS = r"""
   const {stages,rubric,fields}=data;
   const entries=Object.entries(stages);
   const format=v=>esc(JSON.stringify(v));
-  const trace=events=>'<div class="wf-trace">'+events.map((r,i)=>
-    `<span><b>0${i+1}</b> ${esc(r.channel)} · ${esc(r.ticket)} · ${esc(r.slot)}</span>`).join('')+'</div>';
+  const trace=(events,offset=0)=>'<div class="wf-trace">'+events.map((r,i)=>
+    `<span><b>0${i+1+offset}</b> ${esc(r.channel)} · ${esc(r.ticket)} · ${esc(r.slot)}</span>`).join('')+'</div>';
   const summaries=resumes=>Object.entries(resumes).map(([side,values])=>{
     const tags=Object.entries(values).flatMap(([key,items])=>items.map(id=>fields[side][key][id]));
     return `<p class="note">${labels[side]} · ${esc(tags.join('、'))}</p>`;
   }).join('');
-  function report(r,catalog){
+  function report(r,catalog,events){
     const names=keys=>keys.map(k=>esc(catalog[k].name)).join('、')||'无';
+    const assessed=r.checks.filter(c=>c.possible);
+    const excluded=r.checks.filter(c=>!c.possible).map(c=>c.stage);
     return `<div class="wf-report"><div class="wf-score">${r.total} / ${r.maximum}</div>
-      <p>已验证 ${r.demonstrated.length} / ${r.checks.length} 环节 · ${names(r.demonstrated)}</p>
+      <p>已验证 ${r.demonstrated.length} / ${assessed.length} 个计分环节 · ${names(r.demonstrated)}</p>
       <p>未通过 · ${names(r.failed)}</p>
-      <p>未验证 · ${names(r.unverified)}</p>`+
+      <p>未验证（缺交） · ${names(r.unverified.filter(k=>!excluded.includes(k)))}</p>
+      ${excluded.length?`<p class="note">不验收 · ${names(excluded)}，不计入分母</p>`:''}
+      ${events?`<details><summary>查看两轮完整流水</summary>${trace(events)}</details>`:''}`+
       r.checks.map(c=>`<div class="entry-card"><b>${esc(catalog[c.stage].name)} ·
-        <span class="${c.state==='已验证'?'good':c.state==='未通过'?'wf-miss':'note'}">${esc(c.state)}</span> ${c.earned}/${c.possible}</b>
+        <span class="${c.state==='已验证'?'good':c.state==='未通过'?'wf-miss':'note'}">${c.possible?esc(c.state):'不验收'}</span> ${c.possible?c.earned+'/'+c.possible:''}</b>
         <p class="note">${esc(c.evidence)}</p>
-        ${c.possible?`<p class="note">交付：${c.actual===null?'缺失':format(c.actual)}<br>重放要求：${format(c.expected)}</p>`:''}</div>`).join('')+
-      '<h2>能继续探索的方向</h2>'+Object.entries(r.directions).map(([kind,text])=>
+        ${c.before&&c.possible?`<p class="note">初交（${esc(c.before.state)}）：${format(c.before.actual??'缺失')}</p>`:''}
+        ${c.possible?`<p class="note">${c.before?'变更后':''}交付：${c.actual===null?'缺失':format(c.actual)}<br>重放要求：${format(c.expected)}</p>`:''}
+        ${c.event_ids?.length?`<small>依据：事件 ${c.event_ids.join('、')} → delivery.${esc(c.stage)}</small>`:''}</div>`).join('')+
+      (Object.keys(r.directions).length?
+        `<h2>可承担范围 · 两轮均已验证</h2><p>${names(r.supported||r.demonstrated)}</p>`:
+        '<p class="note">初交只反映当前流水，处理变更后再判断可承担范围。</p>')+
+      Object.entries(r.directions).map(([kind,text])=>
         `<p><b>${esc(kind)}</b> · ${esc(text)}</p>`).join('')+
       `<p class="note">${esc(r.scope)} 不匹配在招职位，不代投递。规则 ${esc(r.version)}</p></div>`;
   }
@@ -6876,26 +6895,54 @@ WORKFLOW_JS = r"""
     <p>${esc(s.rule)}</p></article>`).join('');
   el('example-pair').innerHTML=summaries(data.example_resumes);
   el('events').innerHTML=trace(data.events);
-  if(rubric.points.callbacks)el('example-note').textContent='以下是合成示例，不存档。初始回访计划故意晚了 5 分钟。先验收一次，再把计划调到时限内重试。';
-  const ledgers=[data.example_delivery.ledger,{C:'12:00',E:'10:00'},{C:'11:00',D:'11:00',E:'10:00'}];
-  el('items').innerHTML=entries.filter(([key])=>rubric.points[key]).map(([key,s])=>`<fieldset>
-    <label><input type="checkbox" checked id="wf-include-${key}"> 提交${esc(s.name)}</label>
-    ${key==='callbacks'?`<label>B 单计划等待 <input id="wf-delay" type="number" min="0" max="1440" required value="${rubric.minutes+5}"> 分钟</label>`:
-      key==='ledger'?`<label>最终预约表 <select id="wf-ledger">${ledgers.map(ledger=>
-        `<option>${Object.entries(ledger).map(([id,slot])=>id+' '+slot).join(' · ')}</option>`).join('')}</select></label>`:
-      `<small>${format(data.example_delivery[key])}</small>`}</fieldset>`).join('');
-  el('try').oninput=()=>{
-    el('result').replaceChildren();
-    if(el('delay'))el('delay').disabled=!el('include-callbacks').checked;
-    if(el('ledger'))el('ledger').disabled=!el('include-ledger').checked;
-  };
+  function sampleInputs(container,example,ledgers){
+    container.innerHTML=entries.filter(([key])=>rubric.points[key]).map(([key,s])=>`<fieldset>
+      <label><input type="checkbox" checked name="${key}"> 提交${esc(s.name)}</label>
+      ${key==='callbacks'?`<label>B 单计划等待 <input type="number" min="0" max="1440" required value="${Math.min(10,rubric.minutes)}"> 分钟</label>`:
+        key==='ledger'?`<label>时段占用表 <select>${ledgers.map(ledger=>
+          `<option>${Object.entries(ledger).map(([slot,id])=>esc(slot)+' '+esc(id)).join(' · ')}</option>`).join('')}</select></label>`:
+        `<small>${format(example[key])}</small>`}</fieldset>`).join('');
+    container.oninput=()=>{
+      el('result').replaceChildren();
+      for(const input of container.querySelectorAll('select,input[type=number]'))
+        input.disabled=!input.closest('fieldset').querySelector('input[type=checkbox]').checked;
+    };
+    return ()=>{
+      const delivery={};
+      for(const {name:key} of container.querySelectorAll('input:checked'))
+        delivery[key]=key==='callbacks'?{B:container.querySelector('input[type=number]').valueAsNumber}:
+          key==='ledger'?ledgers[container.querySelector('select').selectedIndex]:example[key];
+      return delivery;
+    };
+  }
+  const first=sampleInputs(el('items'),data.example_delivery,[data.example_delivery.ledger,{'10:00':'B','11:00':'C'}]);
+  let delivery,revision;
   action(el('try'),'submit',async()=>{
-    const delivery={};
-    for(const [key] of entries)if(el('include-'+key)?.checked)
-      delivery[key]=key==='callbacks'?{B:el('delay').valueAsNumber}:
-        key==='ledger'?ledgers[el('ledger').selectedIndex]:data.example_delivery[key];
-    const result=await send('simulate',{rubric,delivery});
-    el('result').innerHTML=report(result.report,stages);
+    delivery=first();
+    if(!Object.keys(delivery).length)throw new Error('empty_first');
+    const {report:initial,change}=await send('simulate',{rubric,delivery});
+    el('try').hidden=true;
+    el('update').hidden=false;
+    el('initial-score').textContent=`初交 ${initial.total} / ${initial.maximum} · 查看交付与证据`;
+    el('initial').innerHTML=report(initial,stages);
+    el('request-text').innerHTML=`<p>${esc(change.request)}</p>`+trace(change.events,data.events.length)+
+      (rubric.points.ledger?'<p class="note">先按当前表验收，再试着把 11:00 的占用者从 C 改为 D。</p>':'');
+    revision=sampleInputs(el('revised-items'),change.delivery_format,
+      [{'10:00':'E','11:00':'C','12:00':'C'},change.delivery_format.ledger,{'10:00':'E','12:00':'C'}]);
+    el('update').scrollIntoView({block:'start'});
+  });
+  el('reset').onclick=()=>{
+    el('try').reset();
+    el('items').oninput();
+    el('initial-score').parentElement.open=false;
+    el('try').hidden=false;
+    el('update').hidden=true;
+    el('result').replaceChildren();
+    el('try').scrollIntoView({block:'start'});
+  };
+  action(el('revise'),'submit',async()=>{
+    const result=await send('simulate',{rubric,delivery,revision:revision()});
+    el('result').innerHTML=report(result.change.report,stages,data.events.concat(result.change.events));
     el('result').scrollIntoView({block:'start'});
   });
   el('minutes').value=rubric.minutes;
@@ -6920,13 +6967,18 @@ WORKFLOW_JS = r"""
     const packet=run.packet, box=document.createElement('details');
     box.className='cx-attempt';
     const base=location.origin+CS_BASE+endpoint;
-    const instruction=`仅用本次委托批准的双简历和模拟单据，禁止读取其他资料或联系客户。沿用你在本站门禁取得的建档 Bearer，不要回显密钥。POST ${base}packet，JSON ${JSON.stringify({id:run.id})}。按 packet.brief 和 rubric 处理 events，按 delivery_format 的字段格式（不要照抄示例值）生成交付物。POST ${base}submit，JSON 仅含 id、resumes（packet.resumes 原值）和 delivery。`;
-    box.innerHTML=`<summary>${esc(packet.brief_id)} · ${esc(run.id.slice(-6))} · ${run.report?run.report.total+'/'+run.report.maximum:'等候 Agent'}</summary>
+    const instruction=`仅用本次委托批准的双简历和模拟单据，禁止读取其他资料或联系客户。沿用你在本站门禁取得的建档 Bearer，不要回显密钥。POST ${base}packet，JSON ${JSON.stringify({id:run.id})}。若未初交，按 packet.brief 和 rubric 处理 events，按 delivery_format 的字段格式（不要照抄示例值）生成交付物。POST ${base}submit，JSON 仅含 id、resumes（packet.resumes 原值）和 delivery。收到 change 后，将 change.events 追加到初始流水，按原规则更新整份记录。POST ${base}revise，JSON 仅含 id 和完整的 delivery。`;
+    const change=run.change, final=change?.report;
+    const done=final||(!change&&run.report);
+    box.innerHTML=`<summary>${esc(packet.brief_id)} · ${esc(run.id.slice(-6))} · ${done?done.total+'/'+done.maximum:change?'等待变更交付':'等待初交'}</summary>
       <p class="note">本单规则：${Object.entries(packet.rubric.points).map(([k,p])=>esc(packet.stages[k].name)+' '+p+' 分').join(' · ')} · 回访上限 ${packet.rubric.minutes} 分钟</p>
       ${summaries(packet.resumes)}${trace(packet.events)}
-      ${run.report?report(run.report,packet.stages):`<pre>${esc(instruction)}</pre><button class="big">复制给 Agent</button>`}
+      ${run.report?`<details><summary>初交 ${run.report.total} / ${run.report.maximum} · 证据</summary>${report(run.report,packet.stages)}</details>`:''}
+      ${change?`<p>${esc(change.request)}</p>`+trace(change.events,packet.events.length):''}
+      ${final?report(final,packet.stages,packet.events.concat(change.events)):''}
+      ${done?'':`<pre>${esc(instruction)}</pre><button class="big">复制给 Agent</button>`}
       <button class="line">撤销并删除</button>`;
-    if(!run.report)box.querySelector('.big').onclick=()=>copyText(instruction,'已复制指令');
+    if(!done)box.querySelector('.big').onclick=()=>copyText(instruction,'已复制指令');
     action(box.querySelector('.line'),'click',async()=>{
       if(!confirm('永久删除这次双简历、委托记录和报告？'))return;
       await send('revoke',{id:run.id});await history();
