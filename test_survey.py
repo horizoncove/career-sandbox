@@ -12,6 +12,7 @@ import unittest
 import urllib.error
 import urllib.request
 from http.server import ThreadingHTTPServer
+from unittest.mock import Mock
 
 import access_invites
 import app
@@ -89,6 +90,18 @@ class SurveyHTTPTest(unittest.TestCase):
         }
 
     # ---------------------------------------------------------------- routes
+    def test_post_always_stops_dispatch_after_response(self):
+        for body, status in ((self._minimal(), 200), ({"A3": "3m"}, 400)):
+            handler = Mock(command="POST")
+            handler._path.return_value = "/api/v1/survey"
+            handler._ip.return_value = "127.0.0.1"
+            handler._body.return_value = body
+            handler._json.return_value = None
+            self.assertIs(survey.handle_http(handler), True)
+            handler._json.assert_called_once()
+            args = handler._json.call_args.args
+            self.assertEqual(args[1] if len(args) > 1 else 200, status)
+
     def test_survey_page_is_public_without_invite(self):
         status, body = self._req("GET", "/survey")
         self.assertEqual(status, 200)

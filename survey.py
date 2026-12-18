@@ -463,10 +463,17 @@ def export_rows(c: sqlite3.Connection) -> list[list]:
 # ---------------------------------------------------------------- http
 def handle_http(handler) -> bool:
     """挂到 app.Handler 上：POST /api/v1/survey。"""
-    import app
-
     if handler._path() != "/api/v1/survey" or handler.command != "POST":
         return False
+    _submit(handler)
+    # _json writes the response but returns None. Stop dispatch here rather
+    # than sending a second, unrelated 404 from the exam router.
+    return True
+
+
+def _submit(handler) -> None:
+    import app
+
     if not app.rate_ok(handler._ip(), RATE_LIMIT, RATE_WINDOW):
         return handler._json({"error": "提交太频繁，稍后再试"}, 429)
     body = handler._body()
