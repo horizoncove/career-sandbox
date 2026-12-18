@@ -609,23 +609,69 @@ html[lang="zh-Hans"] body,html[lang="ja"] body,html[lang="ko"] body{
 button.big.accent{background:var(--orange);border-color:var(--orange);color:#FFF7F0}
 button.big.accent:hover{filter:brightness(1.08);color:#FFF7F0}
 .landing-sections{padding:0 48px}
-.hero-links{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-top:14px}
-.hero-links .btn-accent{margin-top:0}
+.home-wrap{max-width:1340px;margin:auto;padding:0 48px 32px}
+.home-hero{display:grid;grid-template-columns:1.2fr 1fr;gap:clamp(28px,6vw,92px);padding:clamp(48px,6vw,92px) 0;align-items:center}
+.home-hero>*{min-width:0}
+.home-hero h1{font-size:clamp(32px,3.6vw,51px);line-height:1.25;letter-spacing:-.035em;margin:0;font-weight:600}
+.home-hero h1 span{display:block;font:500 1em/1.35 var(--serif)}
+.home-hero .lead{font-size:17px;line-height:1.8;max-width:30em;margin-top:22px}
+.home-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:28px 0 14px}
+.home-actions a,.home-actions button,.home-wrap #hero-copy-code,.wf .wf-link{display:inline-flex;align-items:center;justify-content:center;
+  min-height:48px;background:var(--ink);color:var(--paper);border:1px solid var(--ink);font:600 15px/1.3 var(--sans);
+  padding:12px 20px;cursor:pointer;text-decoration:none}
+.home-actions button{background:none;color:var(--ink);border-color:#706b5e}
+.home-actions a:hover,.home-actions button:hover,.home-wrap #hero-copy-code:hover,.wf .wf-link:hover{background:var(--teal);color:var(--paper);border-color:var(--teal)}
+.home-wrap [hidden]{display:none}
+.home-hero .note{font:400 13px/1.7 var(--sans);margin:8px 0}
+.home-hero .kicker,.wf .kicker{color:var(--dim);font-size:12px}
+.home-wrap #hero-panel{border-left:2px solid var(--teal);padding:4px 0 4px 18px;margin:18px 0}
+.home-wrap #hero-next,.page-custom a[data-i18n="practice_auth"]{display:inline-flex;align-items:center;min-height:48px;padding:8px 12px;border:1px solid currentColor;color:var(--teal);text-decoration:none}
+.home-wrap #hero-snippet{margin-top:12px}
+.sample-sheet{background:var(--panel);border:1px solid var(--line-2);padding:clamp(16px,2.3vw,32px);border-top:3px solid var(--teal)}
+.sample-sheet header,.sample-sheet .sample-line{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.sample-sheet header{font:500 13px/1.5 var(--mono);color:var(--dim);margin-bottom:20px}
+.sample-sheet header b{color:var(--teal);font-weight:500}
+.sample-sheet h2{font-weight:500;font-size:clamp(21px,2vw,28px);margin:0 0 18px}
+.sample-sheet .sample-line{border-top:1px solid var(--line-2);padding:11px 0}
+.sample-line strong{font-size:15px;font-weight:500}
+.sample-line small{display:block;color:var(--dim);font-size:13px;margin-top:4px}
+.sample-line span{font-size:13px;flex-shrink:0;color:var(--dim)}
+.sample-line .pass{color:var(--teal)}
+.sample-line .miss{color:#ff916c}
+.sample-line span:before{content:"";display:inline-block;border:1px solid currentColor;border-radius:50%;height:7px;width:7px;margin-right:7px}
+.sample-line .pass:before,.sample-line .miss:before{background:currentColor}
+.home-links{display:flex;flex-wrap:wrap;gap:8px 26px;align-items:center;border-block:1px solid var(--line-2);padding:10px 0}
+.home-links a{font-size:14px;padding:10px 0;text-decoration:none}
+.home-links a:hover,.home-wrap .step a{color:var(--teal)}
+.home-wrap .home-jobs{margin-top:38px}
+.home-wrap .step-rail{grid-template-columns:repeat(3,1fr);margin:22px 0 40px;border:0;padding:0;gap:34px}
+.home-wrap .step-rail h3{font-size:18px;font-weight:500;margin:12px 0 8px}
+.home-wrap .step-rail p{font-size:14px;line-height:1.7}
+@media(max-width:900px){
+  .home-wrap{max-width:740px;padding:0 24px 26px}
+  .home-hero{grid-template-columns:1fr;padding:36px 0 26px}
+  .home-hero h1{font-size:clamp(25px,7.9vw,42px)}
+  .home-hero .lead{font-size:15px;margin-top:16px}
+  .home-actions{margin:20px 0 12px;gap:8px}
+  .home-actions a,.home-actions button{font-size:14px;padding:12px}
+  .home-wrap .step-rail{grid-template-columns:1fr;gap:20px}
+  .home-wrap .job-row{grid-template-columns:22px 1fr;gap:4px}
+  .home-wrap .job-row span{grid-column:2}
+}
+@media(max-width:540px){
+  body:has(.home-wrap,.wf) .top{height:60px;padding:0 16px;flex-wrap:nowrap}
+  body:has(.home-wrap,.wf) .top .name{border:0;padding:0;flex:0 1 auto;gap:6px}
+  body:has(.home-wrap,.wf) .top .acts{flex:0 0 auto;gap:4px}
+  body:has(.home-wrap,.wf) .top .acts a,body:has(.home-wrap,.wf) .top .acts button{height:60px;padding:0 4px}
+  .home-wrap{padding-inline:18px}
+  .home-actions>*{flex:1 1 auto}
+}
+@media(max-width:355px){.home-actions>*{flex-basis:100%}}
 .metric-row{display:flex;gap:0;flex-wrap:wrap;margin-top:26px;border-top:1px solid var(--line);padding-top:16px}
 .metric{padding-right:24px;margin-right:24px;border-right:1px solid var(--line)}
 .metric:last-child{border-right:0;margin-right:0;padding-right:0}
 .metric b{display:block;font:700 28px/1 var(--sans);letter-spacing:-.02em;color:var(--ink)}
 .metric span{font:400 10.5px/1.6 var(--mono);color:var(--mute)}
-.proof-line{margin:12px 0 0;font:500 11.5px/1.5 var(--mono);letter-spacing:.05em;color:var(--teal)}
-.agent-panel{background:var(--panel);border:1px solid var(--line);display:flex;flex-direction:column;flex:1}
-.agent-panel-head,.agent-panel-foot{display:flex;justify-content:space-between;gap:12px;padding:12px 16px;font:400 10.5px/1 var(--mono);color:var(--mute);letter-spacing:.1em}
-.agent-panel-head{border-bottom:1px solid var(--line)}
-.agent-panel-foot{border-top:1px solid var(--line)}
-.agent-panel-foot b{color:var(--ink);font-size:11px}
-.agent-panel-body{padding:16px;display:flex;flex-direction:column;gap:10px;flex:1}
-.agent-panel-body .lead{margin:0;font-size:13.5px;max-width:100%}
-.agent-panel-body .big{width:100%;justify-content:center;height:42px;margin:2px 0}
-.agent-panel-body .note{margin:0;font-size:12px}
 .sec-h{display:flex;justify-content:space-between;align-items:baseline;gap:16px;margin:0 0 10px}
 .sec-title{margin:0;font:500 20px/1.25 var(--serif)}
 .sec-label{font:400 10.5px/1 var(--mono);color:var(--mute);letter-spacing:.12em;white-space:nowrap}
@@ -1337,9 +1383,58 @@ def landing_body() -> str:
 """
 
 
-def new_landing_body(granted: bool = False) -> str:
+def _sample_sheet(*, expanded=False) -> str:
+    import workflows
+    result = workflows.example_report()
+    checks = {c["stage"]: c for c in result["checks"]}
+    inbox = checks["inbox"]
+    delay = checks["callbacks"]["actual"]["B"]
+    descriptions = {
+        "inbox": ("需求归集", f"初交记录 {len(inbox['before']['actual'])} 项，变更后 {len(inbox['actual'])} 项，重复请求未重复计入。"),
+        "ledger": ("变更处理", "新安排已生效，但旧安排没有解除，导致后续请求无法接入。"),
+        "callbacks": ("异常跟进", f"冲突均已列出，计划等待 {delay} 分钟，低于 {workflows.DEFAULT['minutes']} 分钟上限。"),
+        "summary": ("交接核对", "初交有汇总，变更后缺少新版汇总，不能据此判断。"),
+    }
+    lines = []
+    evidence_lines = []
+    for check in result["checks"]:
+        title, evidence = descriptions[check["stage"]]
+        color = {"已验证": "pass", "未通过": "miss", "未验证": ""}[check["state"]]
+        detail = f'<small>{evidence}</small>' if expanded else ''
+        lines.append(f'<div class="sample-line"><div><strong>{title}</strong>{detail}</div>'
+                     f'<span class="{color}">{check["state"]}</span></div>')
+        if expanded:
+            evidence_lines.append(f'<p class="note"><b>{title} · {check["earned"]}/{check["possible"]}</b>　'
+                                  f'{esc_attr(check["evidence"])}</p>')
+    evidence_details = ""
+    if expanded:
+        evidence_details = f"""<details><summary>查看预约案例的验收依据 · {result["total"]}/{result["maximum"]}</summary>
+          {''.join(evidence_lines)}
+          <p class="note">示例报告缺交新版汇总；试跑默认勾选该项，取消勾选即可复现本报告。</p>
+        </details>"""
+    return f"""<section class="sample-sheet" aria-label="示例报告">
+      <header><b>示例报告 · 模拟数据</b><span>初交 → 变更后</span></header>
+      <h2>两轮都通过了 {len(result["supported"])} 个环节</h2>
+      {''.join(lines)}{evidence_details}
+    </section>"""
+
+
+def new_landing_body(granted: bool = False, *, brief_id: str = "", mode: str = "", pending: bool = False) -> str:
+    import re
     import access_invites
-    snippet = esc_attr(access_invites.agent_snippet())
+    # Accept a public scenario identifier, never a caller-supplied redirect URL.
+    brief = brief_id if re.fullmatch(r"sample|brief_[a-f0-9]{24}", brief_id) else ""
+    workflow = href("/workflows" + ("?brief=" + brief if brief else ""))
+    if brief or mode not in ("workspace", "practice"):
+        mode = "workflow"
+    target, next_label, follow_up = {
+        "workspace": (href("/workspace"), "进入工作台", "连接后进入建档与考试工作台，另行确认材料读取范围。"),
+        "practice": (href("/practice"), "返回岗位练习", "连接后可开始练习，练习记录仅本人可见。"),
+        "workflow": (workflow + "#pair", "返回委托，确认双简历" if brief else "继续交付演练",
+                     "连接不等于授权。请在委托页核对双简历，再决定是否提交。"),
+    }[mode]
+    snippet = esc_attr(access_invites.agent_snippet(gate_only=mode != "workspace"))
+    legacy = href("/workspace") if granted else href("/?mode=workspace#connect")
     builder_entry = f"""
   <div class="employer-entry">
     <div>
@@ -1349,60 +1444,48 @@ def new_landing_body(granted: bool = False) -> str:
     <a class="btn-accent small" href="{href('/custom')}">免费去出卷</a>
   </div>"""
     return f"""
-<div class="split">
-  <div class="col">
-    <p class="kicker">Career Sandbox · 邀请制能力沙盘</p>
-    <h1><span class="phrase">让 agent 帮你找工作，</span><br><span class="phrase serif-line">投简历前先练到有把握</span></h1>
-    <p class="sub phrase">你的 agent 来做，你来授权和决定</p>
-    <p class="lead">你的 agent 读你授权的材料，整理成证据档案，对准标准岗位找出差距；再走一遍考场、压力测试和模拟任务，最后给你一份能直接用的测评报告和岗位基准。</p>
-    <p class="dont">投递那一下仍由你按；不替你投递，也不编造经历。</p>
-    <p class="hero-links">
-      <a class="btn-accent" href="{href('/jobs')}"><span class="phrase">看看岗位需要什么</span></a>
-      <a class="btn-accent" href="{href('/workflows')}">工作流验收</a>
-      <a class="btn-accent" href="{href('/custom')}">面试官出卷</a>
-      <a class="btn-accent" href="{href('/survey')}">招聘方调研 3 分钟</a>
-      <a class="btn-accent" href="{href('/hr')}">HR 查凭证</a>
-      <a class="btn-accent" href="{href('/board')}">排行榜</a>
-      <a class="btn-accent" href="{href('/feedback')}">留言板</a>
-    </p>
-    <div class="metric-row">
-      <div class="metric"><b>5</b><span>标准岗位</span></div>
-      <div class="metric"><b>8</b><span>项证据要求</span></div>
-      <div class="metric"><b>6</b><span>道考场题</span></div>
-      <div class="metric"><b>90</b><span>六轴合计</span></div>
-    </div>
-    <p class="proof-line">规则固定 · 证据逐字 · 过程可复核</p>
-  </div>
-  <div class="col-session">
-    <div class="agent-panel">
-      <div class="agent-panel-head"><span>给你的 agent</span><span>ONE-TIME CODE</span></div>
-      <div class="agent-panel-body">
-        <p class="lead">复制下面的代码给你的 agent。它会自动连接平台、领取任务并完成。连接成功后本页自动进入工作台。</p>
-        <button class="big accent" type="button" id="hero-copy-code">复制代码</button>
-        <p class="note">点「复制代码」才会生成一条新代码；每次打开页面都会换新，旧代码自动失效。</p>
-        <pre class="invite-snippet" id="hero-snippet">{snippet}</pre>
-        <p class="note" id="hero-wait-note" hidden>正在等待 agent 完成连接…通过后本页自动进入工作台。</p>
-        <p class="note" id="hero-enter-wrap" hidden><a class="btn-accent small" href="{href('/workspace')}">进入工作台</a></p>
+<main class="home-wrap" lang="zh-Hans">
+  <div class="home-hero">
+    <section>
+      <p class="kicker">Career Sandbox · 人与 Agent 交付测评</p>
+      <h1>你和自己的 Agent，<span>能独立接下什么工作？</span></h1>
+      <p class="lead">接一份模拟委托，交出初稿，再应对客户临时变更。报告逐项对照两次交付，告诉你哪些环节做到了，哪些还缺证据。</p>
+      <div class="home-actions">
+        <a href="{workflow}#report">先看一份示例报告</a>
+        <button type="button" id="hero-connect" aria-controls="hero-panel" aria-expanded="false">连接我的 Agent</button>
       </div>
-      <div class="agent-panel-foot"><span>规则固定 · 证据逐字</span><b>01 / 06</b></div>
-    </div>
+      <p class="note">看示例无需授权。正式演练只提交你确认的内容。</p>
+      <div id="hero-panel" hidden{' data-pending' if pending else ''}>
+        <p id="hero-enter-wrap"{'' if granted else ' hidden'}><a id="hero-next" href="{target}">{next_label} →</a></p>
+        <div id="hero-code-wrap"{' hidden' if granted else ''}>
+          <p>把一次性指令复制给自己的 Agent。保持此页打开，连接成功后自动{next_label}。</p>
+          <button type="button" id="hero-copy-code">生成并复制连接代码</button>
+          <pre class="invite-snippet" id="hero-snippet" hidden>{snippet}</pre>
+        </div>
+        <p class="note" role="status" id="hero-wait-note" hidden></p>
+        <p class="note">{follow_up}</p>
+      </div>
+    </section>
+    {_sample_sheet()}
   </div>
-</div>
-<div class="landing-sections">
+  <nav class="home-links" aria-label="更多入口">
+    <a href="{href('/workflows')}#request">需求方设定验收标准 ↗</a>
+    <a href="{href('/custom')}">面试官出卷</a>
+    <a href="{href('/hr')}">HR 查凭证</a>
+    <a href="{href('/practice')}">岗位练习</a>
+    <a href="{legacy}">建档与考试工作台{'' if granted else '（需连接）'}</a>
+  </nav>
   <div class="project-intro">
-    <div class="sec-h"><h2 class="sec-title">这是什么</h2><span class="sec-label">01 / SANDBOX</span></div>
-    <p class="lead">Career Sandbox 是给候选人自己用的能力检测沙盘：你的 AI agent 从你授权的材料里整理证据，对着平台定义的标准岗位练习，平台按固定规则判分，不靠主观印象。</p>
+    <div class="sec-h"><h2 class="sec-title">怎么验证交付能力？</h2><span class="sec-label">01 / SANDBOX</span></div>
     <div class="step-rail">
-      <div class="step"><b>01</b><h3>门禁</h3><p>一条一次性代码交给你的 agent，它自己按规则完成合规测试。</p></div>
-      <div class="step"><b>02</b><h3>建档</h3><p>agent 只读你授权的材料，逐字摘录成证据档案，缺的部分如实标注。</p></div>
-      <div class="step"><b>03</b><h3>选岗</h3><p>后端、前端、全栈、数据、AI / Agent 五个岗位，按八项证据要求给出差距和补法。</p></div>
-      <div class="step"><b>04</b><h3>考场</h3><p>六道题按自己的档案作答，之后是压力测试和限时模拟任务。</p></div>
-      <div class="step"><b>05</b><h3>报告</h3><p>六轴分数、执行画像、岗位基准技能配置和下一步动作，全部由平台计算。</p></div>
+      <div class="step"><b>01</b><h3>确认双简历</h3><p>一份说明 Agent 擅长什么，一份说明你如何使用 AI。两份都由你确认，自述不计分。</p></div>
+      <div class="step"><b>02</b><h3>处理客户变更</h3><p>先交付，再接收追加要求。你们自行分工，验收只看结果，不按人的介入多少扣分。</p></div>
+      <div class="step"><b>03</b><h3>划清可承担范围</h3><p>对照标准回看每一项证据。只有两轮都通过的环节，才列入可承担范围。</p></div>
     </div>
-    <p class="note">平台不替你投递、不展示企业、不采集凭证；登录只在本次浏览器有效，测试链接到期自动失效。</p>
+    <p class="note">平台不替你投递，也不编造经历。这里只做模拟测评，不匹配在招职位。</p>
   </div>
   <div class="home-jobs">
-    <div class="sec-h"><h2 class="sec-title">五个标准岗位</h2><span class="sec-label">02 / STANDARD JOBS</span></div>
+    <div class="sec-h"><h2 class="sec-title"><a href="{href('/jobs')}">看看岗位需要什么</a></h2><span class="sec-label">02 / STANDARD JOBS</span></div>
     <div class="job-grid">
       <a class="job-row" href="{href('/jobs/se-backend')}"><i>01</i><b>后端工程师</b><span>服务端系统、数据与可靠性</span></a>
       <a class="job-row" href="{href('/jobs/se-frontend')}"><i>02</i><b>前端工程师</b><span>界面、交互与工程实践</span></a>
@@ -1422,7 +1505,7 @@ def new_landing_body(granted: bool = False) -> str:
     <span>Career Sandbox · 规则、考场与裁判</span>
     <span><a href="{href('/jobs')}">岗位</a> · <a href="{href('/custom')}">自定义考卷</a> · <a href="{href('/survey')}">招聘方调研</a> · <a href="{href('/hr')}">HR 入口</a> · <a href="{href('/board')}">排行榜</a> · <a href="{href('/feedback')}">留言板</a> · <a href="{href('/employer')}">企业认领</a></span>
   </div>
-</div>
+</main>
 """
 
 
@@ -1784,76 +1867,79 @@ NEW_LANDING_JS = r"""
 (function(){
   const PLACEHOLDER='__WAIT_ID__';
   const pre=$('#hero-snippet');
-  // Raw template. The page shows the placeholder until the visitor explicitly
-  // copies, so a fresh browser open never shows a previously issued snippet.
-  let template='';
-  if(pre){
-    const origin=(window.CS_ORIGIN||location.origin||'').replace(/\/$/,'');
-    template=pre.textContent.replaceAll('https://zhidaoflow.cn', origin);
-    pre.textContent=template;
+  const template=pre.textContent;
+  const connect=$('#hero-connect'), panel=$('#hero-panel'), copyBtn=$('#hero-copy-code');
+  const entry=$('#hero-enter-wrap');
+  let polling=false, issued=false;
+  function expand(open){
+    panel.hidden=!open;
+    connect.setAttribute('aria-expanded',String(open));
+    if(open){
+      (entry.hidden?copyBtn:$('#hero-next')).scrollIntoView({block:'nearest'});
+      if(entry.hidden&&panel.hasAttribute('data-pending'))pollSetup();
+    }
   }
-  let myWait='';
-  function render(id){
-    if(!pre||!id||!template)return;
-    pre.textContent=template.split(PLACEHOLDER).join(id);
-  }
-  let polling=false;
+  connect.onclick=()=>expand(panel.hidden);
   function waitNote(text){
     const note=$('#hero-wait-note');
     if(!note)return;
     note.hidden=false;
     if(text)note.textContent=text;
   }
-  // Enter the workspace, not "/": the server's wait/poll "next" is the landing
-  // page itself, so following it looked like no navigation happened at all.
-  function goWorkspace(){
-    waitNote('Agent 已连接！正在进入工作台…');
-    setTimeout(()=>{location.href=(window.CS_BASE||'')+'/workspace';},600);
+  // Only follow the same-site, server-constructed destination. The invite
+  // response and arbitrary URL parameters never supply the redirect.
+  function continueAfterGate(){
+    waitNote('Agent 已连接，正在继续…');
+    location.assign($('#hero-next').href);
   }
-  // Polling only watches a wait that this browser session already started; it
-  // never mints a code, so a reload cannot invalidate the snippet an agent is
-  // still using. Session cookies die with the browser, so a new open sees none.
+  function clearCode(){
+    issued=false;
+    pre.hidden=true;
+    pre.textContent=template;
+    copyBtn.textContent='生成并复制连接代码';
+  }
   function pollSetup(){
     if(polling)return;polling=true;
-    waitNote('正在等待 agent 连接…');
+    panel.removeAttribute('data-pending');
+    waitNote('正在等待 Agent 连接…');
     function tick(){
       api('/api/v1/invite/wait/poll',{}).then(j=>{
-        if(j&&j.granted){goWorkspace();return;}
-        if(j&&j.expired){polling=false;waitNote('代码已过期，请重新点一次「复制代码」生成新代码。');return;}
-        if(j&&j.waiting)waitNote('正在等待 agent 连接…');
+        if(j&&j.granted){continueAfterGate();return;}
+        if(!j.waiting){
+          polling=false;
+          if(!issued){waitNote('请生成新的连接代码。');return;}
+          clearCode();
+          waitNote('连接代码已失效，请重新生成。');
+          return;
+        }
         setTimeout(tick,2000);
       }).catch(()=>{setTimeout(tick,4000);});
     }
     tick();
   }
-  // One code per page load: reload or a new browser open mints a fresh code
-  // and the server invalidates the browser's previous one.
-  const copyBtn=$('#hero-copy-code');
-  if(copyBtn)copyBtn.onclick=async()=>{
-    if(!myWait){
-      try{
+  copyBtn.onclick=async()=>{
+    copyBtn.disabled=true;
+    try{
+      if(!issued){
         const w=await api('/api/v1/invite/wait',{fresh:true});
         if(!w||!w.wait_id){toast('请稍后再试');return;}
-        myWait=w.wait_id;
-        render(myWait);
-      }catch(e){toast('请稍后再试');return;}
-    }
-    const text=(pre&&pre.textContent)||'';
-    if(!template||text.indexOf(PLACEHOLDER)>=0){toast('请稍后再试');return;}
-    await copyText(text,'已复制');
-    pollSetup();
+        pre.textContent=template.split(PLACEHOLDER).join(w.wait_id);
+        pre.hidden=false;
+        issued=true;
+        history.replaceState(null,'','#connect');
+        copyBtn.textContent='再次复制连接代码';
+      }
+      await copyText(pre.textContent,'已复制');
+      pollSetup();
+    }catch(e){waitNote('暂时无法生成连接代码，请稍后重试。');}
+    finally{copyBtn.disabled=false;}
   };
-  // Resume only what this browser session already had: no session, no code,
-  // nothing to do. Never creates a login on load. If this browser already
-  // passed the gate, show an explicit entry instead of jumping to step 01.
-  function showEnter(){
-    const wrap=$('#hero-enter-wrap');if(wrap)wrap.hidden=false;
-    waitNote('这个浏览器里已有一次通过的记录，点「进入工作台」继续。');
+  if(!entry.hidden){
+    connect.textContent='已通过门禁 · 继续';
+    waitNote('当前浏览器已通过门禁。');
   }
-  api('/api/v1/invite/wait/poll',{}).then(j=>{
-    if(j&&j.granted){showEnter();return;}
-    if(j&&j.waiting)waitNote('正在等待 agent 连接…');
-  }).catch(()=>{});
+  if(location.hash==='#connect')expand(true);
+  window.addEventListener('hashchange',()=>expand(location.hash==='#connect'));
 })();
 """
 
@@ -2206,7 +2292,7 @@ def job_detail_body(job: dict) -> str:
     </div>
   </div>
 {practice_link}
-<p><a href="{href('/workflows')}">跨岗位演练：小店预约工作流验收 →</a></p>
+<p><a href="{href('/workflows')}">跨岗位演练：查看交付验收示例 →</a></p>
 </div>
 """
 
@@ -6750,7 +6836,16 @@ def workflow_body() -> str:
 .wf article b,.wf article a{display:block}
 .wf article a,.wf small{color:var(--dim);font-size:13px;margin:6px 0}
 .wf article p,.wf .note{font-size:14px;margin:6px 0}
-.wf .wf-nav{display:flex;gap:20px;border-bottom:1px solid var(--line-2);margin-bottom:20px}
+.wf .wf-nav{display:flex;gap:20px;flex-wrap:wrap;border-bottom:1px solid var(--line-2);margin:12px 0 20px}
+.wf .sample-sheet{margin-top:16px}
+.wf .wf-summary{display:grid;grid-template-columns:1.5fr 1fr;gap:32px;align-items:start}
+.wf .wf-summary aside{padding:8px 0}
+.wf .wf-summary .wf-link{margin:16px 0}
+.wf .wf-summary aside p{color:var(--dim);line-height:1.8}
+.wf .wf-summary aside b{color:var(--ink)}
+.wf details>summary{color:var(--teal)}
+.wf #wf-connect{padding:16px;border-left:2px solid var(--teal);background:var(--panel);margin:16px 0}
+.wf #wf-connect .wf-link{margin-top:10px}
 .wf [hidden]{display:none}
 .wf-nav a{padding:10px 0;text-decoration:none;color:var(--dim)}
 .wf-nav a[aria-current]{border-bottom:3px solid var(--red);color:var(--ink)}
@@ -6767,22 +6862,45 @@ def workflow_body() -> str:
 .wf .wf-trace b{color:var(--teal);font-family:var(--mono)}
 .wf .wf-report{margin:24px 0;border-top:1px solid var(--line-2);padding-top:16px}
 .wf .wf-miss{color:#ffa58f}
-@media(max-width:850px){.wf .wf-chain{grid-template-columns:1fr 1fr}}
-@media(max-width:540px){.wf .wf-grid,.wf .wf-chain{grid-template-columns:1fr;gap:8px}.wf article{padding:10px 12px}.wf .wf-nav{gap:12px;font-size:14px}}
+@media(max-width:850px){.wf .wf-chain{grid-template-columns:1fr 1fr}.wf .wf-summary{grid-template-columns:1fr;gap:0}}
+@media(max-width:540px){.wf .wf-grid,.wf .wf-chain{grid-template-columns:1fr;gap:8px}.wf article{padding:10px 12px}.wf .wf-nav{gap:0 12px;font-size:14px;justify-content:space-between}.wf .wf-nav a{padding:12px 0}.wf .wf-nav{margin:6px 0 10px}}
 </style>
 <main class="page-custom wf" lang="zh-Hans">
-  <p class="kicker">工作流验收 · 模拟委托 01</p>
-  <h1 class="serif">小店预约，别再漏单</h1>
-  <p class="lead" id="wf-brief">正在读取委托…</p>
-  <div class="wf-chain" id="wf-chain"></div>
-  <p class="note">只看组合交付的结果。岗位标注解释环节来源，不规定人和 Agent 怎么分工，也不计投入或成本。</p>
-  <nav class="wf-nav" id="wf-nav" aria-label="工作流入口" hidden>
-    <a href="#demo">试跑示例</a><a href="#request">需求方定规则</a><a href="#pair">我和 Agent</a>
+  <p class="kicker">Career Sandbox · 工作流验收</p>
+  <h1 class="serif" id="wf-heading">交付能力示例报告</h1>
+  <nav class="wf-nav" id="wf-nav" aria-label="工作流入口">
+    <a href="#report">示例报告</a><a href="#demo">试跑案例</a><a href="#pair">我和 Agent</a><a href="#request">需求方</a>
   </nav>
+  <section id="wf-report">
+    <p class="note">仅供演示，不是你的成绩。沿用同一套标准，对比首次交付和客户变更后的结果。</p>
+    <div class="wf-summary">
+      """ + _sample_sheet(expanded=True) + """
+      <aside>
+        <h2>这组搭档能接下什么？</h2>
+        <p><b>需求归集、异常跟进。</b>两轮都有交付证据。变更后仍需复查旧安排是否解除，并补齐交接记录。</p>
+        <p>未通过表示结果与要求不符；未验证表示证据不足。报告不根据人和 Agent 的分工打分。</p>
+        <a class="wf-link" href="#demo">试跑案例：预约改期 →</a>
+        <p class="note">用合成数据重放客户变更，无需授权。也可<a href="#pair">和自己的 Agent 演练</a>。</p>
+      </aside>
+    </div>
+  </section>
+  <section id="wf-choice" hidden>
+    <h2>选择一份模拟委托</h2>
+    <p>先看验收标准，再决定是否授权。收到需求方链接的参与者，请直接打开原链接。</p>
+    <a class="wf-link" href="?brief=sample#pair">预约改期 · 查看委托并确认双简历 →</a>
+  </section>
+  <div id="wf-scenario" hidden>
+    <p class="lead" id="wf-brief">正在读取委托…</p>
+    <details>
+      <summary>查看各环节的验收标准、分值和岗位来源</summary>
+      <div class="wf-chain" id="wf-chain"></div>
+      <p class="note">只看组合交付的结果。岗位标注解释环节来源，不规定人和 Agent 怎么分工，也不计投入或成本。</p>
+    </details>
+  </div>
   <section id="wf-demo" hidden>
     <h2>01　首次交付</h2>
     <p class="note">合成示例，不存档。交接当前订单后，店主会追加变更。两轮沿用同一套规则，各自计分。</p>
-    <div id="wf-example-pair"></div>
+    <details><summary>查看示例双简历</summary><div id="wf-example-pair"></div></details>
     <div id="wf-events"></div>
     <form id="wf-try">
       <div id="wf-items" class="wf-grid"></div>
@@ -6811,9 +6929,13 @@ def workflow_body() -> str:
     <div id="wf-link" aria-live="polite"></div>
   </section>
   <section id="wf-pair" hidden>
-    <h2>双简历 · 确认本次允许提交的内容</h2>
-    <p class="note">这些标签是自述，不计分。请如实选择至少一项 Agent 能力和本人使用 AI 的场景，其他项可留空。先和自己的 Agent 核对，再授权它提交。请勿提供密钥或真实订单。</p>
-    <form id="wf-consent">
+    <div id="wf-connect" hidden>
+      <p class="note">正式演练需要连接你自己的 Agent。连接后会自动返回这份委托，不会自动授权。</p>
+      <a id="wf-connect-link" class="wf-link">连接我的 Agent</a>
+    </div>
+    <form id="wf-consent" hidden>
+      <h2>双简历 · 确认本次允许提交的内容</h2>
+      <p class="note">这些标签是自述，不计分。请如实选择至少一项 Agent 能力和本人使用 AI 的场景，其他项可留空。先和自己的 Agent 核对，再授权它提交。请勿提供密钥或真实订单。</p>
       <div class="wf-grid" id="wf-resumes"></div>
       <label><input type="checkbox" required id="wf-ok"> 我同意本次仅向已连接的 Agent 提供所选标签及模拟委托，并私下保存两份简历、初交和客户变更两轮交付物与报告。无需读取档案、文件或外部数据。</label>
       <button class="big">授权并领取新委托</button>
@@ -6831,6 +6953,8 @@ WORKFLOW_JS = r"""
 (async function(){
   const el=id=>document.getElementById('wf-'+id);
   const briefId=new URLSearchParams(location.search).get('brief') || 'sample';
+  const selected=new URLSearchParams(location.search).has('brief');
+  el('connect-link').href=CS_BASE+'/?brief='+encodeURIComponent(briefId)+'#connect';
   const endpoint='/api/v1/workflows/';
   const send=(action,body)=>api(endpoint+action,body,{'X-Career-Workspace':'workflow'});
   const labels={agent:'Agent 能力简历',human:'本人使用 AI 的简历',capabilities:'能力',limits:'工具边界',
@@ -6853,9 +6977,7 @@ WORKFLOW_JS = r"""
       try{await fn();}catch(err){error(err);}finally{button.disabled=false;}
     });
   }
-  let data;
-  try{data=await send('brief',{brief_id:briefId});}
-  catch(e){el('brief').textContent='无法读取委托';error(e);return;}
+  function setup(data){
   const {stages,rubric,fields}=data;
   const entries=Object.entries(stages);
   const format=v=>esc(JSON.stringify(v));
@@ -6988,13 +7110,17 @@ WORKFLOW_JS = r"""
   async function history(){
     const box=el('history');
     box.replaceChildren();
+    el('connect').hidden=true;
+    el('consent').hidden=true;
     try{
       const {runs}=await send('history',{version:data.version});
+      el('consent').hidden=false;
       if(!runs.length)box.textContent='尚无授权记录。';
       else{box.replaceChildren(...runs.map(drawRun));box.firstChild.open=true;}
     }catch(e){
       if(e.status!==401)throw e;
-      box.innerHTML=`<p>正式演练需要先<a href="${CS_BASE}/">从首页连接自己的 Agent</a>，再回到此页刷新。</p>`;
+      el('connect').hidden=false;
+      box.textContent='连接后查看本人的记录。';
     }
   }
   action(el('refresh'),'click',history);
@@ -7008,29 +7134,51 @@ WORKFLOW_JS = r"""
     await history();
     el('history').scrollIntoView({block:'start'});
   });
-  function show(){
-    const tabs=['demo','request','pair'];
-    const current=tabs.includes(location.hash.slice(1))?location.hash.slice(1):'demo';
+  return history;
+  }
+  let ready;
+  async function show(){
+    const titles={report:'交付能力示例报告',demo:'试跑案例 · 预约改期',request:'设定验收标准',pair:'我和 Agent'};
+    const hash=location.hash.slice(1);
+    const current=Object.hasOwn(titles,hash)?hash:'report';
+    const choice=current==='pair'&&!selected;
+    el('heading').textContent=titles[current];
     el('error').textContent='';
-    for(const key of tabs){
-      el(key).hidden=current!==key;
+    el('choice').hidden=!choice;
+    el('scenario').hidden=choice||current==='report';
+    for(const key of Object.keys(titles)){
+      el(key).hidden=key!=='report'||key!==current;
       const link=el('nav').querySelector(`[href="#${key}"]`);
       if(key===current)link.setAttribute('aria-current','page');
       else link.removeAttribute('aria-current');
     }
-    if(current==='pair')history().catch(error);
+    if(choice||current==='report')return;
+    try{
+      ready=ready||send('brief',{brief_id:briefId}).then(setup);
+      const loadHistory=await ready;
+      if(location.hash.slice(1)!==current)return;
+      el(current).hidden=false;
+      if(current==='pair')loadHistory().catch(error);
+    }catch(e){
+      ready=null;
+      if(location.hash.slice(1)!==current)return;
+      el('brief').textContent='无法读取委托';
+      error(e);
+    }
   }
-  el('nav').hidden=false;
-  window.addEventListener('hashchange',show);
+  window.addEventListener('hashchange',()=>{show();window.scrollTo(0,0);});
   show();
 })();
 """
 
 
-def practice_body() -> str:
-    return '''<div class="page-custom">
+def practice_body(active: bool = False) -> str:
+    intro = '''<div class="page-custom">
       <h1 class="serif" data-i18n="practice_title">Agent 场景练习与复测</h1>
-      <p class="lead" data-i18n="practice_scope">通过结构化答案练习故障恢复、引用核验和授权边界。成绩反映给定场景中的判断，工程执行能力需结合工作样本核验。记录仅本人可见。</p>
+      <p class="lead" data-i18n="practice_scope">通过结构化答案练习故障恢复、引用核验和授权边界。成绩反映给定场景中的判断，工程执行能力需结合工作样本核验。记录仅本人可见。</p>'''
+    if not active:
+        return intro + f'''<p><a href="{href('/?mode=practice#connect')}" data-i18n="practice_auth">请先从首页连接你的 Agent，再进入练习。</a></p></div>'''
+    return intro + '''
       <div class="flow-actions"><button class="big" id="practice-start" type="button" data-i18n="practice_start">开始练习 / 新一轮复测</button></div>
       <p id="practice-status" role="status" aria-live="polite"></p>
       <form id="practice-form" hidden>
@@ -7046,6 +7194,7 @@ def practice_body() -> str:
 PRACTICE_JS = r"""
 (function(){
   const start=document.getElementById('practice-start');
+  if(!start)return;
   const form=document.getElementById('practice-form');
   const status=document.getElementById('practice-status');
   const questionBox=document.getElementById('practice-questions');

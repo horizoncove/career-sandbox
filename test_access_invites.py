@@ -129,13 +129,13 @@ class AccessInviteHTTPTest(unittest.TestCase):
         self.assertTrue(any("HttpOnly" in c and c.startswith("cs_invite=") for c in cookies))
         status, html, _ = self._req("GET", "/", cookie=jar)
         self.assertEqual(status, 200)
-        self.assertIn("投简历前先练到有把握", html)
+        self.assertIn("能独立接下什么工作？", html)
         self.assertNotIn("invite-go", html)
         # landing handoff must poll the invite wait, not the workspace-only setup API
         self.assertIn("/api/v1/invite/wait/poll", html)
         self.assertNotIn("seekerApi(", html)
-        # granted -> go to the workspace itself, not to the landing "next"
-        self.assertIn("goWorkspace", html)
+        # Only navigate to a server-built destination, not the poll's "next".
+        self.assertIn("location.assign($('#hero-next').href)", html)
         self.assertNotIn("j.next", html)
         # reuse rejected
         status, body, _ = self._req("POST", "/api/v1/invite/redeem", {"code": code})
@@ -166,7 +166,7 @@ class AccessInviteHTTPTest(unittest.TestCase):
         self.assertIn("cs_invite=", jar)
         status, html, _ = self._req("GET", "/", cookie=jar)
         self.assertEqual(status, 200)
-        self.assertIn("投简历前先练到有把握", html)
+        self.assertIn("能独立接下什么工作？", html)
         # ticket is single-use
         status, _, cookies2 = self._req("GET", "/invite/grant?t=" + ticket, follow=False)
         self.assertEqual(status, 302)
@@ -384,6 +384,33 @@ class AccessInviteHTTPTest(unittest.TestCase):
         self.assertEqual(status, 200, body)
         self.assertTrue(body.get("preview") or body.get("ok"))
 
+    def test_landing_only_returns_to_known_paths_and_does_not_issue_a_wait(self):
+        brief = "brief_" + "fe" * 12
+        for query, target in (
+            ("", "/workflows#pair"),
+            ("brief=sample", "/workflows?brief=sample#pair"),
+            (f"brief={brief}&mode=workspace", f"/workflows?brief={brief}#pair"),
+            ("brief=%2F%2Fother.example&next=https://other.example", "/workflows#pair"),
+            ("brief=sample%23extra&mode=https://other.example", "/workflows#pair"),
+            ("mode=workspace", "/workspace"),
+            ("mode=practice", "/practice"),
+        ):
+            with self.subTest(query=query):
+                status, html, cookies = self._req("GET", "/?" + query)
+                self.assertEqual(status, 200)
+                self.assertIn(f'id="hero-next" href="{app.BASE}{target}"', html)
+                self.assertNotIn("other.example", html)
+                self.assertFalse(any(c.startswith("cs_invite_wait=") for c in cookies))
+                snippet = html.split('id="hero-snippet" hidden>', 1)[1].split("</pre>", 1)[0]
+                self.assertEqual(snippet.count("__WAIT_ID__"), 1)
+                if target == "/workspace":
+                    self.assertIn("/api/v1/agent/archive/rules", snippet)
+                else:
+                    self.assertIn("禁止读取文件", snippet)
+                    self.assertNotIn("/api/v1/agent/archive", snippet)
+        with app.db() as c:
+            self.assertEqual(c.execute("SELECT count(*) FROM invite_waits").fetchone()[0], 0)
+
     def test_html_pages_redirect_to_gate_without_grant(self):
         status, html, _ = self._req("GET", "/")
         self.assertEqual(status, 200)
@@ -541,7 +568,7 @@ class AccessInviteHTTPTest(unittest.TestCase):
         self.assertTrue(any("HttpOnly" in c and c.startswith("cs_invite=") for c in cookies))
         status, html, _ = self._req("GET", "/", cookie=jar)
         self.assertEqual(status, 200)
-        self.assertIn("投简历前先练到有把握", html)
+        self.assertIn("能独立接下什么工作？", html)
         status, jobs, _ = self._req("GET", "/jobs", cookie=jar, follow=False)
         self.assertEqual(status, 200)
         self.assertIn("权重合计 90", jobs if isinstance(jobs, str) else "")
@@ -688,7 +715,8 @@ class AccessInviteHTTPTest(unittest.TestCase):
         self.assertTrue(any("HttpOnly" in c and c.startswith("cs_invite=") for c in grant_cookies))
         status, html, _ = self._req("GET", "/", cookie=granted_jar)
         self.assertEqual(status, 200)
-        self.assertIn("整理证据，对着标准岗位练习", html)
+        self.assertIn('id="hero-code-wrap" hidden', html)
+        self.assertIn('id="hero-enter-wrap">', html)
         status, jobs, _ = self._req("GET", "/jobs", cookie=granted_jar, follow=False)
         self.assertEqual(status, 200)
         req = urllib.request.Request(self.origin + "/workspace", method="GET")

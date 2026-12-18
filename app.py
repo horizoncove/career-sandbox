@@ -1996,8 +1996,13 @@ class Handler(BaseHTTPRequestHandler):
             if p in ("/invite", "/invite/"):
                 return self._redirect((BASE or "") + "/")
             if p in ("/", "/index.html"):
+                query = parse_qs(urlparse(self.path).query)
+                landing = ui.new_landing_body(
+                    granted=not self._legacy_auth() and self._has_invite_grant(),
+                    brief_id=query.get("brief", [""])[0], mode=query.get("mode", [""])[0],
+                    pending=bool(self._cookie(access_invites.WAIT_COOKIE)))
                 return self._html(
-                    ui.page("Career Sandbox", ui.new_landing_body(granted=self._has_invite_grant()),
+                    ui.page("Career Sandbox", landing,
                             extra_js=ui.NEW_LANDING_JS, title_key="title_landing",
                             home_link=False),
                     cookie=self._legacy_clear_cookies() if self._legacy_auth() else None)
@@ -2055,7 +2060,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._html(ui.page("工作流验收 — Career Sandbox", ui.workflow_body(),
                                           extra_js=ui.WORKFLOW_JS))
             if p == "/practice":
-                return self._html(ui.page("Agent practice — Career Sandbox", ui.practice_body(),
+                active = not self._legacy_auth() and (self._cookie("cs_session") or self._has_invite_grant())
+                return self._html(ui.page("Agent practice — Career Sandbox", ui.practice_body(bool(active)),
                                           extra_js=ui.PRACTICE_JS, title_key="practice_title"))
             if p in ("/board", "/board/"):
                 qs = parse_qs(urlparse(self.path).query)

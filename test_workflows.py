@@ -10,6 +10,7 @@ import urllib.error
 import urllib.request
 from http.server import ThreadingHTTPServer
 
+import access_invites
 import app
 import exam_protocol
 import setup_codes
@@ -35,6 +36,18 @@ class ReplayTest(unittest.TestCase):
         self.assertEqual(report["checks"][1]["expected"], {"12:00": "C", "11:00": "D", "10:00": "E"})
         self.assertEqual(report["checks"][2]["actual"], {"B": 16})
         self.assertIn("证据不足", report["directions"]["岗位"])
+
+    def test_public_report_reproduces_incomplete_revision_without_changing_demo(self):
+        revision = copy.deepcopy(wf.EXAMPLE_REVISION)
+        revision["ledger"]["11:00"] = "C"
+        del revision["summary"]
+        report = wf.example_report()
+        self.assertEqual(report, wf.evaluate(self.rows, wf.DEFAULT, revision, self.first))
+        self.assertEqual(report["supported"], ["inbox", "callbacks"])
+        self.assertEqual(report["failed"], ["ledger"])
+        self.assertEqual(report["unverified"], ["summary"])
+        self.assertEqual(report["total"], 45)
+        self.assertEqual(wf.evaluate(self.rows, wf.DEFAULT, wf.EXAMPLE_REVISION, self.first)["total"], 100)
 
     def test_reschedule_requires_new_booking_and_old_slot_reuse(self):
         for ledger, new, old in (({"12:00": "C", "10:00": "E"}, True, False),
@@ -139,7 +152,14 @@ class WorkflowHTTPTest(unittest.TestCase):
 
     def test_example_has_no_private_records(self):
         with urllib.request.urlopen(self.origin + "/workflows", timeout=5) as response:
-            self.assertIn("重放并验收", response.read().decode())
+            page = response.read().decode()
+            self.assertIn("重放并验收", page)
+            report = page.split('<section id="wf-report">', 1)[1].split('<section id="wf-choice"', 1)[0]
+            for phrase in ("不是你的成绩", "已验证", "未通过", "未验证", "初交记录 3 项", "11:00 未释放", "45/100"):
+                self.assertIn(phrase, report)
+            for name in ("scenario", "demo", "request", "pair", "consent"):
+                self.assertIn(f'id="wf-{name}" hidden', page)
+            self.assertIsNone(response.headers.get("Set-Cookie"))
         brief = self.post("brief", {"brief_id": "sample"})
         self.assertEqual(len({s["role"] for s in brief["stages"].values()}), 4)
         result = self.post("simulate", {"rubric": brief["rubric"], "delivery": brief["example_delivery"]})
@@ -159,6 +179,40 @@ class WorkflowHTTPTest(unittest.TestCase):
         self.assertEqual(check["event_ids"], list(range(1, 9)))
         self.assertEqual(self.post("history", {"version": wf.VERSION}, browser=1)["runs"], [])
         self.post("brief", {"brief_id": "missing"}, status=404)
+
+    def test_real_gate_to_published_brief_without_workspace_or_auto_consent(self):
+        def request(path, data, cookie=None):
+            headers = {"Content-Type": "application/json", "X-Career-Workspace": "workflow"}
+            if cookie:
+                headers["Cookie"] = cookie
+            req = urllib.request.Request(self.origin + "/api/v1/" + path, json.dumps(data).encode(), headers)
+            with urllib.request.urlopen(req, timeout=5) as response:
+                cookies = response.headers.get_all("Set-Cookie") or []
+                return json.load(response), "; ".join(c.split(";", 1)[0] for c in cookies)
+
+        rubric = {**wf.DEFAULT, "minutes": 9}
+        brief = self.post("publish", {"rubric": rubric})["brief_id"]
+        wait, pending = request("invite/wait", {"fresh": True})
+        bind = {"wait_id": wait["wait_id"]}
+        quiz, _ = request("invite/quiz/start", bind)
+        with app.db() as c:
+            answers = access_invites.quiz_expected(c, quiz["quiz_id"])
+        agent, _ = request("invite/quiz/submit", {**bind, "quiz_id": quiz["quiz_id"], "answers": answers})
+        poll, grant = request("invite/wait/poll", {}, pending)
+        self.assertTrue(poll["granted"])
+        landing = urllib.request.Request(self.origin + "/?brief=" + brief, headers={"Cookie": grant})
+        with urllib.request.urlopen(landing, timeout=5) as response:
+            self.assertIn(f'id="hero-next" href="{app.BASE}/workflows?brief={brief}#pair"', response.read().decode())
+        history, _ = request("workflows/history", {"version": wf.VERSION}, grant)
+        self.assertEqual(history["runs"], [])
+        ref, _ = request("workflows/authorize", {**self.consent, "brief_id": brief}, grant)
+        req = urllib.request.Request(self.origin + "/api/v1/workflows/packet", json.dumps(ref).encode(),
+                                     {"Authorization": "Bearer " + agent["agent_token"], "Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=5) as response:
+            packet = json.load(response)["packet"]
+        self.assertEqual(packet["brief_id"], brief)
+        self.assertEqual(packet["rubric"], rubric)
+        self.assertEqual(packet["resumes"], self.consent["resumes"])
 
     def test_private_consent_and_agent_are_both_required(self):
         self.post("authorize", self.consent, status=401)

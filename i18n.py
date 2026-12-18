@@ -122,10 +122,10 @@ _S = {
     "lang_group": ("界面语言", "Interface language", "表示言語", "인터페이스 언어"),
     # titles
     "title_landing": (
-        'Career Sandbox — 整理证据，对着标准岗位练习',
-        'Career Sandbox — organize evidence, practice against a standard job',
-        'Career Sandbox — 証拠を整理し、標準職種に照らして練習する',
-        'Career Sandbox — 증거를 정리하고 표준 직무에 맞춰 연습합니다',
+        'Career Sandbox — 和自己的 Agent 验证交付能力',
+        'Career Sandbox — test what you and your agent can deliver',
+        'Career Sandbox — 自分のエージェントと成果を検証する',
+        'Career Sandbox — 내 에이전트와 함께 결과물 검증하기',
     ),
     "title_login": ("登录 — Career Sandbox", "Sign in — Career Sandbox", "サインイン — Career Sandbox", "로그인 — Career Sandbox"),
     "title_register": ("创建账户 — Career Sandbox", "Create account — Career Sandbox", "アカウント作成 — Career Sandbox", "계정 만들기 — Career Sandbox"),

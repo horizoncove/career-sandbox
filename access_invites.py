@@ -746,9 +746,22 @@ def grant_url(ticket: str) -> str:
     return public_base() + "/invite/grant?t=" + ticket
 
 
-def agent_snippet(base: str | None = None, wait_id: str = "") -> str:
+def agent_snippet(base: str | None = None, wait_id: str = "", *, gate_only: bool = False) -> str:
     root = (base or public_base()).rstrip("/")
     wid = (wait_id or "").strip() or WAIT_PLACEHOLDER
+    if gate_only:
+        return (
+            "你是候选人自己的 Agent，不是候选人本人、雇主或平台托管的 Agent。只完成本站连接门禁。\n"
+            "候选人负责授权和决定，平台不代投。不要要求候选人提供邀请码、答案、密钥或链接；"
+            "不要编造邀请码、改用托管 Agent 或把一次性授权公开、转交他人。\n"
+            f"wait_id: {wid}\n"
+            f"1. POST {root}/api/v1/invite/quiz/start，JSON 包含 wait_id。读取 quiz_id 和 questions。\n"
+            "2. 根据上述原则自行作答，使用选项 ID。未通过请按门禁要求重试。\n"
+            f"3. POST {root}/api/v1/invite/quiz/submit，JSON 包含 quiz_id、answers（题目 ID 到选项 ID 的映射）"
+            "和同一个 wait_id。可选的 agent_info（name、vendor、type、model）仅供展示，不代表授权。\n"
+            "4. 成功后立即停止。浏览器会自动继续。仅为本次会话私下保留 agent_token，不要回显密钥或 grant_url。"
+            "禁止读取文件、档案或其他材料。正式演练必须等本人确认双简历并发来本次委托的指令。"
+        )
     return (
         "You are the candidate's own agent, not the candidate in the browser,\n"
         "not a hosted interview agent, and not the employer.\n"

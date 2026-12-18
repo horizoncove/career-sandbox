@@ -431,7 +431,7 @@ class HomepageHTMLTest(unittest.TestCase):
             cookie = access_invites.issue_test_grant(c)
         status, html = self._get("/", cookie=cookie)
         self.assertEqual(status, 200)
-        self.assertIn("投简历前先练到有把握", html)
+        self.assertIn("能独立接下什么工作？", html)
         self.assertIn("不替你投递，也不编造经历", html)
         self.assertIn("hero-copy-code", html)
         self.assertIn("看看岗位需要什么", html)
@@ -487,11 +487,10 @@ class EmployerEntryTest(unittest.TestCase):
         self.assertIn("/employer", html)
         self.assertIn("企业认领", html)
         self.assertIn("暂未开放", html)
-        # Feedback board entry sits in the hero so it is visible without scrolling.
+        # Secondary entries stay available outside the primary actions.
         self.assertIn("/feedback", html)
         self.assertIn("留言板", html)
-        # Entries are orange buttons, not text links.
-        self.assertIn('class="btn-accent"', html)
+        self.assertIn(f'href="{app.BASE}/employer"', html)
 
     def test_home_button_on_every_page_except_home(self):
         status, home = self._get("/")
@@ -506,12 +505,19 @@ class EmployerEntryTest(unittest.TestCase):
     def test_homepage_has_project_intro(self):
         status, html = self._get("/")
         self.assertEqual(status, 200)
-        self.assertIn("这是什么", html)
-        self.assertIn("能力检测沙盘", html)
-        for step in ("门禁", "建档", "选岗", "考场", "报告"):
-            self.assertIn(step, html)
-        self.assertIn("不展示企业", html)
-        self.assertIn("测试链接到期自动失效", html)
+        main = html.split('<main class="home-wrap"', 1)[1].split("</main>", 1)[0]
+        self.assertIn("怎么验证交付能力？", main)
+        for step in ("确认双简历", "处理客户变更", "划清可承担范围", "不匹配在招职位"):
+            self.assertIn(step, main)
+        self.assertIn(f'href="{app.BASE}/workflows#report">先看一份示例报告', main)
+        self.assertIn('aria-expanded="false">连接我的 Agent', main)
+        self.assertIn('id="hero-panel" hidden', main)
+        self.assertNotIn("预约", main)
+        for path in ("/workflows#request", "/custom", "/hr", "/practice", "/?mode=workspace#connect"):
+            self.assertIn(f'href="{app.BASE}{path}"', main)
+        status, practice = self._get("/practice")
+        self.assertEqual(status, 200)
+        self.assertIn(f'href="{app.BASE}/?mode=practice#connect"', practice)
 
     def test_employer_page_is_a_separate_placeholder(self):
         status, html = self._get("/employer")

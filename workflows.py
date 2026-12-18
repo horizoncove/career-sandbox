@@ -265,6 +265,16 @@ def load_rubric(c, brief_id):
     return json.loads(row["rubric_json"])
 
 
+def example_report():
+    """Use the actual evaluator for the public, deliberately incomplete example."""
+    initial = events(example=True)
+    rows = initial + customer_change(initial, DEFAULT["points"], example=True)["events"]
+    before = evaluate(initial, DEFAULT, EXAMPLE_DELIVERY)
+    revision = {k: v for k, v in EXAMPLE_REVISION.items() if k != "summary"}
+    revision["ledger"] = {**revision["ledger"], "11:00": "C"}
+    return evaluate(rows, DEFAULT, revision, before)
+
+
 def public_request(c, action, body):
     if action == "brief":
         exact(body, ("brief_id",))
