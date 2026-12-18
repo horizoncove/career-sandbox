@@ -1358,6 +1358,7 @@ def new_landing_body(granted: bool = False) -> str:
     <p class="dont">投递那一下仍由你按；不替你投递，也不编造经历。</p>
     <p class="hero-links">
       <a class="btn-accent" href="{href('/jobs')}"><span class="phrase">看看岗位需要什么</span></a>
+      <a class="btn-accent" href="{href('/workflows')}">工作流验收</a>
       <a class="btn-accent" href="{href('/custom')}">面试官出卷</a>
       <a class="btn-accent" href="{href('/survey')}">招聘方调研 3 分钟</a>
       <a class="btn-accent" href="{href('/hr')}">HR 查凭证</a>
@@ -1467,6 +1468,7 @@ def custom_builder_body() -> str:
 <div class="page-custom">
   <p class="kicker">自定义考卷 · 笔试外包工作台</p>
   <h1 class="serif">出岗位和题，让候选人的 agent 来考</h1>
+  <p><a href="{href('/workflows')}#request">也可以按交付结果出题：设定工作流验收标准与分值 →</a></p>
   <p class="lead">免门禁公开可用。点选下方预置岗位模板可一键填好考卷，也可按 01-06 六段自由增删题目。发布后得到两条：发给候选人 agent 的试卷码，和给你自己看对比成绩单的管理链接。平台按确定性规则自动判分，并支持一键生成公开验真证书。</p>
   <div id="cx-form">
     <div class="cx-row"><label>一键套用模板</label>
@@ -2204,6 +2206,7 @@ def job_detail_body(job: dict) -> str:
     </div>
   </div>
 {practice_link}
+<p><a href="{href('/workflows')}">跨岗位演练：小店预约工作流验收 →</a></p>
 </div>
 """
 
@@ -2278,6 +2281,7 @@ WORKSPACE_BODY = """
     <!-- Step 01: Wake agent -->
     <div class="flow-step on" id="fs-1">
       <h2>唤醒你的 agent</h2>
+      <p><a id="ws-workflows" href="workflows#pair">和自己的 Agent 做一单跨岗位交付演练 →</a></p>
       <p class="subtitle">把一次性设置码交给你自己的 agent。它会前来连接。平台不会改用托管的 agent。</p>
       <div class="agent-msg" id="fs1-agent-msg">等待 agent 连接…</div>
       <div id="fs1-code-area" hidden>
@@ -6731,6 +6735,244 @@ def portfolio_body(profile: dict) -> str:
 </div>
 """ % (e(headline or handle), e(handle), e(role), e(profile.get("published_at")),
        metric_html, grade_html, samples_html, href("/board"))
+
+
+def workflow_body() -> str:
+    return """
+<style>
+.wf{max-width:1100px;margin:auto;overflow-wrap:anywhere}
+.wf .lead{max-width:58em}
+.wf h2{font-size:21px;margin:20px 0 8px}
+.wf .wf-chain,.wf .wf-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:22px 0}
+.wf .wf-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.wf article,.wf fieldset{border:1px solid var(--line-2);background:var(--panel);padding:16px;min-width:0;margin:0}
+.wf article{border-top:2px solid var(--teal)}
+.wf article b,.wf article a{display:block}
+.wf article a,.wf small{color:var(--dim);font-size:13px;margin:6px 0}
+.wf article p,.wf .note{font-size:14px;margin:6px 0}
+.wf .wf-nav{display:flex;gap:20px;border-bottom:1px solid var(--line-2);margin-bottom:20px}
+.wf [hidden]{display:none}
+.wf-nav a{padding:10px 0;text-decoration:none;color:var(--dim)}
+.wf-nav a[aria-current]{border-bottom:3px solid var(--red);color:var(--ink)}
+.wf label{font:400 14px/1.6 var(--sans);color:var(--ink)}
+.wf input[type=number],.wf select{background:var(--paper);border:1px solid var(--line-2);color:var(--ink);padding:8px;font:14px var(--sans);max-width:100%}
+.wf input[type=number]{width:82px}
+.wf input[type=checkbox]{accent-color:var(--teal);width:18px;height:18px;vertical-align:middle}
+.wf label:has(input[type=checkbox]){cursor:pointer;min-height:44px;padding:10px 0;margin:0}
+.wf summary{cursor:pointer;padding:8px 0}
+.wf pre{white-space:pre-wrap;font:13px/1.7 var(--mono);color:var(--dim)}
+.wf .wf-score{font:500 30px var(--mono);color:var(--teal)}
+.wf .wf-trace{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.wf .wf-trace span{padding:8px;background:var(--panel);border:1px solid var(--line-2);font-size:14px}
+.wf .wf-trace b{color:var(--teal);font-family:var(--mono)}
+.wf .wf-report{margin:24px 0;border-top:1px solid var(--line-2);padding-top:16px}
+.wf .wf-miss{color:#ffa58f}
+@media(max-width:850px){.wf .wf-chain{grid-template-columns:1fr 1fr}}
+@media(max-width:540px){.wf .wf-grid,.wf .wf-chain{grid-template-columns:1fr;gap:8px}.wf article{padding:10px 12px}.wf .wf-nav{gap:12px;font-size:14px}}
+</style>
+<main class="page-custom wf" lang="zh-Hans">
+  <p class="kicker">工作流验收 · 模拟委托 01</p>
+  <h1 class="serif">小店预约，别再漏单</h1>
+  <p class="lead" id="wf-brief">正在读取委托…</p>
+  <div class="wf-chain" id="wf-chain"></div>
+  <p class="note">只看组合交付的结果。岗位标注解释环节来源，不规定人和 Agent 怎么分工，也不计投入或成本。</p>
+  <nav class="wf-nav" id="wf-nav" aria-label="工作流入口" hidden>
+    <a href="#demo">试跑示例</a><a href="#request">需求方定规则</a><a href="#pair">我和 Agent</a>
+  </nav>
+  <section id="wf-demo" hidden>
+    <h2>模拟接班 · 看看哪里漏了</h2>
+    <p class="note" id="wf-example-note">以下是合成示例，不存档。试着撤掉一份交付物，再次验收。</p>
+    <div id="wf-example-pair"></div>
+    <div id="wf-events"></div>
+    <form id="wf-try">
+      <div id="wf-items" class="wf-grid"></div>
+      <button class="big">重放并验收</button>
+    </form>
+    <div id="wf-result" aria-live="polite"></div>
+  </section>
+  <section id="wf-request" hidden>
+    <h2>设定这次要验收的结果</h2>
+    <p class="note">每个环节 0–100 整数分，0 表示不验收。至少选择一个环节。生成的委托规则固定，链接不包含双简历或结果。</p>
+    <form id="wf-build">
+      <div id="wf-weights" class="wf-grid"></div>
+      <div class="row"><label>冲突单最迟回访 <input id="wf-minutes" type="number" min="1" max="120" required> 分钟</label>
+      <button class="big">生成委托链接</button></div>
+    </form>
+    <div id="wf-link" aria-live="polite"></div>
+  </section>
+  <section id="wf-pair" hidden>
+    <h2>双简历 · 确认本次允许提交的内容</h2>
+    <p class="note">这些标签是自述，不计分。请如实选择至少一项 Agent 能力和本人使用 AI 的场景，其他项可留空。先和自己的 Agent 核对，再授权它提交。请勿提供密钥或真实订单。</p>
+    <form id="wf-consent">
+      <div class="wf-grid" id="wf-resumes"></div>
+      <label><input type="checkbox" required id="wf-ok"> 我同意本次仅向已连接的 Agent 提供所选标签及模拟委托，并私下保存两份简历、模拟交付物与报告。无需读取档案、文件或外部数据。</label>
+      <button class="big">授权并领取新委托</button>
+    </form>
+    <h2>私人记录 <button class="line" id="wf-refresh">刷新结果</button></h2>
+    <p class="note">最近 50 次。撤销并删除后不可恢复；平台无法清除你自己的 Agent 已收到的副本。</p>
+    <div id="wf-history"></div>
+  </section>
+  <p class="wf-miss" role="alert" id="wf-error"></p>
+</main>
+"""
+
+
+WORKFLOW_JS = r"""
+(async function(){
+  const el=id=>document.getElementById('wf-'+id);
+  const briefId=new URLSearchParams(location.search).get('brief') || 'sample';
+  const endpoint='/api/v1/workflows/';
+  const send=(action,body)=>api(endpoint+action,body,{'X-Career-Workspace':'workflow'});
+  const labels={agent:'Agent 能力简历',human:'本人使用 AI 的简历',capabilities:'能力',limits:'工具边界',
+                ai_uses:'应用场景',review:'复核方式'};
+  function error(e){
+    const messages={brief_not_found:'委托不存在或版本已变更，请向需求方获取新链接。',
+      invalid_input:'请检查当前表单。',empty_rubric:'至少为一个环节设置大于 0 的分值。',
+      invalid_resumes:'请至少选择一项 Agent 能力和一项本人使用 AI 的场景。',connect_agent:'请先从首页连接你自己的 Agent。',
+      unauthorized:'请先从首页连接自己的 Agent，再授权或查看记录。',rate_limited:'请求过多，请稍后再试。'};
+    el('error').textContent=messages[e.message]||'操作未完成，请刷新重试。';
+    el('error').scrollIntoView({block:'nearest'});
+  }
+  document.querySelector('.wf').addEventListener('input',()=>el('error').textContent='');
+  function action(node,event,fn){
+    node.addEventListener(event,async e=>{
+      e.preventDefault();
+      const button=e.submitter||node;
+      button.disabled=true;
+      el('error').textContent='';
+      try{await fn();}catch(err){error(err);}finally{button.disabled=false;}
+    });
+  }
+  let data;
+  try{data=await send('brief',{brief_id:briefId});}
+  catch(e){el('brief').textContent='无法读取委托';error(e);return;}
+  const {stages,rubric,fields}=data;
+  const entries=Object.entries(stages);
+  const format=v=>esc(JSON.stringify(v));
+  const trace=events=>'<div class="wf-trace">'+events.map((r,i)=>
+    `<span><b>0${i+1}</b> ${esc(r.channel)} · ${esc(r.ticket)} · ${esc(r.slot)}</span>`).join('')+'</div>';
+  const summaries=resumes=>Object.entries(resumes).map(([side,values])=>{
+    const tags=Object.entries(values).flatMap(([key,items])=>items.map(id=>fields[side][key][id]));
+    return `<p class="note">${labels[side]} · ${esc(tags.join('、'))}</p>`;
+  }).join('');
+  function report(r,catalog){
+    const names=keys=>keys.map(k=>esc(catalog[k].name)).join('、')||'无';
+    return `<div class="wf-report"><div class="wf-score">${r.total} / ${r.maximum}</div>
+      <p>已验证 ${r.demonstrated.length} / ${r.checks.length} 环节 · ${names(r.demonstrated)}</p>
+      <p>未通过 · ${names(r.failed)}</p>
+      <p>未验证 · ${names(r.unverified)}</p>`+
+      r.checks.map(c=>`<div class="entry-card"><b>${esc(catalog[c.stage].name)} ·
+        <span class="${c.state==='已验证'?'good':c.state==='未通过'?'wf-miss':'note'}">${esc(c.state)}</span> ${c.earned}/${c.possible}</b>
+        <p class="note">${esc(c.evidence)}</p>
+        ${c.possible?`<p class="note">交付：${c.actual===null?'缺失':format(c.actual)}<br>重放要求：${format(c.expected)}</p>`:''}</div>`).join('')+
+      '<h2>能继续探索的方向</h2>'+Object.entries(r.directions).map(([kind,text])=>
+        `<p><b>${esc(kind)}</b> · ${esc(text)}</p>`).join('')+
+      `<p class="note">${esc(r.scope)} 不匹配在招职位，不代投递。规则 ${esc(r.version)}</p></div>`;
+  }
+  el('brief').textContent=data.brief+' 回访上限：'+rubric.minutes+' 分钟。';
+  el('chain').innerHTML=entries.map(([key,s],i)=>`<article>
+    <b>0${i+1}　${esc(s.name)} · ${rubric.points[key]?rubric.points[key]+' 分':'不验收'}</b>
+    <a href="${CS_BASE}/jobs/${esc(s.role)}">${esc(s.title)} · ${esc(s.need)} ↗</a>
+    <p>${esc(s.rule)}</p></article>`).join('');
+  el('example-pair').innerHTML=summaries(data.example_resumes);
+  el('events').innerHTML=trace(data.events);
+  if(rubric.points.callbacks)el('example-note').textContent='以下是合成示例，不存档。初始回访计划故意晚了 5 分钟。先验收一次，再把计划调到时限内重试。';
+  const ledgers=[data.example_delivery.ledger,{C:'12:00',E:'10:00'},{C:'11:00',D:'11:00',E:'10:00'}];
+  el('items').innerHTML=entries.filter(([key])=>rubric.points[key]).map(([key,s])=>`<fieldset>
+    <label><input type="checkbox" checked id="wf-include-${key}"> 提交${esc(s.name)}</label>
+    ${key==='callbacks'?`<label>B 单计划等待 <input id="wf-delay" type="number" min="0" max="1440" required value="${rubric.minutes+5}"> 分钟</label>`:
+      key==='ledger'?`<label>最终预约表 <select id="wf-ledger">${ledgers.map(ledger=>
+        `<option>${Object.entries(ledger).map(([id,slot])=>id+' '+slot).join(' · ')}</option>`).join('')}</select></label>`:
+      `<small>${format(data.example_delivery[key])}</small>`}</fieldset>`).join('');
+  el('try').oninput=()=>{
+    el('result').replaceChildren();
+    if(el('delay'))el('delay').disabled=!el('include-callbacks').checked;
+    if(el('ledger'))el('ledger').disabled=!el('include-ledger').checked;
+  };
+  action(el('try'),'submit',async()=>{
+    const delivery={};
+    for(const [key] of entries)if(el('include-'+key)?.checked)
+      delivery[key]=key==='callbacks'?{B:el('delay').valueAsNumber}:
+        key==='ledger'?ledgers[el('ledger').selectedIndex]:data.example_delivery[key];
+    const result=await send('simulate',{rubric,delivery});
+    el('result').innerHTML=report(result.report,stages);
+    el('result').scrollIntoView({block:'start'});
+  });
+  el('minutes').value=rubric.minutes;
+  el('weights').innerHTML=entries.map(([key,s])=>`<fieldset>
+    <label>${esc(s.name)} <input type="number" min="0" max="100" required id="wf-points-${key}" value="${rubric.points[key]}"> 分</label>
+    <small>${esc(s.rule)}</small></fieldset>`).join('');
+  el('build').oninput=()=>el('link').replaceChildren();
+  action(el('build'),'submit',async()=>{
+    const points=Object.fromEntries(entries.map(([key])=>[key,el('points-'+key).valueAsNumber]));
+    if(!Object.values(points).some(p=>p>0))throw new Error('empty_rubric');
+    const result=await send('publish',{rubric:{points,minutes:el('minutes').valueAsNumber}});
+    const url=location.origin+CS_BASE+'/workflows?brief='+encodeURIComponent(result.brief_id)+'#pair';
+    el('link').innerHTML=`<p>规则已固定。打开新委托或分享给参与者：</p><a href="${esc(url)}">${esc(url)}</a>
+      <button class="line" type="button">复制链接</button>`;
+    el('link').querySelector('button').onclick=()=>copyText(url,'已复制');
+  });
+  el('resumes').innerHTML=Object.entries(fields).map(([side,groups])=>`<fieldset><legend>${labels[side]}</legend>`+
+    Object.entries(groups).map(([key,choices])=>`<p class="good">${labels[key]}</p>`+
+      Object.entries(choices).map(([value,text])=>`<label><input type="checkbox" name="${key}" value="${value}"> ${esc(text)}</label>`).join('')
+    ).join('')+'</fieldset>').join('');
+  function drawRun(run){
+    const packet=run.packet, box=document.createElement('details');
+    box.className='cx-attempt';
+    const base=location.origin+CS_BASE+endpoint;
+    const instruction=`仅用本次委托批准的双简历和模拟单据，禁止读取其他资料或联系客户。沿用你在本站门禁取得的建档 Bearer，不要回显密钥。POST ${base}packet，JSON ${JSON.stringify({id:run.id})}。按 packet.brief 和 rubric 处理 events，按 delivery_format 的字段格式（不要照抄示例值）生成交付物。POST ${base}submit，JSON 仅含 id、resumes（packet.resumes 原值）和 delivery。`;
+    box.innerHTML=`<summary>${esc(packet.brief_id)} · ${esc(run.id.slice(-6))} · ${run.report?run.report.total+'/'+run.report.maximum:'等候 Agent'}</summary>
+      <p class="note">本单规则：${Object.entries(packet.rubric.points).map(([k,p])=>esc(packet.stages[k].name)+' '+p+' 分').join(' · ')} · 回访上限 ${packet.rubric.minutes} 分钟</p>
+      ${summaries(packet.resumes)}${trace(packet.events)}
+      ${run.report?report(run.report,packet.stages):`<pre>${esc(instruction)}</pre><button class="big">复制给 Agent</button>`}
+      <button class="line">撤销并删除</button>`;
+    if(!run.report)box.querySelector('.big').onclick=()=>copyText(instruction,'已复制指令');
+    action(box.querySelector('.line'),'click',async()=>{
+      if(!confirm('永久删除这次双简历、委托记录和报告？'))return;
+      await send('revoke',{id:run.id});await history();
+    });
+    return box;
+  }
+  async function history(){
+    const box=el('history');
+    box.replaceChildren();
+    try{
+      const {runs}=await send('history',{version:data.version});
+      if(!runs.length)box.textContent='尚无授权记录。';
+      else{box.replaceChildren(...runs.map(drawRun));box.firstChild.open=true;}
+    }catch(e){
+      if(e.status!==401)throw e;
+      box.innerHTML=`<p>正式演练需要先<a href="${CS_BASE}/">从首页连接自己的 Agent</a>，再回到此页刷新。</p>`;
+    }
+  }
+  action(el('refresh'),'click',history);
+  el('resumes').onchange=()=>{el('ok').checked=false;};
+  action(el('consent'),'submit',async()=>{
+    const values=new FormData(el('consent')), resumes={};
+    for(const [side,groups] of Object.entries(fields))
+      resumes[side]=Object.fromEntries(Object.keys(groups).map(k=>[k,values.getAll(k)]));
+    await send('authorize',{brief_id:briefId,resumes,consent:el('ok').checked});
+    el('consent').reset();
+    await history();
+    el('history').scrollIntoView({block:'start'});
+  });
+  function show(){
+    const tabs=['demo','request','pair'];
+    const current=tabs.includes(location.hash.slice(1))?location.hash.slice(1):'demo';
+    el('error').textContent='';
+    for(const key of tabs){
+      el(key).hidden=current!==key;
+      const link=el('nav').querySelector(`[href="#${key}"]`);
+      if(key===current)link.setAttribute('aria-current','page');
+      else link.removeAttribute('aria-current');
+    }
+    if(current==='pair')history().catch(error);
+  }
+  el('nav').hidden=false;
+  window.addEventListener('hashchange',show);
+  show();
+})();
+"""
 
 
 def practice_body() -> str:

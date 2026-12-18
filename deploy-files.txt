@@ -20,6 +20,7 @@ setup_codes.py
 standard_jobs.py
 survey.py
 ui.py
+workflows.py
 static/apple-touch-icon.png
 static/fonts/README.txt
 static/fonts/archivo-latin.woff

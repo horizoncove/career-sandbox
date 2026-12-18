@@ -45,6 +45,7 @@ import practice
 import seeker_flow
 import survey
 import ui
+import workflows
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(HERE, "data")
@@ -306,6 +307,7 @@ CREATE INDEX IF NOT EXISTS idx_agent_tokens_run ON agent_tokens(run_id);
         survey.init_schema(c)
         portfolio.init_schema(c)
         practice.init_schema(c)
+        workflows.init_schema(c)
         agent_identity.init_schema(c)
         # Startup cleanup: used or expired agent links must not survive a restart.
         access_invites.purge_links(c)
@@ -1966,7 +1968,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         p = self._path()
         try:
-            if practice.handle_http(self):
+            if workflows.handle_http(self) or practice.handle_http(self):
                 return
             if access_invites.handle_http(self):
                 return
@@ -2049,6 +2051,9 @@ class Handler(BaseHTTPRequestHandler):
             if p in ("/hr", "/hr/"):
                 return self._html(ui.page("HR 入口 — Career Sandbox", ui.hr_body(),
                                           extra_js=ui.HR_JS))
+            if p in ("/workflows", "/workflows/"):
+                return self._html(ui.page("工作流验收 — Career Sandbox", ui.workflow_body(),
+                                          extra_js=ui.WORKFLOW_JS))
             if p == "/practice":
                 return self._html(ui.page("Agent practice — Career Sandbox", ui.practice_body(),
                                           extra_js=ui.PRACTICE_JS, title_key="practice_title"))
@@ -2340,7 +2345,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         p = self._path()
-        if practice.handle_http(self):
+        if workflows.handle_http(self) or practice.handle_http(self):
             return
         if access_invites.handle_http(self):
             return
