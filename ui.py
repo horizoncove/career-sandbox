@@ -1410,7 +1410,7 @@ def _sample_sheet(*, expanded=False) -> str:
     if expanded:
         evidence_details = f"""<details><summary>查看预约案例的验收依据 · {result["total"]}/{result["maximum"]}</summary>
           {''.join(evidence_lines)}
-          <p class="note">示例报告缺交新版汇总；试跑默认勾选该项，取消勾选即可复现本报告。</p>
+          <p class="note">示例报告缺交新版汇总。在默认规则下试跑，取消勾选变更后的交接对账即可复现本报告。</p>
         </details>"""
     return f"""<section class="sample-sheet" aria-label="示例报告">
       <header><b>示例报告 · 模拟数据</b><span>初交 → 变更后</span></header>
@@ -1455,10 +1455,10 @@ def new_landing_body(granted: bool = False, *, brief_id: str = "", mode: str = "
         <button type="button" id="hero-connect" aria-controls="hero-panel" aria-expanded="false">连接我的 Agent</button>
       </div>
       <p class="note">看示例无需授权。正式演练只提交你确认的内容。</p>
-      <div id="hero-panel" hidden{' data-pending' if pending else ''}>
+      <div id="hero-panel" hidden data-root="{esc_attr(access_invites.public_base())}"{' data-pending' if pending else ''}>
         <p id="hero-enter-wrap"{'' if granted else ' hidden'}><a id="hero-next" href="{target}">{next_label} →</a></p>
         <div id="hero-code-wrap"{' hidden' if granted else ''}>
-          <p>把一次性指令复制给自己的 Agent。保持此页打开，连接成功后自动{next_label}。</p>
+          <p>把一次性指令交给能访问本站的 Agent，保留同一会话。30 分钟内有效。保持此页打开，连接成功后自动{next_label}。</p>
           <button type="button" id="hero-copy-code">生成并复制连接代码</button>
           <pre class="invite-snippet" id="hero-snippet" hidden>{snippet}</pre>
         </div>
@@ -1469,6 +1469,7 @@ def new_landing_body(granted: bool = False, *, brief_id: str = "", mode: str = "
     {_sample_sheet()}
   </div>
   <nav class="home-links" aria-label="更多入口">
+    <a href="{workflow}#pair">我的委托与私人记录 ↗</a>
     <a href="{href('/workflows')}#request">需求方设定验收标准 ↗</a>
     <a href="{href('/custom')}">面试官出卷</a>
     <a href="{href('/hr')}">HR 查凭证</a>
@@ -1867,8 +1868,10 @@ NEW_LANDING_JS = r"""
 (function(){
   const PLACEHOLDER='__WAIT_ID__';
   const pre=$('#hero-snippet');
-  const template=pre.textContent;
   const connect=$('#hero-connect'), panel=$('#hero-panel'), copyBtn=$('#hero-copy-code');
+  // Never send a local test wait to the origin configured for deployment.
+  const local=['127.0.0.1','localhost','[::1]'].includes(location.hostname);
+  const template=local?pre.textContent.split(panel.dataset.root).join(location.origin+CS_BASE):pre.textContent;
   const entry=$('#hero-enter-wrap');
   let polling=false, issued=false;
   function expand(open){
@@ -1913,7 +1916,7 @@ NEW_LANDING_JS = r"""
           return;
         }
         setTimeout(tick,2000);
-      }).catch(()=>{setTimeout(tick,4000);});
+      }).catch(()=>{waitNote('连接状态暂时不可用，正在重试…');setTimeout(tick,4000);});
     }
     tick();
   }
@@ -1921,7 +1924,8 @@ NEW_LANDING_JS = r"""
     copyBtn.disabled=true;
     try{
       if(!issued){
-        const w=await api('/api/v1/invite/wait',{fresh:true});
+        const w=await api('/api/v1/invite/wait',{fresh:!polling});
+        if(w.ready){pollSetup();return;}
         if(!w||!w.wait_id){toast('请稍后再试');return;}
         pre.textContent=template.split(PLACEHOLDER).join(w.wait_id);
         pre.hidden=false;
@@ -6862,8 +6866,20 @@ def workflow_body() -> str:
 .wf .wf-trace b{color:var(--teal);font-family:var(--mono)}
 .wf .wf-report{margin:24px 0;border-top:1px solid var(--line-2);padding-top:16px}
 .wf .wf-miss{color:#ffa58f}
+.wf #wf-terms,.wf #wf-total{display:block;color:var(--teal);font-size:15px;line-height:1.8;margin:12px 0}
+.wf #wf-link:not(:empty),.wf #wf-reconnect{padding:12px 16px;border-left:2px solid var(--teal);background:var(--panel);margin:16px 0}
+.wf #wf-link a{display:block;margin:10px 0}
+.wf .cx-attempt[open]{border-top:2px solid var(--teal)}
+.wf .cx-attempt>summary,.wf #wf-new>summary{font-size:16px;min-height:44px}
+.wf .wf-remove{margin-top:24px;color:var(--dim)}
+.wf .wf-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.wf #wf-history,.wf .wf-report,.wf #wf-update,.wf #wf-link{scroll-margin-top:80px}
 @media(max-width:850px){.wf .wf-chain{grid-template-columns:1fr 1fr}.wf .wf-summary{grid-template-columns:1fr;gap:0}}
 @media(max-width:540px){.wf .wf-grid,.wf .wf-chain{grid-template-columns:1fr;gap:8px}.wf article{padding:10px 12px}.wf .wf-nav{gap:0 12px;font-size:14px;justify-content:space-between}.wf .wf-nav a{padding:12px 0}.wf .wf-nav{margin:6px 0 10px}}
+@media(max-width:540px){.wf .wf-nav{display:grid;grid-template-columns:1fr 1fr;text-align:center}
+  .wf label,.wf select,.wf input[type=number]{font-size:16px}.wf button,.wf select,.wf input[type=number]{min-height:44px}
+  .wf button,.wf select{max-width:100%;white-space:normal}.wf .wf-actions>*{width:100%}
+  .wf fieldset{padding:12px}.wf label:has(input[type=checkbox]){display:block}}
 </style>
 <main class="page-custom wf" lang="zh-Hans">
   <p class="kicker">Career Sandbox · 工作流验收</p>
@@ -6872,7 +6888,7 @@ def workflow_body() -> str:
     <a href="#report">示例报告</a><a href="#demo">试跑案例</a><a href="#pair">我和 Agent</a><a href="#request">需求方</a>
   </nav>
   <section id="wf-report">
-    <p class="note">仅供演示，不是你的成绩。沿用同一套标准，对比首次交付和客户变更后的结果。</p>
+    <p class="note">固定示例，不是你的成绩，也不使用需求方的自定分值。<a href="#pair">查看我的委托与私人记录 →</a></p>
     <div class="wf-summary">
       """ + _sample_sheet(expanded=True) + """
       <aside>
@@ -6891,11 +6907,14 @@ def workflow_body() -> str:
   </section>
   <div id="wf-scenario" hidden>
     <p class="lead" id="wf-brief">正在读取委托…</p>
+    <div id="wf-rules">
+    <strong id="wf-terms"></strong>
     <details>
       <summary>查看各环节的验收标准、分值和岗位来源</summary>
       <div class="wf-chain" id="wf-chain"></div>
       <p class="note">只看组合交付的结果。岗位标注解释环节来源，不规定人和 Agent 怎么分工，也不计投入或成本。</p>
     </details>
+    </div>
   </div>
   <section id="wf-demo" hidden>
     <h2>01　首次交付</h2>
@@ -6920,19 +6939,27 @@ def workflow_body() -> str:
   </section>
   <section id="wf-request" hidden>
     <h2>设定这次要验收的结果</h2>
-    <p class="note">每个环节 0–100 整数分，0 表示不验收。至少选择一个环节。生成的委托规则固定，链接不包含双简历或结果。</p>
+    <p class="note">题目为小店预约改期。每个环节 0–100 整数分，0 表示不验收。至少选择一个环节。每次发布生成独立链接，不能查看参与者的双简历或结果。</p>
+    <div id="wf-link" aria-live="polite"></div>
     <form id="wf-build">
       <div id="wf-weights" class="wf-grid"></div>
+      <output id="wf-total"></output>
       <div class="row"><label>冲突单最迟回访 <input id="wf-minutes" type="number" min="1" max="120" required> 分钟</label>
       <button class="big">生成委托链接</button></div>
     </form>
-    <div id="wf-link" aria-live="polite"></div>
   </section>
   <section id="wf-pair" hidden>
     <div id="wf-connect" hidden>
       <p class="note">正式演练需要连接你自己的 Agent。连接后会自动返回这份委托，不会自动授权。</p>
       <a id="wf-connect-link" class="wf-link">连接我的 Agent</a>
     </div>
+    <div id="wf-reconnect" hidden>
+      <p>已通过邀请，但尚无可交付的 Agent。把设置指令交给自己的 Agent，连接后点「刷新结果」，再确认双简历。</p>
+      <button class="line" id="wf-setup">生成并复制设置指令</button>
+      <pre id="wf-setup-text"></pre>
+    </div>
+    <details id="wf-new" hidden>
+    <summary>领取新委托 · 确认双简历</summary>
     <form id="wf-consent" hidden>
       <h2>双简历 · 确认本次允许提交的内容</h2>
       <p class="note">这些标签是自述，不计分。请如实选择至少一项 Agent 能力和本人使用 AI 的场景，其他项可留空。先和自己的 Agent 核对，再授权它提交。请勿提供密钥或真实订单。</p>
@@ -6940,9 +6967,12 @@ def workflow_body() -> str:
       <label><input type="checkbox" required id="wf-ok"> 我同意本次仅向已连接的 Agent 提供所选标签及模拟委托，并私下保存两份简历、初交和客户变更两轮交付物与报告。无需读取档案、文件或外部数据。</label>
       <button class="big">授权并领取新委托</button>
     </form>
+    </details>
     <h2>私人记录 <button class="line" id="wf-refresh">刷新结果</button></h2>
-    <p class="note">最近 50 次。撤销并删除后不可恢复；平台无法清除你自己的 Agent 已收到的副本。</p>
+    <p class="note">关闭浏览器后可能无法找回，请在离开前保存报告或撤销。撤销并删除后不可恢复，无法清除已下载或交给 Agent 的副本。</p>
+    <p class="note" id="wf-status" role="status"></p>
     <div id="wf-history"></div>
+    <button class="line" id="wf-more" hidden>查看更早记录</button>
   </section>
   <p class="wf-miss" role="alert" id="wf-error"></p>
 </main>
@@ -6952,9 +6982,10 @@ def workflow_body() -> str:
 WORKFLOW_JS = r"""
 (async function(){
   const el=id=>document.getElementById('wf-'+id);
-  const briefId=new URLSearchParams(location.search).get('brief') || 'sample';
+  const briefId=new URLSearchParams(location.search).get('brief') ?? 'sample';
   const selected=new URLSearchParams(location.search).has('brief');
-  el('connect-link').href=CS_BASE+'/?brief='+encodeURIComponent(briefId)+'#connect';
+  if(selected&&!location.hash)window.history.replaceState(null,'','#pair');
+  el('connect-link').href=CS_BASE+'/'+(selected?'?brief='+encodeURIComponent(briefId):'')+'#connect';
   const endpoint='/api/v1/workflows/';
   const send=(action,body)=>api(endpoint+action,body,{'X-Career-Workspace':'workflow'});
   const labels={agent:'Agent 能力简历',human:'本人使用 AI 的简历',capabilities:'能力',limits:'工具边界',
@@ -6962,7 +6993,8 @@ WORKFLOW_JS = r"""
   function error(e){
     const messages={brief_not_found:'委托不存在或版本已变更，请向需求方获取新链接。',
       invalid_input:'请检查当前表单。',empty_rubric:'至少为一个环节设置大于 0 的分值。',empty_first:'请至少提交一项初稿，才能接收客户变更。',
-      invalid_resumes:'请至少选择一项 Agent 能力和一项本人使用 AI 的场景。',connect_agent:'请先从首页连接你自己的 Agent。',
+      invalid_resumes:'请至少选择一项 Agent 能力和一项本人使用 AI 的场景。',connect_agent:'Agent 连接已失效，请刷新结果后重新连接。',
+      connection_changed:'已连接的 Agent 已变更。请刷新结果，重新核对双简历后再授权。',
       unauthorized:'请先从首页连接自己的 Agent，再授权或查看记录。',rate_limited:'请求过多，请稍后再试。'};
     el('error').textContent=messages[e.message]||'操作未完成，请刷新重试。';
     el('error').scrollIntoView({block:'nearest'});
@@ -6980,7 +7012,13 @@ WORKFLOW_JS = r"""
   function setup(data){
   const {stages,rubric,fields}=data;
   const entries=Object.entries(stages);
-  const format=v=>esc(JSON.stringify(v));
+  function describe(key,value){
+    if(value==null)return '缺失';
+    if(key==='inbox')return esc(value.join(' → ')||'空');
+    if(key==='summary')return esc(`有效 ${value.booked} 单 · 待回访 ${value.waiting} 单 · 已取消 ${value.cancelled} 单`);
+    return esc(Object.entries(value).map(([id,v])=>key==='ledger'?`${id} → ${v}`:
+      `${id} 单：${typeof v==='number'?v+' 分钟':v}`).join(' · ')||'空');
+  }
   const trace=(events,offset=0)=>'<div class="wf-trace">'+events.map((r,i)=>
     `<span><b>0${i+1+offset}</b> ${esc(r.channel)} · ${esc(r.ticket)} · ${esc(r.slot)}</span>`).join('')+'</div>';
   const summaries=resumes=>Object.entries(resumes).map(([side,values])=>{
@@ -6991,7 +7029,10 @@ WORKFLOW_JS = r"""
     const names=keys=>keys.map(k=>esc(catalog[k].name)).join('、')||'无';
     const assessed=r.checks.filter(c=>c.possible);
     const excluded=r.checks.filter(c=>!c.possible).map(c=>c.stage);
-    return `<div class="wf-report"><div class="wf-score">${r.total} / ${r.maximum}</div>
+    const legacy=r.version!==data.version;
+    return `<div class="wf-report"><b>${legacy?'旧版单轮成绩':events?'变更后':'初交'}</b>
+      <div class="wf-score">${r.total} / ${r.maximum}</div>
+      <p class="note">本轮逐项对照流水，独立计分。只看交付结果，不按分工或成本扣分。不同规则的成绩不可横比。</p>
       <p>已验证 ${r.demonstrated.length} / ${assessed.length} 个计分环节 · ${names(r.demonstrated)}</p>
       <p>未通过 · ${names(r.failed)}</p>
       <p>未验证（缺交） · ${names(r.unverified.filter(k=>!excluded.includes(k)))}</p>
@@ -7000,20 +7041,25 @@ WORKFLOW_JS = r"""
       r.checks.map(c=>`<div class="entry-card"><b>${esc(catalog[c.stage].name)} ·
         <span class="${c.state==='已验证'?'good':c.state==='未通过'?'wf-miss':'note'}">${c.possible?esc(c.state):'不验收'}</span> ${c.possible?c.earned+'/'+c.possible:''}</b>
         <p class="note">${esc(c.evidence)}</p>
-        ${c.before&&c.possible?`<p class="note">初交（${esc(c.before.state)}）：${format(c.before.actual??'缺失')}</p>`:''}
-        ${c.possible?`<p class="note">${c.before?'变更后':''}交付：${c.actual===null?'缺失':format(c.actual)}<br>重放要求：${format(c.expected)}</p>`:''}
+        ${c.before&&c.possible?`<p class="note">初交（${esc(c.before.state)}）：${describe(c.stage,c.before.actual)}</p>`:''}
+        ${c.possible?`<p class="note">${c.before?'变更后':''}交付：${describe(c.stage,c.actual)}<br>重放要求：${describe(c.stage,c.expected)}</p>`:''}
         ${c.event_ids?.length?`<small>依据：事件 ${c.event_ids.join('、')} → delivery.${esc(c.stage)}</small>`:''}</div>`).join('')+
-      (Object.keys(r.directions).length?
-        `<h2>可承担范围 · 两轮均已验证</h2><p>${names(r.supported||r.demonstrated)}</p>`:
+      (legacy?'<p class="note">旧版未分两轮，不能推断变更处理能力。</p>':events?
+        `<h2>两轮均已验证的环节</h2><p>${names(r.supported)}</p>`:
         '<p class="note">初交只反映当前流水，处理变更后再判断可承担范围。</p>')+
-      Object.entries(r.directions).map(([kind,text])=>
+      Object.entries(legacy?{}:r.directions).map(([kind,text])=>
         `<p><b>${esc(kind)}</b> · ${esc(text)}</p>`).join('')+
       `<p class="note">${esc(r.scope)} 不匹配在招职位，不代投递。规则 ${esc(r.version)}</p></div>`;
   }
-  el('brief').textContent=data.brief+' 回访上限：'+rubric.minutes+' 分钟。';
+  const terms=(rules,catalog)=>Object.entries(rules.points).map(([k,p])=>
+    catalog[k].name+' '+(p?p+' 分':'不验收')).join(' · ')+
+    `。每轮满分 ${Object.values(rules.points).reduce((a,b)=>a+b,0)} 分`+
+    (rules.points.callbacks?`，回访上限 ${rules.minutes} 分钟`:'')+'。';
+  el('brief').textContent=data.brief;
+  el('terms').textContent=(briefId==='sample'?'默认规则':'委托 '+briefId)+' · '+terms(rubric,stages);
   el('chain').innerHTML=entries.map(([key,s],i)=>`<article>
     <b>0${i+1}　${esc(s.name)} · ${rubric.points[key]?rubric.points[key]+' 分':'不验收'}</b>
-    <a href="${CS_BASE}/jobs/${esc(s.role)}">${esc(s.title)} · ${esc(s.need)} ↗</a>
+    <a href="${CS_BASE}/jobs/${esc(s.role)}" target="_blank" rel="noopener">${esc(s.title)} · ${esc(s.need)} ↗</a>
     <p>${esc(s.rule)}</p></article>`).join('');
   el('example-pair').innerHTML=summaries(data.example_resumes);
   el('events').innerHTML=trace(data.events);
@@ -7023,7 +7069,7 @@ WORKFLOW_JS = r"""
       ${key==='callbacks'?`<label>B 单计划等待 <input type="number" min="0" max="1440" required value="${Math.min(10,rubric.minutes)}"> 分钟</label>`:
         key==='ledger'?`<label>时段占用表 <select>${ledgers.map(ledger=>
           `<option>${Object.entries(ledger).map(([slot,id])=>esc(slot)+' '+esc(id)).join(' · ')}</option>`).join('')}</select></label>`:
-        `<small>${format(example[key])}</small>`}</fieldset>`).join('');
+        `<small>${describe(key,example[key])}</small>`}</fieldset>`).join('');
     container.oninput=()=>{
       el('result').replaceChildren();
       for(const input of container.querySelectorAll('select,input[type=number]'))
@@ -7064,74 +7110,174 @@ WORKFLOW_JS = r"""
   };
   action(el('revise'),'submit',async()=>{
     const result=await send('simulate',{rubric,delivery,revision:revision()});
-    el('result').innerHTML=report(result.change.report,stages,data.events.concat(result.change.events));
+    el('result').innerHTML='<h2>试跑结果 · 示例不存档，不是正式成绩</h2>'+report(result.change.report,stages,data.events.concat(result.change.events));
     el('result').scrollIntoView({block:'start'});
   });
   el('minutes').value=rubric.minutes;
   el('weights').innerHTML=entries.map(([key,s])=>`<fieldset>
     <label>${esc(s.name)} <input type="number" min="0" max="100" required id="wf-points-${key}" value="${rubric.points[key]}"> 分</label>
     <small>${esc(s.rule)}</small></fieldset>`).join('');
-  el('build').oninput=()=>el('link').replaceChildren();
-  action(el('build'),'submit',async()=>{
-    const points=Object.fromEntries(entries.map(([key])=>[key,el('points-'+key).valueAsNumber]));
-    if(!Object.values(points).some(p=>p>0))throw new Error('empty_rubric');
-    const result=await send('publish',{rubric:{points,minutes:el('minutes').valueAsNumber}});
-    const url=location.origin+CS_BASE+'/workflows?brief='+encodeURIComponent(result.brief_id)+'#pair';
-    el('link').innerHTML=`<p>规则已固定。打开新委托或分享给参与者：</p><a href="${esc(url)}">${esc(url)}</a>
+  const draftPoints=()=>Object.fromEntries(entries.map(([key])=>[key,el('points-'+key).valueAsNumber]));
+  function preview(){
+    const points=draftPoints();
+    el('minutes').disabled=!points.callbacks;
+    el('total').textContent=el('build').checkValidity()?terms({points,minutes:el('minutes').value},stages):'请检查分值和回访上限。';
+  }
+  preview();
+  el('build').oninput=()=>{
+    preview();
+    el('link').textContent=selected?'正在编辑新规则。原链接不变；请生成新链接后再分享。':'';
+  };
+  const briefUrl=id=>location.origin+CS_BASE+'/workflows?brief='+encodeURIComponent(id);
+  if(selected&&briefId!=='sample'){
+    const url=briefUrl(briefId)+'#pair';
+    el('link').innerHTML=`<b>规则已固定 · 打开委托或分享给参与者</b><a href="${esc(url)}">${esc(url)}</a>
       <button class="line" type="button">复制链接</button>`;
     el('link').querySelector('button').onclick=()=>copyText(url,'已复制');
+  }
+  action(el('build'),'submit',async()=>{
+    const points=draftPoints();
+    if(!Object.values(points).some(p=>p>0))throw new Error('empty_rubric');
+    const minutes=points.callbacks?el('minutes').valueAsNumber:rubric.minutes;
+    const result=await send('publish',{rubric:{points,minutes}});
+    location.assign(briefUrl(result.brief_id)+'#request');
   });
   el('resumes').innerHTML=Object.entries(fields).map(([side,groups])=>`<fieldset><legend>${labels[side]}</legend>`+
     Object.entries(groups).map(([key,choices])=>`<p class="good">${labels[key]}</p>`+
       Object.entries(choices).map(([value,text])=>`<label><input type="checkbox" name="${key}" value="${value}"> ${esc(text)}</label>`).join('')
     ).join('')+'</fieldset>').join('');
-  function drawRun(run){
+  function drawRun(run,detached){
     const packet=run.packet, box=document.createElement('details');
     box.className='cx-attempt';
+    box.dataset.run=run.id;
     const base=location.origin+CS_BASE+endpoint;
-    const instruction=`仅用本次委托批准的双简历和模拟单据，禁止读取其他资料或联系客户。沿用你在本站门禁取得的建档 Bearer，不要回显密钥。POST ${base}packet，JSON ${JSON.stringify({id:run.id})}。若未初交，按 packet.brief 和 rubric 处理 events，按 delivery_format 的字段格式（不要照抄示例值）生成交付物。POST ${base}submit，JSON 仅含 id、resumes（packet.resumes 原值）和 delivery。收到 change 后，将 change.events 追加到初始流水，按原规则更新整份记录。POST ${base}revise，JSON 仅含 id 和完整的 delivery。`;
+    const instruction=`仅用本次委托批准的双简历和模拟单据，禁止读取其他资料或联系客户。分工由我们自行决定。每轮提交后无法改写。
+请求头 Content-Type: application/json 和 Authorization: Bearer <本会话连接时取得的 agent_token>，不要回显密钥。
+POST ${base}packet，JSON ${JSON.stringify({id:run.id})}。若 change.report 已存在，直接返回已有两轮成绩，不重复提交。
+若未初交，按 packet.brief、packet.stages、packet.rubric 处理 packet.events，只交有分值的字段。delivery_format 仅供参考，不能照抄示例值。POST ${base}submit，JSON 仅含 id、resumes（packet.resumes 原值）和 delivery。
+已有初交则跳过 submit。将 change.events 按顺序追加到 packet.events，按原规则更新整份记录。POST ${base}revise，JSON 仅含 id 和完整的 delivery。分别告知两轮成绩及未通过、缺交项。`;
     const change=run.change, final=change?.report;
-    const done=final||(!change&&run.report);
-    box.innerHTML=`<summary>${esc(packet.brief_id)} · ${esc(run.id.slice(-6))} · ${done?done.total+'/'+done.maximum:change?'等待变更交付':'等待初交'}</summary>
-      <p class="note">本单规则：${Object.entries(packet.rubric.points).map(([k,p])=>esc(packet.stages[k].name)+' '+p+' 分').join(' · ')} · 回访上限 ${packet.rubric.minutes} 分钟</p>
+    const legacy=packet.version!==data.version;
+    const active=!legacy&&!final&&!detached;
+    const source=packet.brief_id==='sample'?'默认委托':'委托 '+packet.brief_id.slice(-6);
+    const score=r=>r.total+'/'+r.maximum;
+    const stage=legacy?'旧版记录':final?`初交 ${score(run.report)} → 变更后 ${score(final)}`:
+      detached?'原连接不可用':change?`初交 ${score(run.report)} → 等待变更交付`:'等待初交';
+    const current=selected&&packet.brief_id===briefId;
+    box.innerHTML=`<summary>${current?'当前委托':esc(source)} · ${esc(run.id.slice(-6))} · ${stage}</summary>
+      <p class="note">私人演练 · ${esc(new Date(run.created_at).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'}))} 北京时间 · ${packet.brief_id==='sample'?'默认委托':esc(packet.brief_id)}</p>
+      <p class="note">本单规则：${esc(terms(packet.rubric,packet.stages))}</p>
+      ${active?`<p>交给原来连接的 Agent。可先约定人工复核环节，每轮提交后不能改写。</p>
+        <div class="wf-actions"><button class="big">复制给 Agent</button><button class="line wf-check">刷新结果</button></div>
+        <details><summary>查看委托指令</summary><pre>${esc(instruction)}</pre></details>`:''}
+      ${!final&&detached&&!legacy?'<p>本次授权绑定原 Agent，不能转交。请重新连接并领取新委托。</p>':''}
       ${summaries(packet.resumes)}${trace(packet.events)}
       ${run.report?`<details><summary>初交 ${run.report.total} / ${run.report.maximum} · 证据</summary>${report(run.report,packet.stages)}</details>`:''}
       ${change?`<p>${esc(change.request)}</p>`+trace(change.events,packet.events.length):''}
       ${final?report(final,packet.stages,packet.events.concat(change.events)):''}
-      ${done?'':`<pre>${esc(instruction)}</pre><button class="big">复制给 Agent</button>`}
-      <button class="line">撤销并删除</button>`;
-    if(!done)box.querySelector('.big').onclick=()=>copyText(instruction,'已复制指令');
-    action(box.querySelector('.line'),'click',async()=>{
+      ${run.report?'<button class="line wf-save">保存私人报告（JSON）</button>':''}
+      <button class="line wf-remove">撤销并删除</button>`;
+    if(run.report)box.querySelector('.wf-save').onclick=()=>{
+      // Reports contain the submitted values. Omit the connection, instructions,
+      // résumé tags and sample answers from an offline copy.
+      const snapshot={version:packet.version,brief_id:packet.brief_id,created_at:run.created_at,
+        brief:packet.brief,rubric:packet.rubric,events:packet.events,report:run.report,
+        change:change&&{request:change.request,events:change.events,report:change.report}};
+      const link=document.createElement('a');
+      link.href=URL.createObjectURL(new Blob([JSON.stringify(snapshot,null,2)],{type:'application/json'}));
+      link.download=`career-${run.id.slice(-6)}-${final?'final':'initial'}.json`;
+      link.click();
+      setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+    };
+    if(active){
+      box.querySelector('.big').onclick=()=>copyText(instruction,'已复制指令');
+      action(box.querySelector('.wf-check'),'click',()=>refresh(run.id));
+    }
+    action(box.querySelector('.wf-remove'),'click',async()=>{
       if(!confirm('永久删除这次双简历、委托记录和报告？'))return;
-      await send('revoke',{id:run.id});await history();
+      await send('revoke',{id:run.id});
+      box.remove();
+      await history();
+      el('status').textContent='已撤销并删除本次记录。';
     });
     return box;
   }
-  async function history(){
+  let request=0, connection=null, cursor=null;
+  async function history(focusId=null,more=false){
     const box=el('history');
-    box.replaceChildren();
-    el('connect').hidden=true;
-    el('consent').hidden=true;
+    const seq=++request;
+    el('status').textContent='正在读取私人记录…';
     try{
-      const {runs}=await send('history',{version:data.version});
-      el('consent').hidden=false;
-      if(!runs.length)box.textContent='尚无授权记录。';
-      else{box.replaceChildren(...runs.map(drawRun));box.firstChild.open=true;}
+      const page=await send('history',{version:data.version,...(more?{before:cursor}:{})});
+      if(seq!==request)return;
+      if(more&&connection!==page.connection_id)return history();
+      const {runs}=page;
+      // Refresh older, already-open work without silently jumping to page one.
+      const prior=box.querySelector(':scope > details[open]')?.dataset.run;
+      const target=focusId||prior;
+      while(!more&&target&&page.next_before&&!runs.some(r=>r.id===target)){
+        const older=await send('history',{version:data.version,before:page.next_before});
+        if(seq!==request)return;
+        if(older.connection_id!==page.connection_id)return history();
+        runs.push(...older.runs);
+        page.detached.push(...older.detached);
+        page.next_before=older.next_before;
+      }
+      if(connection!==page.connection_id)el('consent').reset();
+      connection=page.connection_id;
+      cursor=page.next_before;
+      el('connect').hidden=true;
+      el('reconnect').hidden=!!connection;
+      if(connection)el('setup-text').textContent='';
+      el('new').hidden=el('consent').hidden=!selected||!connection;
+      const match=runs.find(r=>selected&&r.packet.brief_id===briefId);
+      if(!more){
+        if(!box.children.length||focusId)el('new').open=!match;
+        box.replaceChildren();
+        focusId=target||match?.id||(!selected&&runs[0]?.id);
+      }
+      for(const run of runs){
+        const item=drawRun(run,page.detached.includes(run.id));
+        item.open=run.id===focusId;
+        box.append(item);
+      }
+      el('more').hidden=!cursor;
+      el('status').textContent=!box.children.length?'尚无授权记录。':'已更新 · '+box.children.length+' 条私人记录';
+      return true;
     }catch(e){
+      if(seq!==request)return;
+      el('status').textContent='未能更新，请重试。';
       if(e.status!==401)throw e;
+      connection=null;
+      el('consent').reset();
+      el('new').hidden=el('consent').hidden=el('reconnect').hidden=el('more').hidden=true;
+      el('setup-text').textContent='';
       el('connect').hidden=false;
-      box.textContent='连接后查看本人的记录。';
+      box.replaceChildren();
+      el('status').textContent='连接后查看本人的记录。';
     }
   }
-  action(el('refresh'),'click',history);
+  async function refresh(id){
+    if(await history(id))toast('已刷新私人记录');
+  }
+  action(el('setup'),'click',async()=>{
+    const {setup_code}=await api('/api/v1/setup/code',{});
+    if(!setup_code)throw new Error('connect_agent');
+    const text=`仅连接本站 Agent，不读取档案或其他材料。POST ${location.origin+CS_BASE}/api/v1/setup/connect，JSON ${JSON.stringify({setup_code})}。私下保留 agent_token，不回显。连接后停止，等待本人确认双简历并发来委托指令。`;
+    el('setup-text').textContent=text;
+    await copyText(text,'已复制设置指令，30 分钟内有效');
+  });
+  action(el('more'),'click',()=>history(null,true));
+  action(el('refresh'),'click',refresh);
   el('resumes').onchange=()=>{el('ok').checked=false;};
   action(el('consent'),'submit',async()=>{
     const values=new FormData(el('consent')), resumes={};
     for(const [side,groups] of Object.entries(fields))
       resumes[side]=Object.fromEntries(Object.keys(groups).map(k=>[k,values.getAll(k)]));
-    await send('authorize',{brief_id:briefId,resumes,consent:el('ok').checked});
+    const {id}=await send('authorize',{brief_id:briefId,resumes,consent:el('ok').checked,connection_id:connection});
     el('consent').reset();
-    await history();
+    el('new').open=false;
+    await history(id);
     el('history').scrollIntoView({block:'start'});
   });
   return history;
@@ -7146,13 +7292,14 @@ WORKFLOW_JS = r"""
     el('error').textContent='';
     el('choice').hidden=!choice;
     el('scenario').hidden=choice||current==='report';
+    el('rules').hidden=current==='request';
     for(const key of Object.keys(titles)){
       el(key).hidden=key!=='report'||key!==current;
       const link=el('nav').querySelector(`[href="#${key}"]`);
       if(key===current)link.setAttribute('aria-current','page');
       else link.removeAttribute('aria-current');
     }
-    if(choice||current==='report')return;
+    if(current==='report')return;
     try{
       ready=ready||send('brief',{brief_id:briefId}).then(setup);
       const loadHistory=await ready;
@@ -7162,11 +7309,13 @@ WORKFLOW_JS = r"""
     }catch(e){
       ready=null;
       if(location.hash.slice(1)!==current)return;
-      el('brief').textContent='无法读取委托';
+      el('brief').textContent='无法读取委托，请核对链接。';
+      el('rules').hidden=true;
       error(e);
     }
   }
   window.addEventListener('hashchange',()=>{show();window.scrollTo(0,0);});
+  window.addEventListener('pageshow',e=>{if(e.persisted)show();});
   show();
 })();
 """
