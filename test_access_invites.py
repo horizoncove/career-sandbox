@@ -740,6 +740,22 @@ class AccessInviteHTTPTest(unittest.TestCase):
         self.assertFalse(body.get("granted"))
         self.assertNotIn("invite_code", body if isinstance(body, dict) else {})
 
+    def test_quiz_stays_bound_to_the_original_live_wait(self):
+        _, wait, cookies = self._req("POST", "/api/v1/invite/wait", {})
+        _, other, _ = self._req("POST", "/api/v1/invite/wait", {})
+        for replacement in (other["wait_id"], "", wait["wait_id"]):
+            _, quiz, _ = self._req("POST", "/api/v1/invite/quiz/start", {"wait_id": wait["wait_id"]})
+            if replacement == wait["wait_id"]:
+                self._req("POST", "/api/v1/invite/wait", {"fresh": True}, cookie=self._cookie_from(cookies))
+            status, result, _ = self._req("POST", "/api/v1/invite/quiz/submit", {
+                "wait_id": replacement, "quiz_id": quiz["quiz_id"],
+                "answers": self._official_answers(quiz["quiz_id"]),
+            })
+            self.assertEqual(status, 410 if replacement == wait["wait_id"] else 403)
+            self.assertNotIn("agent_token", result)
+        with app.db() as c:
+            self.assertEqual(c.execute("SELECT count(*) FROM access_invites").fetchone()[0], 0)
+
     def test_fresh_wait_mints_new_code_and_invalidates_previous(self):
         # Same browser asks twice: the default call reuses the open wait, but
         # fresh=true mints a new code and marks the old one used, so a reopened
@@ -775,6 +791,9 @@ class AccessInviteHTTPTest(unittest.TestCase):
             "agent_info": {"name": "unit-agent"},
         })
         self.assertEqual(status, 200, submitted)
+        # Reloading the connection page before the next poll cannot strand a granted wait.
+        _, resume, _ = self._req("POST", "/api/v1/invite/wait", {"fresh": True}, cookie=jar)
+        self.assertTrue(resume["ready"])
         status, poll, _ = self._req("POST", "/api/v1/invite/wait/poll", {}, cookie=jar)
         self.assertEqual(status, 200, poll)
         self.assertTrue(poll.get("granted"))

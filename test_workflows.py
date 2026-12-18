@@ -244,6 +244,39 @@ class WorkflowHTTPTest(unittest.TestCase):
         self.post("packet", ref, agent=1, status=401)
         self.post("authorize", self.consent, browser=1, status=409)
 
+    def test_history_remains_reachable_after_fifty_and_never_crosses_owners(self):
+        with app.db() as c:
+            refs = [wf.workspace_request(c, 1, "authorize", self.consent) for _ in range(51)]
+        page = self.post("history", {"version": wf.VERSION}, browser=1)
+        self.assertEqual(len(page["runs"]), 50)
+        self.assertEqual(page["next_before"], refs[1]["id"])
+        older = {"version": wf.VERSION, "before": page["next_before"]}
+        self.assertEqual(self.post("history", older, browser=2)["runs"], [])
+        last = self.post("history", older, browser=1)
+        self.assertEqual([run["id"] for run in last["runs"]], [refs[0]["id"]])
+        self.assertIsNone(last["next_before"])
+        self.post("revoke", refs[0], browser=1)
+        self.assertEqual(self.post("history", older, browser=1)["runs"], [])
+
+    def test_consent_cannot_silently_switch_agent_between_display_and_submit(self):
+        def history():
+            return self.post("history", {"version": wf.VERSION}, browser=1)
+
+        consent = {**self.consent, "connection_id": history()["connection_id"]}
+        ref = self.post("authorize", consent, browser=1)
+        with app.db() as c:
+            setup_codes.revoke(c, 1)
+        self.assertIsNone(history()["connection_id"])
+        with app.db() as c:
+            code = setup_codes.issue_code(c, 1, None, base=self.origin)["setup_code"]
+            session = setup_codes.connect(c, code, {})
+        current = history()
+        self.assertEqual(current["connection_id"], session["session_id"])
+        self.assertEqual(current["detached"], [ref["id"]])
+        self.post("authorize", consent, browser=1, status=409)
+        self.post("authorize", {**consent, "connection_id": current["connection_id"]}, browser=1)
+        self.assertEqual(len(history()["runs"]), 2)
+
     def test_formal_delivery_uses_private_events_not_example_values(self):
         ref = self.post("authorize", self.consent, browser=1)
         run = self.post("packet", ref, agent=1)
@@ -275,6 +308,8 @@ class WorkflowHTTPTest(unittest.TestCase):
         self.post("revise", revision, browser=1, status=401)
         self.post("revise", revision, agent=2, status=404)
         self.post("revise", {**revision, "minutes": 99}, agent=1, status=400)
+        self.post("revise", {**ref, "delivery": {}}, agent=1, status=400)
+        self.assertEqual(self.post("packet", ref, agent=1), initial)
         result = self.post("revise", revision, agent=1)
         self.assertEqual(self.post("revise", revision, agent=1), result)
         self.assertEqual(result["packet"], packet)

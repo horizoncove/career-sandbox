@@ -304,31 +304,53 @@ def run_view(row):
             "report": json.loads(row["report_json"]) if row["report_json"] else None}
 
 
+def connected_session(c, uid):
+    session = setup_codes._latest_session(c, uid)
+    if session and session["connected_at"] and session["agent_token_hash"] and not session["revoked_at"]:
+        return session
+    return None
+
+
 def workspace_request(c, uid, action, body):
     if action == "history":
-        exact(body, ("version",))
+        exact(body, ("version", "before") if isinstance(body, dict) and "before" in body else ("version",))
         require(body["version"] == VERSION)
-        rows = c.execute("SELECT * FROM workflow_runs WHERE user_id=? ORDER BY rowid DESC LIMIT 50", (uid,))
-        return {"runs": [run_view(row) for row in rows]}
+        sql = "SELECT * FROM workflow_runs WHERE user_id=?"
+        params = [uid]
+        if "before" in body:
+            require(isinstance(body["before"], str))
+            sql += " AND rowid < (SELECT rowid FROM workflow_runs WHERE user_id=? AND id=?)"
+            params.extend((uid, body["before"]))
+        rows = c.execute(sql + " ORDER BY rowid DESC LIMIT 51", params).fetchall()
+        session = connected_session(c, uid)
+        connection = session["id"] if session else None
+        return {"runs": [run_view(row) for row in rows[:50]],
+                "next_before": rows[49]["id"] if len(rows) > 50 else None,
+                "connection_id": connection,
+                "detached": [row["id"] for row in rows[:50] if row["session_id"] != connection]}
     if action == "revoke":
         exact(body, ("id",))
         require(isinstance(body["id"], str) and body["id"].isascii())
         removed = c.execute("DELETE FROM workflow_runs WHERE user_id=? AND id=?", (uid, body["id"]))
         require(removed.rowcount, "not_found")
         return {"deleted": True}
-    exact(body, ("brief_id", "resumes", "consent"))
+    fields = {"brief_id", "resumes", "consent"}
+    if isinstance(body, dict) and "connection_id" in body:
+        fields.add("connection_id")
+    exact(body, fields)
     require(body["consent"] is True, "consent_required")
     validate_resumes(body["resumes"])
     rubric = load_rubric(c, body["brief_id"])
-    session = setup_codes._latest_session(c, uid)
-    require(session and not session["revoked_at"] and session["connected_at"]
-            and session["agent_token_hash"], "connect_agent")
+    session = connected_session(c, uid)
+    require(session, "connect_agent")
+    require(body.get("connection_id", session["id"]) == session["id"], "connection_changed")
     run_id = "wf_" + secrets.token_hex(12)
     packet = {"brief_id": body["brief_id"], "version": VERSION, "brief": BRIEF, "rubric": rubric,
               "stages": stage_catalog(), "events": events(), "resumes": body["resumes"],
               "instructions": "仅提交批准的双简历原值和本批模拟交付物；不得读取其他资料。"
                               "初交后按 change.events 追加的事件重新交付整份记录，验收标准保持不变。"
-                              "只交分值大于零的字段。未交项不计分。格式示例中的单号和数值不适用于本批。",
+                              "按 rubric.points 只交分值大于零的字段。回访上限为 rubric.minutes 分钟。"
+                              "每轮至少交一项，未交项不计分；提交后不能改写。格式示例不是答案。",
               "delivery_format": {k: v for k, v in EXAMPLE_DELIVERY.items() if rubric["points"][k]}}
     c.execute("INSERT INTO workflow_runs(id,user_id,session_id,packet_json,created_at) VALUES(?,?,?,?,?)",
               (run_id, uid, session["id"], json.dumps(packet), exam_protocol.utc_iso()))
@@ -356,6 +378,7 @@ def agent_request(c, token, action, body):
             require(json.dumps(change["delivery"], sort_keys=True) == encoded, "already_submitted")
             return view
         require(packet["version"] == VERSION, "version_changed")
+        require(body["delivery"])
         change["report"] = evaluate(packet["events"] + change["events"], packet["rubric"],
                                     body["delivery"], view["report"])
         change["delivery"] = body["delivery"]
@@ -408,7 +431,8 @@ def handle_http(handler):
         code = str(error)
         status = {"unauthorized": 401, "consent_required": 403, "outside_consent": 403,
                   "not_found": 404, "brief_not_found": 404, "already_submitted": 409,
-                  "connect_agent": 409, "version_changed": 409, "initial_required": 409}.get(code, 400)
+                  "connect_agent": 409, "connection_changed": 409,
+                  "version_changed": 409, "initial_required": 409}.get(code, 400)
         handler._json({"error": code}, status)
     else:
         handler._json(result)

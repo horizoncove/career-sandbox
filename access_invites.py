@@ -759,7 +759,8 @@ def agent_snippet(base: str | None = None, wait_id: str = "", *, gate_only: bool
             "2. 根据上述原则自行作答，使用选项 ID。未通过请按门禁要求重试。\n"
             f"3. POST {root}/api/v1/invite/quiz/submit，JSON 包含 quiz_id、answers（题目 ID 到选项 ID 的映射）"
             "和同一个 wait_id。可选的 agent_info（name、vendor、type、model）仅供展示，不代表授权。\n"
-            "4. 成功后立即停止。浏览器会自动继续。仅为本次会话私下保留 agent_token，不要回显密钥或 grant_url。"
+            "4. 仅当 ok 和 bound 均为 true 才连接成功；若代码失效请让本人重新生成。成功后立即停止。"
+            "浏览器会自动继续。仅为本次会话私下保留 agent_token，不要回显密钥或 grant_url。"
             "禁止读取文件、档案或其他材料。正式演练必须等本人确认双简历并发来本次委托的指令。"
         )
     return (
@@ -1147,6 +1148,8 @@ def handle_quiz_start(handler) -> None:
     import app
     ip = handler._ip()
     body = handler._body()
+    if not isinstance(body, dict):
+        return _json_fail(handler, 400)
     with app.db() as c:
         _purge_old(c)
         if _quiz_locked(c, ip):
@@ -1183,7 +1186,10 @@ def handle_quiz_submit(handler) -> None:
     import app
     ip = handler._ip()
     body = handler._body()
+    if not isinstance(body, dict):
+        return _json_fail(handler, 400)
     quiz_id = str(body.get("quiz_id") or "").strip()
+    wait_id = str(body.get("wait_id") or "").strip()
     answers = body.get("answers")
     with app.db() as c:
         _purge_old(c)
@@ -1207,6 +1213,15 @@ def handle_quiz_submit(handler) -> None:
         )
         if cur.rowcount != 1:
             return _json_fail(handler)
+        # Never report success to an Agent if the original browser has
+        # replaced its code, or if this quiz belongs to a different wait.
+        if row["wait_hash"] != (token_hash(wait_id) if wait_id else None):
+            return _json_fail(handler)
+        if wait_id:
+            pending = _wait_row_by_id(c, wait_id)
+            if not _wait_open(pending) or pending["grant_ready"]:
+                return handler._json({"error": "code expired or already used; copy a fresh snippet"},
+                                     410, cors="agent")
         try:
             expected = json.loads(row["answers_json"])
         except Exception:
@@ -1231,8 +1246,10 @@ def handle_quiz_submit(handler) -> None:
             (token_hash(agent_token), int(inv["id"])),
         )
         ticket = create_grant_ticket(c, int(inv["id"]))
-        wait_id = str((body or {}).get("wait_id") or "").strip()
-        bound = bind_wait_grant(c, wait_id, int(inv["id"])) if _valid_wait_id(wait_id) else False
+        bound = bool(wait_id) and bind_wait_grant(c, wait_id, int(inv["id"]))
+        if wait_id and not bound:
+            c.rollback()
+            return _json_fail(handler, 410)
     payload = {
         "ok": True,
         "bound": bool(bound),
@@ -1263,7 +1280,9 @@ def handle_wait_start(handler) -> None:
         if _quiz_locked(c, ip):
             return _json_fail(handler)
         existing = _wait_row_by_cookie(c, secret) if secret else None
-        if not fresh and _wait_open(existing) and not int(existing["used"] or 0):
+        if _wait_open(existing) and existing["grant_ready"]:
+            return handler._json({"ok": True, "ready": True})
+        if not fresh and _wait_open(existing):
             public = ""
             try:
                 public = existing["wait_public"] or ""

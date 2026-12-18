@@ -282,14 +282,14 @@ def issue_code(c: sqlite3.Connection, user_id: int, me, *, base: str,
 
 def _latest_code_row(c: sqlite3.Connection, user_id: int):
     return c.execute(
-        "SELECT * FROM setup_codes WHERE user_id=? ORDER BY created_at DESC, code DESC LIMIT 1",
+        "SELECT * FROM setup_codes WHERE user_id=? ORDER BY created_at DESC, rowid DESC LIMIT 1",
         (user_id,),
     ).fetchone()
 
 
 def _latest_session(c: sqlite3.Connection, user_id: int):
     return c.execute(
-        "SELECT * FROM setup_sessions WHERE user_id=? ORDER BY updated_at DESC LIMIT 1",
+        "SELECT * FROM setup_sessions WHERE user_id=? ORDER BY updated_at DESC, rowid DESC LIMIT 1",
         (user_id,),
     ).fetchone()
 
@@ -538,10 +538,12 @@ def connect(c: sqlite3.Connection, raw_code: str, agent_info: dict | None,
     scopes = _normalize_scopes(info.get("scopes") or DEFAULT_SCOPES)
     session_id = ep.new_id("sset_")
     token = "ag_" + secrets.token_urlsafe(24)
-    c.execute(
-        "UPDATE setup_codes SET used=1, used_at=?, voided=1, voided_at=? WHERE code=?",
+    claimed = c.execute(
+        "UPDATE setup_codes SET used=1, used_at=?, voided=1, voided_at=? WHERE code=? AND used=0 AND voided=0",
         (now, now, code),
     )
+    if not claimed.rowcount:
+        raise ep.ExamError("SETUP_CODE_USED", MSG_USED, http=400)
     c.execute(
         "INSERT INTO setup_sessions("
         "id,user_id,setup_code,status,agent_name,agent_vendor,agent_type,agent_model,"
